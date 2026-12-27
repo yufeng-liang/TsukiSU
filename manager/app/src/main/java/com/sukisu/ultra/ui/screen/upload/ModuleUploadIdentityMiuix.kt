@@ -61,6 +61,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
@@ -85,7 +86,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
@@ -271,12 +271,11 @@ fun ModuleUploadIdentityMiuix(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                TextField(
+                                AppFloatingTextField(
                                     value = state.uid,
                                     onValueChange = onUidChange,
                                     enabled = !state.verifying,
                                     label = stringResource(R.string.module_upload_uid),
-                                    useLabelAsPlaceholder = true,
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                     modifier = Modifier.weight(1f),
@@ -308,13 +307,12 @@ fun ModuleUploadIdentityMiuix(
                             }
                             if (!commentMode && needNickname) {
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    TextField(
+                                    AppFloatingTextField(
                                         value = state.manualNickname,
                                         onValueChange = onNicknameChange,
                                         enabled = !state.verifying,
                                         label = stringResource(R.string.mo_up_nickname_label),
-                                        useLabelAsPlaceholder = true,
-                                        singleLine = true,
+                                            singleLine = true,
                                         modifier = Modifier.fillMaxWidth(),
                                     )
                                     Text(

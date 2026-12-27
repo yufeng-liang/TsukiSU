@@ -12,6 +12,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.DpSize
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextFieldDefaults
 import top.yukonga.miuix.kmp.glass.GlassTextField
@@ -31,6 +32,7 @@ fun GlassTextFieldOrFallback(
     onValueChange: (String) -> Unit,
     glass: Boolean = false,
     modifier: Modifier = Modifier,
+    insideMargin: DpSize? = null,
     label: String = "",
     useLabelAsPlaceholder: Boolean = false,
     enabled: Boolean = true,
@@ -54,6 +56,7 @@ fun GlassTextFieldOrFallback(
             value = value,
             onValueChange = onValueChange,
             modifier = modifier,
+            insideMargin = insideMargin ?: GlassTextFieldDefaults.InsideMargin,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,
@@ -81,6 +84,7 @@ fun GlassTextFieldOrFallback(
             value = value,
             onValueChange = onValueChange,
             modifier = modifier,
+            insideMargin = insideMargin ?: TextFieldDefaults.InsideMargin,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,
@@ -114,6 +118,7 @@ fun GlassTextFieldOrFallback(
     onValueChange: (TextFieldValue) -> Unit,
     glass: Boolean = false,
     modifier: Modifier = Modifier,
+    insideMargin: DpSize? = null,
     label: String = "",
     useLabelAsPlaceholder: Boolean = false,
     enabled: Boolean = true,
@@ -137,6 +142,7 @@ fun GlassTextFieldOrFallback(
             value = value,
             onValueChange = onValueChange,
             modifier = modifier,
+            insideMargin = insideMargin ?: GlassTextFieldDefaults.InsideMargin,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,
@@ -164,6 +170,7 @@ fun GlassTextFieldOrFallback(
             value = value,
             onValueChange = onValueChange,
             modifier = modifier,
+            insideMargin = insideMargin ?: TextFieldDefaults.InsideMargin,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,

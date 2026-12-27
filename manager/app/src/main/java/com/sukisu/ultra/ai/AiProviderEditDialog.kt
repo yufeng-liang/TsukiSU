@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -14,7 +15,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -116,14 +116,18 @@ internal fun AiProviderEditDialogMaterial(
         },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = name,
                     onValueChange = { name = it },
                     // 名称可留空，保存时兜底 suggestedName；校验只强制 endpoint，因此不标必填。
-                    label = { Text(stringResource(R.string.ai_provider_name)) },
-                    placeholder = { Text(suggestedName) },
+                    label = stringResource(R.string.ai_provider_name),
                     singleLine = true,
-                    shape = MaterialTheme.shapes.large,
+                    // 原 placeholder 为建议名，仅在为空时以 supportingText 等价展示。
+                    supportingText = if (name.isEmpty()) {
+                        { Text(suggestedName) }
+                    } else {
+                        null
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Text(
@@ -159,16 +163,15 @@ internal fun AiProviderEditDialogMaterial(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = endpoint,
                     onValueChange = { endpoint = it },
-                    label = { Text(stringResource(R.string.ai_endpoint) + stringResource(R.string.ai_field_required)) },
-                    placeholder = { Text(stringResource(R.string.ai_endpoint_hint)) },
+                    label = stringResource(R.string.ai_endpoint) + stringResource(R.string.ai_field_required),
                     singleLine = true,
                     isError = endpoint.isNotBlank() && !isEndpointUrlAllowed(endpoint),
                     supportingText = {
                         when {
-                            endpoint.isBlank() -> Unit
+                            endpoint.isBlank() -> Text(stringResource(R.string.ai_endpoint_hint))
                             !isEndpointUrlAllowed(endpoint) ->
                                 Text(stringResource(R.string.ai_endpoint_invalid))
                             endpoint.trim().startsWith("http://", ignoreCase = true) ->
@@ -177,15 +180,13 @@ internal fun AiProviderEditDialogMaterial(
                         }
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = apiKey,
                     onValueChange = { apiKey = it },
                     // 字符串本身就带「（可选）」：本地推理服务通常不校验密钥。
-                    label = { Text(stringResource(R.string.ai_api_key)) },
-                    placeholder = { Text(stringResource(R.string.ai_api_key_hint)) },
+                    label = stringResource(R.string.ai_api_key),
                     singleLine = true,
                     visualTransformation = if (showKey) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -199,7 +200,12 @@ internal fun AiProviderEditDialogMaterial(
                             )
                         }
                     },
-                    shape = MaterialTheme.shapes.large,
+                    // 原 placeholder 密钥提示仅在为空时展示，用条件 supportingText 保留。
+                    supportingText = if (apiKey.isEmpty()) {
+                        { Text(stringResource(R.string.ai_api_key_hint)) }
+                    } else {
+                        null
+                    },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

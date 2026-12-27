@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -193,26 +194,26 @@ private fun AiPlusAddMcpFormMaterial(
         )
         AiExpressiveSwitch(checked = enabled, onCheckedChange = { enabled = it })
     }
-    OutlinedTextField(
+    AppFloatingTextField(
         value = name,
         onValueChange = { name = it },
-        label = { Text(stringResource(R.string.ai_mcp_name) + stringResource(R.string.ai_field_required)) },
+        label = stringResource(R.string.ai_mcp_name) + stringResource(R.string.ai_field_required),
         singleLine = true,
-        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     )
-    OutlinedTextField(
+    AppFloatingTextField(
         value = url,
         onValueChange = { url = it },
-        label = { Text(stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required)) },
-        placeholder = { Text(stringResource(R.string.ai_fix_ui_mcp_url_placeholder)) },
+        label = stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required),
         singleLine = true,
         isError = url.isNotBlank() && !urlValid,
         supportingText = {
-            if (url.isNotBlank() && !urlValid) Text(stringResource(R.string.ai_mcp_url_invalid))
+            when {
+                url.isNotBlank() && !urlValid -> Text(stringResource(R.string.ai_mcp_url_invalid))
+                url.isBlank() -> Text(stringResource(R.string.ai_fix_ui_mcp_url_placeholder))
+            }
         },
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     )
     McpAuthFieldsMaterial(

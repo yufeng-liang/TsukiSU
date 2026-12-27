@@ -30,6 +30,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
@@ -251,18 +252,15 @@ private fun MiuixVersionSection(title: Int, content: @Composable ColumnScope.() 
 @Composable
 private fun MiuixVersionField(value: String, change: (String) -> Unit, label: Int, original: String, enabled: Boolean, invalid: Boolean = false) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        TextField(
+        AppFloatingTextField(
             value = value,
             onValueChange = change,
             label = stringResource(label),
             enabled = enabled,
             singleLine = true,
-            // 与 Material 皮肤的 isError 对齐：非法输入时边框与原数值说明改成错误色。
-            colors = if (invalid) {
-                TextFieldDefaults.textFieldColors(borderColor = MiuixTheme.colorScheme.error)
-            } else {
-                TextFieldDefaults.textFieldColors()
-            },
+            // 与 Material 皮肤的 isError 对齐：非法输入时边框与原数值说明改成错误色；
+            // 组件 Miuix 分支通过 isError 把边框置为错误色。
+            isError = invalid,
             modifier = Modifier.fillMaxWidth(),
         )
         SelectionContainer {

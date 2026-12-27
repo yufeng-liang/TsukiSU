@@ -270,7 +270,7 @@ private fun UploadingBodyMiuix(state: ModuleUploadFormState) {
                 ) {
                     MiuixText(
                         text = "${(ratio * 100).toInt()}%",
-                        style = MiuixTheme.textStyles.title2,
+                        style = MiuixTheme.textStyles.title4,
                         fontWeight = FontWeight.SemiBold,
                         color = colorScheme.primary,
                     )
@@ -634,7 +634,7 @@ private fun UploadingBodyMaterial(state: ModuleUploadFormState) {
                 ) {
                     Text(
                         text = "${(ratio * 100).toInt()}%",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
                     )

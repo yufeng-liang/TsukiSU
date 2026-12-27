@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -49,7 +50,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -95,7 +95,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
-import top.yukonga.miuix.kmp.basic.TextField as MiuixTextField
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.TopAppBar as MiuixTopAppBar
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults as MiuixTopAppBarDefaults
@@ -1079,18 +1078,17 @@ private fun McpServerDetailPageMaterial(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 } else {
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = name,
                         onValueChange = { name = it },
-                        label = { Text(stringResource(R.string.ai_mcp_name) + stringResource(R.string.ai_field_required)) },
+                        label = stringResource(R.string.ai_mcp_name) + stringResource(R.string.ai_field_required),
                         singleLine = true,
-                        shape = MaterialTheme.shapes.large,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = url,
                         onValueChange = { url = it },
-                        label = { Text(stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required)) },
+                        label = stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required),
                         singleLine = true,
                         isError = url.isNotBlank() && !isValidMcpUrl(url),
                         supportingText = {
@@ -1100,7 +1098,6 @@ private fun McpServerDetailPageMaterial(
                                 Text(stringResource(R.string.ai_mcp_lan_hint))
                             }
                         },
-                        shape = MaterialTheme.shapes.large,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -1492,20 +1489,18 @@ private fun McpServerDetailPageMiuix(
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 } else {
-                    MiuixTextField(
+                    AppFloatingTextField(
                         value = name,
                         onValueChange = { name = it },
                         label = stringResource(R.string.ai_mcp_name) + stringResource(R.string.ai_field_required),
-                        useLabelAsPlaceholder = true,
-                        maxLines = 1,
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    MiuixTextField(
+                    AppFloatingTextField(
                         value = url,
                         onValueChange = { url = it },
                         label = stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required),
-                        useLabelAsPlaceholder = true,
-                        maxLines = 1,
+                        singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
                     if (url.isNotBlank() && !isValidMcpUrl(url)) {

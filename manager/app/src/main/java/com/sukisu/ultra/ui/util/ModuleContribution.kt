@@ -37,6 +37,7 @@ import java.io.RandomAccessFile
 import java.net.SocketTimeoutException
 import java.security.SecureRandom
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import okio.BufferedSink
@@ -655,6 +656,44 @@ object ModuleContribution {
     /** status.json 单次读取预算：轮询很频繁，8 秒够了，失败就下一轮再试。 */
     private const val REPO_IMPORT_STATUS_TIMEOUT_MS = 8_000L
 
+    /**
+     * raw.githubusercontent.com 的 Fastly 缓存按原始路径做 key，且忽略 `?t=` 查询串。
+     * 对 `status.json` 文件名（11 个字符）做 percent-encoding 掩码 + `import-` 首字符编码：
+     * 1..2046 掩码 × 2 种分支编码 = 4092 个互不相同的路径变体；每次轮询换一个，
+     * 300s 内轮询次数远小于这个空间，既能拿到新鲜 status.json，又不新增任何 Worker 请求。
+     */
+    private const val REPO_IMPORT_STATUS_FILE = "status.json"
+    private const val REPO_IMPORT_STATUS_FILE_MASKS = 2046L
+    private const val REPO_IMPORT_STATUS_VARIANT_COUNT = REPO_IMPORT_STATUS_FILE_MASKS * 2L
+    private val repoImportStatusVariantCounter = AtomicLong(System.nanoTime())
+
+    internal fun nextRepoImportStatusVariant(): Long =
+        Math.floorMod(repoImportStatusVariantCounter.incrementAndGet(), REPO_IMPORT_STATUS_VARIANT_COUNT) + 1L
+
+    /**
+     * 生成带路径编码变体的 raw status URL；[variant] 任意 Long 都会被归一化到 4092 个变体之一。
+     * 保留纯函数便于单测：不同变体互不相同、编码后的路径仍指向同一分支/文件。
+     */
+    internal fun repoImportStatusRawUrl(ticket: String, variant: Long): String {
+        val normalized = Math.floorMod(variant - 1L, REPO_IMPORT_STATUS_VARIANT_COUNT)
+        val fileMask = (normalized % REPO_IMPORT_STATUS_FILE_MASKS).toInt() + 1
+        val encodeImportFirst = normalized >= REPO_IMPORT_STATUS_FILE_MASKS
+        val branch = buildString {
+            if (encodeImportFirst) append("%69") else append('i')
+            append("mport-").append(ticket)
+        }
+        val file = buildString {
+            REPO_IMPORT_STATUS_FILE.forEachIndexed { index, ch ->
+                if ((fileMask shr index) and 1 == 1) {
+                    append('%').append(ch.code.toString(16).padStart(2, '0'))
+                } else {
+                    append(ch)
+                }
+            }
+        }
+        return "https://$REPO_IMPORT_STATUS_HOST/$REPO_IMPORT_STATUS_OWNER/$REPO_IMPORT_STATUS_REPO/$branch/$file"
+    }
+
     /** prepare / choose / submit 写请求预算：Worker 要派发 Actions 并做门禁，沿用投稿档 20 秒。 */
     private const val REPO_IMPORT_WRITE_TIMEOUT_MS = SUBMIT_TIMEOUT_MS
 
@@ -816,6 +855,10 @@ object ModuleContribution {
      * 候选 URL **复用 App 现有的 GitHub 下载加速/镜像前缀列表与用户代理设置**
      * （[com.sukisu.ultra.data.proxy.ProxyRuntime] + GithubProxyRouter），不复制第二份列表。
      *
+     * raw.githubusercontent.com 经 Fastly 缓存 300s 且忽略查询串：固定路径会读到旧状态。
+     * 这里给静态路径做 percent-encoding 变体（Fastly 按原始路径做 cache key），每次轮询
+     * 取不同变体（见 [repoImportStatusRawUrl]），不增加 Worker 请求，也不消耗未认证 GitHub API。
+     *
      * 返回 null 表示「这一轮没读到状态」：404（分支/文件还没推出来，即 queued）、
      * 镜像 404、网络失败、脏 JSON 都归这一类，调用方按间隔继续轮询即可；
      * 只有读到合法 JSON 才返回 [RepoImportStatus]（含 error/failed 终态）。
@@ -823,13 +866,7 @@ object ModuleContribution {
     suspend fun repoImportStatus(ticket: String): RepoImportStatus? {
         val safeTicket = ticket.trim()
         if (!REPO_IMPORT_TICKET_RE.matches(safeTicket)) return null
-        val rawUrl = buildString {
-            append("https://").append(REPO_IMPORT_STATUS_HOST)
-            append('/').append(REPO_IMPORT_STATUS_OWNER)
-            append('/').append(REPO_IMPORT_STATUS_REPO)
-            append("/import-").append(safeTicket)
-            append("/status.json?t=").append(System.currentTimeMillis())
-        }
+        val rawUrl = repoImportStatusRawUrl(safeTicket, nextRepoImportStatusVariant())
         // 每次轮询现取候选：代理设置 / 竞速排序可能在轮询期间被用户改动，且 list.load()
         // 命中内存缓存时不会发网络请求（见 ProxyListRepositoryImpl）。
         val candidates = runCatching {
@@ -852,6 +889,39 @@ object ModuleContribution {
                 // 404 / IO / 脏 JSON 都继续试下一个候选（镜像可能尚未缓存该分支文件）。
             }
             null
+        }
+    }
+
+    /**
+     * 到达轮询预算仍无终态时的单次权威兜底：走 GitHub API contents 读同一文件。
+     *
+     * 只允许在**超时边界**调用一次，绝不参与高频轮询：GitHub API 未认证限流 60 次/小时/IP，
+     * 且实测带 If-None-Match 的 304 仍扣额度；高频轮询会很快耗尽额度。403/限流/网络失败
+     * 由调用方按「仍未取到终态」处理，不改变既有成功/超时语义。
+     */
+    suspend fun repoImportStatusViaApi(ticket: String): RepoImportStatus? {
+        val safeTicket = ticket.trim()
+        if (!REPO_IMPORT_TICKET_RE.matches(safeTicket)) return null
+        val url = buildString {
+            append("https://api.github.com/repos/")
+            append(REPO_IMPORT_STATUS_OWNER).append('/').append(REPO_IMPORT_STATUS_REPO)
+            append("/contents/status.json?ref=import-").append(safeTicket)
+        }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val request = Request.Builder()
+                    .url(url)
+                    .get()
+                    .header("Accept", "application/vnd.github.raw+json")
+                    .header("User-Agent", "TsukiSU-Manager")
+                    .build()
+                val call = client().newCall(request)
+                val response = execute(call, REPO_IMPORT_STATUS_TIMEOUT_MS)
+                response.use { resp ->
+                    if (!resp.isSuccessful) return@runCatching null
+                    parseRepoImportStatusBody(resp.body.string())
+                }
+            }.getOrNull()
         }
     }
 

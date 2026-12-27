@@ -1803,13 +1803,13 @@
     <string name="module_upload_repo_import_verify">Verify identity (90 days)</string>
     <string name="module_upload_repo_import_bad_url">That does not look like a valid GitHub repository URL (https://github.com/owner/repo).</string>
     <string name="module_upload_repo_import_not_ready">The package is not ready yet. Please wait and try again.</string>
-    <string name="module_upload_repo_import_timeout">The request timed out. Please try again.</string>
+    <string name="module_upload_repo_import_timeout">Timed out before the repository status arrived. It may still be processing or syncing; please try again later.</string>
     <string name="module_upload_repo_import_ticket_missing">The import session expired or was lost. Please fetch the repository again.</string>
     <string name="module_upload_repo_import_choose_required">Please choose a release asset first.</string>
     <string name="module_upload_repo_import_alone">Repository imports must be submitted on their own. Remove the other packages from the form first.</string>
     <string name="module_upload_repo_import_done">Repository import completed; the pull request was created. It will be listed once automated checks pass.</string>
     <string name="module_upload_repo_import_archive_failed">Repository import failed. Please try again later.</string>
-    <string name="module_upload_repo_import_archive_timeout">The submission was accepted, but GitHub Actions is still archiving in the background. Check progress later in Upload records.</string>
+    <string name="module_upload_repo_import_archive_timeout">The submission was accepted, but no final receipt was received yet (it may still be archiving or syncing). This does not mean it failed; check progress later in Upload records.</string>
     <string name="module_upload_repo_import_archiving_title">Archiving in background</string>
     <string name="module_upload_repo_import_archiving">GitHub Actions is archiving the package and creating the pull request…</string>
     <string name="module_upload_repo_import_network">Network error while contacting the contribution server. Check your connection and retry.</string>

@@ -179,7 +179,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.registerGlassBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -902,11 +902,12 @@ private fun ModuleShortcutDialog(
                         }
                     }
                 }
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = shortcutState.name,
                     onValueChange = shortcutState::updateName,
-                    label = stringResource(id = R.string.module_shortcut_name_label)
+                    label = stringResource(id = R.string.module_shortcut_name_label),
+                    singleLine = true
                 )
                 if (shortcutState.hasExistingShortcut) {
                     TextButton(

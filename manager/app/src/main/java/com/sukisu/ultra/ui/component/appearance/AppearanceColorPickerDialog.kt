@@ -19,7 +19,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton as MaterialTextButton
 import androidx.compose.runtime.Composable
@@ -50,6 +49,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.material.ExpressiveDialog
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.util.AppearanceOverlayStore
 import com.sukisu.ultra.ui.util.ContrastCheck
 import com.sukisu.ultra.ui.util.contrastRatio
@@ -60,7 +60,6 @@ import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 private val HueColors = listOf(
@@ -405,7 +404,7 @@ private fun HexColorField(
     miuix: Boolean,
 ) {
     if (miuix) {
-        GlassTextFieldOrFallback(
+        AppFloatingTextField(
             glass = true,
             value = value,
             onValueChange = onValueChange,
@@ -413,21 +412,21 @@ private fun HexColorField(
                 .fillMaxWidth()
                 .onFocusChanged { onFocusChange(it.isFocused) },
             label = stringResource(R.string.appearance_picker_hex),
-            useLabelAsPlaceholder = true,
             singleLine = true,
+            isError = isError,
             textStyle = MiuixTheme.textStyles.main.copy(fontFamily = FontFamily.Monospace),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Characters,
             ),
         )
     } else {
-        OutlinedTextField(
+        AppFloatingTextField(
             value = value,
             onValueChange = onValueChange,
             modifier = Modifier
                 .fillMaxWidth()
                 .onFocusChanged { onFocusChange(it.isFocused) },
-            label = { MaterialText(stringResource(R.string.appearance_picker_hex)) },
+            label = stringResource(R.string.appearance_picker_hex),
             singleLine = true,
             isError = isError,
             textStyle = MaterialTheme.typography.bodyLarge.copy(

@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
@@ -106,7 +107,6 @@ import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
@@ -760,33 +760,30 @@ private fun UploadZipCardMiuix(
                     symbol = MiuixIcons.Symbol.File,
                     text = stringResource(R.string.mo_up_section_meta),
                 )
-                TextField(
+                AppFloatingTextField(
                     value = item.name,
                     onValueChange = onNameChange,
                     enabled = enabled,
                     label = stringResource(R.string.mo_up_field_name),
-                    useLabelAsPlaceholder = true,
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(nameFocus)
                         .bringIntoViewRequester(nameBring),
                 )
-                TextField(
+                AppFloatingTextField(
                     value = item.version,
                     onValueChange = onVersionChange,
                     enabled = enabled,
                     label = stringResource(R.string.mo_up_field_version),
-                    useLabelAsPlaceholder = true,
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextField(
+                AppFloatingTextField(
                     value = item.author,
                     onValueChange = onAuthorChange,
                     enabled = enabled,
                     label = stringResource(R.string.mo_up_field_author),
-                    useLabelAsPlaceholder = true,
                     singleLine = true,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -799,13 +796,13 @@ private fun UploadZipCardMiuix(
                     style = MiuixTheme.textStyles.footnote2,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
-                TextField(
+                AppFloatingTextField(
                     value = item.description,
                     onValueChange = onDescriptionChange,
                     enabled = enabled,
                     label = stringResource(R.string.mo_up_field_description),
-                    useLabelAsPlaceholder = true,
                     singleLine = false,
+                    maxLines = 5,
                     modifier = Modifier
                         .fillMaxWidth()
                         .focusRequester(descriptionFocus)
@@ -840,13 +837,13 @@ private fun UploadZipCardMiuix(
                     // 与 Material 侧一致：出处与源码仓库二选一，分组标题不再单独标必填。
                     text = stringResource(R.string.module_upload_section_source_repo),
                 )
-                TextField(
+                AppFloatingTextField(
                     value = item.source,
                     onValueChange = onSourceChange,
                     enabled = enabled,
                     label = stringResource(R.string.module_upload_source),
-                    useLabelAsPlaceholder = true,
-                    singleLine = true,
+                    singleLine = false,
+                    maxLines = 3,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Done,
@@ -873,13 +870,13 @@ private fun UploadZipCardMiuix(
                         colorScheme.onSurfaceVariantSummary
                     },
                 )
-                TextField(
+                AppFloatingTextField(
                     value = item.repoUrl,
                     onValueChange = onRepoChange,
                     enabled = enabled,
                     label = stringResource(R.string.module_upload_repo),
-                    useLabelAsPlaceholder = true,
-                    singleLine = true,
+                    singleLine = false,
+                    maxLines = 3,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Done,
@@ -962,13 +959,13 @@ private fun UploadZipCardMiuix(
                     symbol = MiuixIcons.Symbol.Contacts,
                     text = stringResource(R.string.module_upload_section_author_links),
                 )
-                TextField(
+                AppFloatingTextField(
                     value = item.authorCoolapkUrl,
                     onValueChange = onAuthorCoolapkChange,
                     enabled = enabled,
                     label = stringResource(R.string.module_upload_author_coolapk),
-                    useLabelAsPlaceholder = true,
-                    singleLine = true,
+                    singleLine = false,
+                    maxLines = 3,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Done,
@@ -998,13 +995,13 @@ private fun UploadZipCardMiuix(
                         colorScheme.onSurfaceVariantSummary
                     },
                 )
-                TextField(
+                AppFloatingTextField(
                     value = item.authorGithubUrl,
                     onValueChange = onAuthorGithubChange,
                     enabled = enabled,
                     label = stringResource(R.string.module_upload_author_github),
-                    useLabelAsPlaceholder = true,
-                    singleLine = true,
+                    singleLine = false,
+                    maxLines = 3,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Uri,
                         imeAction = ImeAction.Done,

@@ -34,10 +34,9 @@ import com.sukisu.ultra.profile.Capabilities
 import com.sukisu.ultra.profile.Groups
 import com.sukisu.ultra.toRawFlags
 import com.sukisu.ultra.toRootProfileFlags
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.SuperEditArrow
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import com.sukisu.ultra.ui.util.isSepolicyValid
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
@@ -61,7 +60,7 @@ fun RootProfileConfigMiuix(
         modifier = modifier
     ) {
         if (!fixedName) {
-            TextField(
+            AppFloatingTextField(
                 enabled = enabled,
                 label = stringResource(R.string.profile_name),
                 value = profile.name,
@@ -494,7 +493,7 @@ private fun SELinuxPanel(
         content = {
             Column(modifier = Modifier.heightIn(max = 500.dp)) {
                 Column(modifier = Modifier.weight(1f, fill = false)) {
-                    GlassTextFieldOrFallback(
+                    AppFloatingTextField(
                         glass = true,
                         value = domain,
                         onValueChange = { domain = it },
@@ -502,18 +501,14 @@ private fun SELinuxPanel(
                             .fillMaxWidth()
                             .padding(vertical = 8.dp),
                         label = stringResource(id = R.string.profile_selinux_domain),
-                        borderColor = if (isDomainValid) {
-                            colorScheme.primary
-                        } else {
-                            colorScheme.error
-                        },
+                        isError = !isDomainValid,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Ascii,
                             imeAction = ImeAction.Next
                         ),
                         singleLine = true
                     )
-                    GlassTextFieldOrFallback(
+                    AppFloatingTextField(
                         glass = true,
                         value = rules,
                         onValueChange = { rules = it },
@@ -521,15 +516,13 @@ private fun SELinuxPanel(
                             .fillMaxWidth()
                             .padding(vertical = 8.dp),
                         label = stringResource(id = R.string.profile_selinux_rules),
-                        borderColor = if (isRulesValid || isRulesChecking) {
-                            colorScheme.primary
-                        } else {
-                            colorScheme.error
-                        },
+                        isError = !isRulesValid && !isRulesChecking,
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Ascii,
                         ),
-                        singleLine = false
+                        singleLine = false,
+                        minLines = 3,
+                        maxLines = 10
                     )
                 }
                 Spacer(Modifier.height(12.dp))

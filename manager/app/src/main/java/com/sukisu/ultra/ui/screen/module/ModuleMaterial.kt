@@ -5,6 +5,7 @@ import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
 import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import com.sukisu.ultra.ui.component.material.CompactSheetDragHandle
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 
 import android.annotation.SuppressLint
 import android.app.Activity.RESULT_OK
@@ -83,7 +84,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SmallExtendedFloatingActionButton
@@ -932,10 +932,11 @@ private fun ModuleShortcutSheet(
                     }
                 }
             }
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = shortcutState.name,
                 onValueChange = shortcutState::updateName,
-                label = { Text(stringResource(id = R.string.module_shortcut_name_label)) },
+                label = stringResource(id = R.string.module_shortcut_name_label),
+                singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 3.dp)

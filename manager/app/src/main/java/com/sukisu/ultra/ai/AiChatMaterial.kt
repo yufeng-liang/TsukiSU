@@ -88,6 +88,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -1121,13 +1122,13 @@ fun AiChatMaterial(
             onDismissRequest = { sessionToRename = null },
             title = { Text(stringResource(R.string.ai_session_rename_title)) },
             text = {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = renameDraft,
                     onValueChange = { renameDraft = it },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
-                    placeholder = { Text(stringResource(R.string.ai_session_rename_hint)) },
+                    // 原字段只有 placeholder，按统一规则转为浮动标签。
+                    label = stringResource(R.string.ai_session_rename_hint),
                     isError = renameBlank || renameTooLong,
                     supportingText = {
                         when {
@@ -2443,13 +2444,16 @@ internal fun AiRiskDialogMaterial(
                         .verticalScroll(rememberScrollState()),
                 )
                 if (phrase != null) {
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = phraseInput,
                         onValueChange = { phraseInput = it.take(32) },
-                        label = { Text(stringResource(R.string.ai_advanced_phrase)) },
-                        placeholder = { Text(stringResource(R.string.ai_advanced_phrase_hint)) },
+                        label = stringResource(R.string.ai_advanced_phrase),
                         singleLine = true,
-                        shape = MaterialTheme.shapes.large,
+                        supportingText = if (phraseInput.isEmpty()) {
+                            { Text(stringResource(R.string.ai_advanced_phrase_hint)) }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

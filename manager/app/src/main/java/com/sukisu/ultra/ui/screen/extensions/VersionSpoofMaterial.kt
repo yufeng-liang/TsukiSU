@@ -22,6 +22,7 @@ import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 
@@ -212,8 +213,8 @@ private fun VersionFeedbackMaterial(success: Boolean, message: String) {
 
 @Composable
 private fun VersionField(value: String, change: (String) -> Unit, label: Int, original: String, enabled: Boolean, invalid: Boolean) {
-    OutlinedTextField(value, change, label = { Text(stringResource(label)) },
+    AppFloatingTextField(value, change, label = stringResource(label),
         supportingText = { SelectionContainer { Text(stringResource(R.string.version_spoof_original_value, original)) } },
         enabled = enabled, isError = invalid, singleLine = true,
-        shape = MaterialTheme.shapes.large, modifier = Modifier.fillMaxWidth())
+        modifier = Modifier.fillMaxWidth())
 }

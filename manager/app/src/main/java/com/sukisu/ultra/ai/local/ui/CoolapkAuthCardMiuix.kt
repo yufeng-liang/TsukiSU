@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ai.aiSuccessColor
 import com.sukisu.ultra.ai.rememberAiHaptics
 import com.sukisu.ultra.ai.local.crypto.BlobSource
@@ -46,7 +47,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -564,11 +564,11 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                     },
                 ) {
                     CoolapkHintTextMiuix(stringResource(R.string.ai_coolapk_auth_source, sourceText))
-                    TextField(
+                    AppFloatingTextField(
                         value = cookieDraft,
                         onValueChange = { cookieDraft = it },
                         label = stringResource(R.string.ai_coolapk_auth_cookie_placeholder),
-                        useLabelAsPlaceholder = true,
+                        singleLine = false,
                         minLines = 2,
                         maxLines = 4,
                         modifier = Modifier.fillMaxWidth(),

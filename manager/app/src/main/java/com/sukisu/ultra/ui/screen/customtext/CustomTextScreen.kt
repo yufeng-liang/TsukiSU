@@ -27,7 +27,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton as MaterialTextButton
 import com.sukisu.ultra.ui.component.material.TopAppBar
@@ -58,7 +57,7 @@ import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.component.miuix.AppCard
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
@@ -393,31 +392,31 @@ private fun CustomTextEditDialog(
                     ) {
                         if (hasVariables) {
                             key.formatArgs.forEachIndexed { index, arg ->
-                                GlassTextFieldOrFallback(
+                                AppFloatingTextField(
                                     glass = true,
                                     value = parts[index],
                                     onValueChange = { updatePart(index, it) },
                                     label = defaultParts[index],
-                                    useLabelAsPlaceholder = true,
+                                    singleLine = true,
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 MiuixVariableRow(arg = arg)
                             }
-                            GlassTextFieldOrFallback(
+                            AppFloatingTextField(
                                 glass = true,
                                 value = parts.last(),
                                 onValueChange = { updatePart(parts.lastIndex, it) },
                                 label = defaultParts.last(),
-                                useLabelAsPlaceholder = true,
+                                singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            GlassTextFieldOrFallback(
+                            AppFloatingTextField(
                                 glass = true,
                                 value = text,
                                 onValueChange = { text = it },
                                 label = defaultText,
-                                useLabelAsPlaceholder = true,
+                                singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         }
@@ -454,14 +453,18 @@ private fun CustomTextEditDialog(
                     Column(modifier = Modifier.fillMaxWidth()) {
                         if (hasVariables) {
                             key.formatArgs.forEachIndexed { index, arg ->
-                                OutlinedTextField(
+                                AppFloatingTextField(
                                     value = parts[index],
                                     onValueChange = { updatePart(index, it) },
-                                    label = {
-                                        MaterialText(stringResource(R.string.custom_text_part_before))
-                                    },
-                                    placeholder = { MaterialText(defaultParts[index]) },
+                                    label = stringResource(R.string.custom_text_part_before),
                                     singleLine = true,
+                                    // 原 placeholder 仅在为空时显示默认片段，这里用条件
+                                    // supportingText 等价保留，避免常驻提示干扰输入。
+                                    supportingText = if (parts[index].isEmpty()) {
+                                        { MaterialText(defaultParts[index]) }
+                                    } else {
+                                        null
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                                 MaterialVariableRow(
@@ -469,21 +472,23 @@ private fun CustomTextEditDialog(
                                     modifier = Modifier.padding(vertical = 4.dp),
                                 )
                             }
-                            OutlinedTextField(
+                            AppFloatingTextField(
                                 value = parts.last(),
                                 onValueChange = { updatePart(parts.lastIndex, it) },
-                                label = {
-                                    MaterialText(stringResource(R.string.custom_text_part_after))
-                                },
-                                placeholder = { MaterialText(defaultParts.last()) },
+                                label = stringResource(R.string.custom_text_part_after),
                                 singleLine = true,
+                                supportingText = if (parts.last().isEmpty()) {
+                                    { MaterialText(defaultParts.last()) }
+                                } else {
+                                    null
+                                },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else {
-                            OutlinedTextField(
+                            AppFloatingTextField(
                                 value = text,
                                 onValueChange = { text = it },
-                                placeholder = { MaterialText(defaultText) },
+                                label = defaultText,
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                             )

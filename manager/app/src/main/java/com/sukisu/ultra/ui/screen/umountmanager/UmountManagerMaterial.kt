@@ -37,8 +37,8 @@ import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBarDefaults
@@ -250,20 +250,20 @@ fun AddUmountPathDialogMaterial(
         title = { Text(stringResource(R.string.add_umount_path)) },
         text = {
             Column {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = path,
                     onValueChange = { path = it },
-                    label = { Text(stringResource(R.string.mount_path)) },
+                    label = stringResource(R.string.mount_path),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )
 
                 Spacer(modifier = Modifier.height(SPACING_MEDIUM))
 
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = flags,
                     onValueChange = { flags = it },
-                    label = { Text(stringResource(R.string.umount_flags)) },
+                    label = stringResource(R.string.umount_flags),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true
                 )

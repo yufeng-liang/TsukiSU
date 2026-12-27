@@ -16,6 +16,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.screen.susfs.component.miuix.BackupRestoreComponentMiuix
 import com.sukisu.ultra.ui.screen.susfs.component.miuix.DescriptionCardMiuix
 import com.sukisu.ultra.ui.screen.susfs.component.miuix.ResetButtonMiuix
@@ -65,23 +66,23 @@ fun BasicSettingsContentMiuix(
     )
 
     // Uname输入框
-    TextField(
+    AppFloatingTextField(
         value = unameValue,
         onValueChange = onUnameValueChange,
         label = stringResource(R.string.susfs_uname_label),
-        useLabelAsPlaceholder = true,
         modifier = Modifier.fillMaxWidth(),
-        enabled = !isLoading
+        enabled = !isLoading,
+        singleLine = true
     )
 
     // 构建时间伪装输入框
-    TextField(
+    AppFloatingTextField(
         value = buildTimeValue,
         onValueChange = onBuildTimeValueChange,
         label = stringResource(R.string.susfs_build_time_label),
-        useLabelAsPlaceholder = true,
         modifier = Modifier.fillMaxWidth(),
-        enabled = !isLoading
+        enabled = !isLoading,
+        singleLine = true
     )
 
     AppCard(

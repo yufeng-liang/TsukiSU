@@ -25,7 +25,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -52,7 +51,7 @@ import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.material.IconTile
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.rendered
@@ -301,8 +300,45 @@ private class RepoImportController(
                 }
             }
             if (System.currentTimeMillis() >= deadline) {
-                state.error = text(R.string.module_upload_repo_import_timeout)
-                state.phase = RepoImportPhase.ERROR
+                // 超时前只做一次 GitHub API contents 权威确认（不参与高频轮询）：
+                // 避免极端情况下仍被 raw CDN 旧副本/抖动误判超时，同时不浪费未认证 API 额度。
+                val fallback = ModuleContribution.repoImportStatusViaApi(ticket)
+                val finalStep = decideRepoImportPoll(
+                    status = fallback,
+                    allowChoose = allowChoose,
+                    ticket = ticket,
+                    fallbackRepoUrl = state.repoUrl.trim(),
+                )
+                when (finalStep) {
+                    RepoImportPollStep.Wait -> {
+                        state.error = text(R.string.module_upload_repo_import_timeout)
+                        state.phase = RepoImportPhase.ERROR
+                    }
+
+                    is RepoImportPollStep.ShowCandidates -> {
+                        state.candidates = finalStep.candidates
+                        state.phase = RepoImportPhase.CHOOSE
+                    }
+
+                    is RepoImportPollStep.ChooseRequired -> {
+                        state.error = finalStep.error
+                        state.phase = RepoImportPhase.ERROR
+                    }
+
+                    is RepoImportPollStep.Ready -> {
+                        onReadyProvider()(finalStep.remoteZip, finalStep.module)
+                    }
+
+                    is RepoImportPollStep.NotReady -> {
+                        state.error = finalStep.error
+                        state.phase = RepoImportPhase.ERROR
+                    }
+
+                    is RepoImportPollStep.Failed -> {
+                        state.error = finalStep.error
+                        state.phase = RepoImportPhase.ERROR
+                    }
+                }
                 return
             }
         }
@@ -323,38 +359,36 @@ private fun RepoImportUrlField(
     value: String,
     onValueChange: (String) -> Unit,
     enabled: Boolean,
-    material: Boolean,
 ) {
-    if (material) {
-        OutlinedTextField(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            singleLine = true,
-            label = { Text(stringResource(R.string.module_upload_repo_import_url_label)) },
-            placeholder = { Text(stringResource(R.string.module_upload_repo_import_url_placeholder)) },
-            leadingIcon = { Icon(Icons.Outlined.Link, contentDescription = null) },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-        )
-    } else {
-        GlassTextFieldOrFallback(
-            value = value,
-            onValueChange = onValueChange,
-            modifier = Modifier.fillMaxWidth(),
-            enabled = enabled,
-            singleLine = true,
-            label = stringResource(R.string.module_upload_repo_import_url_label),
-            useLabelAsPlaceholder = false,
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            leadingIcon = {
-                MiuixIcon(
+    // 链环 icon 与「仓库地址」标题同一行靠左，不再占用输入文字左侧；多行自适应 + 最多 4 行内滚。
+    AppFloatingTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled,
+        label = stringResource(R.string.module_upload_repo_import_url_label),
+        singleLine = false,
+        maxLines = 4,
+        minLines = 1,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+        labelLeadingIcon = {
+            when (LocalUiMode.current) {
+                UiMode.Material -> Icon(
+                    imageVector = Icons.Outlined.Link,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                UiMode.Miuix -> MiuixIcon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Link),
                     contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = colorScheme.onSurfaceVariantSummary,
                 )
-            },
-        )
-    }
+            }
+        },
+    )
 }
 
 @Composable
@@ -482,7 +516,6 @@ private fun RepoImportDialogMaterial(
                             if (state.phase == RepoImportPhase.ERROR) state.phase = RepoImportPhase.INPUT
                         },
                         enabled = !state.isWorking,
-                        material = true,
                     )
 
                     when (state.phase) {
@@ -522,7 +555,7 @@ private fun RepoImportDialogMaterial(
                         RepoImportPhase.CHOOSE -> {
                             Text(
                                 text = stringResource(R.string.module_upload_repo_import_choose_title),
-                                style = MaterialTheme.typography.titleSmall,
+                                style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
                             Text(
@@ -675,7 +708,6 @@ private fun RepoImportDialogMiuix(
                         if (state.phase == RepoImportPhase.ERROR) state.phase = RepoImportPhase.INPUT
                     },
                     enabled = !state.isWorking,
-                    material = false,
                 )
 
                 when (state.phase) {
@@ -729,7 +761,8 @@ private fun RepoImportDialogMiuix(
                     RepoImportPhase.CHOOSE -> {
                         MiuixText(
                             text = stringResource(R.string.module_upload_repo_import_choose_title),
-                            style = MiuixTheme.textStyles.title3,
+                            style = MiuixTheme.textStyles.title4,
+                            fontWeight = FontWeight.Medium,
                         )
                         MiuixText(
                             text = stringResource(R.string.module_upload_repo_import_choose_hint),

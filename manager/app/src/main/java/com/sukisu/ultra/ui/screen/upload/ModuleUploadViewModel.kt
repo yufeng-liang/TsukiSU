@@ -3103,6 +3103,12 @@ class ModuleUploadViewModel(
                 else -> Unit
             }
             if (System.currentTimeMillis() >= deadline) {
+                // 轮询预算耗尽前只做一次 GitHub API contents 最终确认；随后仍无终态才按超时兜底。
+                val fallback = ModuleContribution.repoImportStatusViaApi(ticket)
+                if (fallback != null && (fallback.isDone || fallback.isError)) {
+                    terminal = fallback
+                    break
+                }
                 timedOut = true
                 break
             }

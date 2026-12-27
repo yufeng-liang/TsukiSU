@@ -36,7 +36,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -69,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
@@ -229,11 +229,11 @@ fun ModuleUploadIdentityMaterial(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
-                            OutlinedTextField(
+                            AppFloatingTextField(
                                 value = state.uid,
                                 onValueChange = onUidChange,
                                 enabled = !state.verifying,
-                                label = { Text(stringResource(R.string.module_upload_uid)) },
+                                label = stringResource(R.string.module_upload_uid),
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 modifier = Modifier.weight(1f),
@@ -278,11 +278,11 @@ fun ModuleUploadIdentityMaterial(
                                 it is CoolapkUidState.SelfReported
                         }
                         if (!commentMode && needNickname) {
-                            OutlinedTextField(
+                            AppFloatingTextField(
                                 value = state.manualNickname,
                                 onValueChange = onNicknameChange,
                                 enabled = !state.verifying,
-                                label = { Text(stringResource(R.string.mo_up_nickname_label)) },
+                                label = stringResource(R.string.mo_up_nickname_label),
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth(),
                                 supportingText = {

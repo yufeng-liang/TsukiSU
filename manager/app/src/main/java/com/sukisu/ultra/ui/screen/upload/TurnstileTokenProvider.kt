@@ -1,9 +1,13 @@
 package com.sukisu.ultra.ui.screen.upload
 
 import android.annotation.SuppressLint
+import android.util.Log
 import android.view.ViewGroup
+import android.webkit.ConsoleMessage
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
+import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebSettings
 import android.webkit.WebView
@@ -82,6 +86,8 @@ const val TURNSTILE_URL = "https://cool-module.pages.dev/turnstile"
 /** 取令牌页的源。顶层文档只许待在这里（子框架放行给 Cloudflare）。 */
 private const val TURNSTILE_HOST = "cool-module.pages.dev"
 
+private const val TURNSTILE_LOG_TAG = "TurnstileWebView"
+
 /**
  * 用 WebView 跑人机校验。
  *
@@ -106,9 +112,16 @@ class WebViewTurnstileProvider : TurnstileTokenProvider {
         val deferred = CompletableDeferred<String?>()
         pending = deferred
         _showing.value = true
+        val startedAt = System.currentTimeMillis()
+        Log.i(TURNSTILE_LOG_TAG, "turnstile dialog opened")
         try {
-            withTimeoutOrNull(TURNSTILE_TIMEOUT_MS) { deferred.await() }
+            val token = withTimeoutOrNull(TURNSTILE_TIMEOUT_MS) { deferred.await() }
+            if (token == null && System.currentTimeMillis() - startedAt >= TURNSTILE_TIMEOUT_MS) {
+                Log.w(TURNSTILE_LOG_TAG, "turnstile timed out after ${TURNSTILE_TIMEOUT_MS}ms")
+            }
+            token
         } finally {
+            Log.i(TURNSTILE_LOG_TAG, "turnstile dialog closed in ${System.currentTimeMillis() - startedAt}ms")
             _showing.value = false
             pending = null
         }
@@ -116,26 +129,40 @@ class WebViewTurnstileProvider : TurnstileTokenProvider {
 
     /** 页面回调 token；空白 token 一律按失败处理。 */
     fun deliverToken(token: String) {
+        Log.i(TURNSTILE_LOG_TAG, "turnstile token received (len=${token.length})")
         pending?.complete(token.takeIf { it.isNotBlank() })
     }
 
-    /** 页面报错（网络、脚本异常）：一律按「这一趟拿不到 token」收尾，原因文案由上层统一渲染。 */
-    fun deliverError() {
+    /**
+     * 页面 JS 的 `TurnstileBridge.onError(reason)`：把错误码/原因写入 logcat 供诊断。
+     *
+     * 这是**可恢复**错误：页面自己已经展示错误并给出「重新校验」按钮，不能像以前那样
+     * 直接 complete(null) 把整个对话框关掉——那会让页面重试按钮永远来不及被点。
+     */
+    fun onBridgeError(reason: String) {
+        Log.w(TURNSTILE_LOG_TAG, "turnstile bridge error (recoverable): ${reason.take(500)}")
+    }
+
+    /** 致命错误 / 用户取消：结束这一趟校验并记录原因（reason 会进诊断日志，不回显给用户）。 */
+    fun deliverError(reason: String = "unknown") {
+        Log.w(TURNSTILE_LOG_TAG, "turnstile failed: ${reason.take(500)}")
         pending?.complete(null)
     }
 
     /** 用户取消 / 关闭对话框。 */
     fun cancel() {
+        Log.i(TURNSTILE_LOG_TAG, "turnstile cancelled by user")
         pending?.complete(null)
     }
 
     private companion object {
+
         /** 与整次上传同一个量级：再久用户只会盯着一个不会动的页面。 */
         const val TURNSTILE_TIMEOUT_MS = 120_000L
     }
 }
 
-/** 页面里的 `TurnstileBridge.onToken/onError` 落到这里。 */
+/** 页面里的 `TurnstileBridge.onToken/onError/onFatalError` 落到这里。 */
 private class TurnstileBridge(private val provider: WebViewTurnstileProvider) {
 
     @JavascriptInterface
@@ -145,9 +172,14 @@ private class TurnstileBridge(private val provider: WebViewTurnstileProvider) {
 
     @JavascriptInterface
     fun onError(reason: String) {
-        // reason 是页面 JS 的固定调用签名（JavascriptInterface 契约），参数必须保留；
-        // 内容不再外传——展示文案由 VM 层统一渲染，这里只负责「这一趟失败」。
-        provider.deliverError()
+        // 可恢复错误：保留 reason 写日志，但不关闭弹窗；页面自己会显示错误和「重新校验」。
+        provider.onBridgeError(reason)
+    }
+
+    @JavascriptInterface
+    fun onFatalError(reason: String) {
+        // 页面配置缺失等不可重试错误（新页面会优先调用；旧页面没有此方法则走 onError）。
+        provider.deliverError("bridge_fatal:$reason")
     }
 }
 
@@ -246,11 +278,32 @@ fun TurnstileDialog(provider: WebViewTurnstileProvider) {
                             )
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
+                            // Turnstile 的 iframe 在 challenges.cloudflare.com 域名下，部分 WebView
+                            // 默认策略会隔离第三方 Cookie；显式允许可减少挑战页初始化失败。
+                            runCatching { CookieManager.getInstance().setAcceptThirdPartyCookies(this, true) }
                             // 只需要渲染这一页：文件 / content 访问与混合内容都不开。
                             settings.allowFileAccess = false
                             settings.allowContentAccess = false
                             settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+                            settings.javaScriptCanOpenWindowsAutomatically = false
+                            settings.setSupportMultipleWindows(false)
+                            Log.i(TURNSTILE_LOG_TAG, "turnstile webview created ua=${settings.userAgentString?.take(160)}")
                             addJavascriptInterface(TurnstileBridge(provider), "TurnstileBridge")
+                            webChromeClient = object : WebChromeClient() {
+                                override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+                                    if (consoleMessage != null) {
+                                        val msg = "console[${consoleMessage.messageLevel()}] " +
+                                            "${consoleMessage.message().take(300)} " +
+                                            "(${consoleMessage.sourceId()}:${consoleMessage.lineNumber()})"
+                                        if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                                            Log.w(TURNSTILE_LOG_TAG, msg)
+                                        } else {
+                                            Log.d(TURNSTILE_LOG_TAG, msg)
+                                        }
+                                    }
+                                    return true
+                                }
+                            }
                             webViewClient = object : WebViewClient() {
                                 /**
                                  * 只让顶层文档待在取令牌页所在的源。
@@ -269,11 +322,17 @@ fun TurnstileDialog(provider: WebViewTurnstileProvider) {
                                     val trusted = (url.scheme == "https" && url.host == TURNSTILE_HOST) ||
                                         url.scheme == "about"
                                     if (trusted) return false
-                                    provider.deliverError()
+                                    provider.deliverError("blocked_navigation:$url")
                                     return true
                                 }
 
+                                override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
+                                    Log.d(TURNSTILE_LOG_TAG, "turnstile page started: $url")
+                                    loading = true
+                                }
+
                                 override fun onPageFinished(view: WebView?, url: String?) {
+                                    Log.d(TURNSTILE_LOG_TAG, "turnstile page finished: $url")
                                     loading = false
                                 }
 
@@ -285,7 +344,9 @@ fun TurnstileDialog(provider: WebViewTurnstileProvider) {
                                     // 只有主文档失败才算「校验页打不开」。favicon / 子资源失败
                                     // 不该把一次可能成功的挑战提前收掉。
                                     if (request?.isForMainFrame == true) {
-                                        provider.deliverError()
+                                        provider.deliverError(
+                                            "main_error:${error?.errorCode}:${error?.description}:${request.url}",
+                                        )
                                     }
                                 }
 
@@ -297,7 +358,9 @@ fun TurnstileDialog(provider: WebViewTurnstileProvider) {
                                     if (request?.isForMainFrame == true &&
                                         (errorResponse?.statusCode ?: 0) >= 400
                                     ) {
-                                        provider.deliverError()
+                                        provider.deliverError(
+                                            "main_http:${errorResponse?.statusCode}:${request.url}",
+                                        )
                                     }
                                 }
 
@@ -307,11 +370,13 @@ fun TurnstileDialog(provider: WebViewTurnstileProvider) {
                                 ): Boolean {
                                     // 渲染进程被杀（低内存等）：收尾并让系统回收这个 WebView，
                                     // 否则要么卡到 120 秒，要么整个 App 被带走。
-                                    provider.deliverError()
+                                    provider.deliverError("render_process_gone:crash=${detail?.didCrash()}")
                                     view?.destroy()
+                                    webView = null
                                     return true
                                 }
                             }
+                            Log.i(TURNSTILE_LOG_TAG, "turnstile loadUrl: $TURNSTILE_URL")
                             loadUrl(TURNSTILE_URL)
                             webView = this
                         }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -36,6 +35,7 @@ import com.sukisu.ultra.toRootProfileFlags
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.SegmentedTextField
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.profile.dialogs.MultiSelectDialog
 import com.sukisu.ultra.ui.component.profile.dialogs.SingleSelectDialog
 import com.sukisu.ultra.ui.util.isSepolicyValid
@@ -489,10 +489,10 @@ private fun SELinuxDialog(
         title = { Text(stringResource(R.string.profile_selinux_context)) },
         text = {
             Column {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = currentDomain,
                     onValueChange = { currentDomain = it },
-                    label = { Text(stringResource(R.string.profile_selinux_domain)) },
+                    label = stringResource(R.string.profile_selinux_domain),
                     isError = !isDomainValid,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(
@@ -502,15 +502,16 @@ private fun SELinuxDialog(
                     singleLine = true
                 )
                 Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = currentRules,
                     onValueChange = { currentRules = it },
-                    label = { Text(stringResource(R.string.profile_selinux_rules)) },
+                    label = stringResource(R.string.profile_selinux_rules),
                     isError = !isRulesValid && !isRulesChecking,
                     modifier = Modifier.fillMaxWidth(),
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Ascii
                     ),
+                    singleLine = false,
                     minLines = 3,
                     maxLines = 10
                 )

@@ -56,7 +56,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -82,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import kotlinx.coroutines.launch
 
 /**
@@ -504,15 +504,19 @@ internal fun AiConfigEditorMaterial(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error,
                     )
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = draft.advancedOptionsJson,
                         onValueChange = { onDraftChange(draft.copy(advancedOptionsJson = it)) },
-                        label = { Text(stringResource(R.string.ai_advanced_options)) },
-                        placeholder = { Text(stringResource(R.string.ai_advanced_options_hint)) },
+                        label = stringResource(R.string.ai_advanced_options),
+                        singleLine = false,
                         minLines = 4,
                         maxLines = 10,
                         textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        shape = MaterialTheme.shapes.large,
+                        supportingText = if (draft.advancedOptionsJson.isBlank()) {
+                            { Text(stringResource(R.string.ai_advanced_options_hint)) }
+                        } else {
+                            null
+                        },
                         modifier = Modifier.fillMaxWidth(),
                     )
                     val validationError = remember(draft.advancedOptionsJson) {
@@ -615,14 +619,13 @@ internal fun AiConfigEditorMaterial(
             val promptHint = stringResource(R.string.ai_system_prompt_hint)
             val clearLabel = stringResource(R.string.ai_system_prompt_clear)
             Box(modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = draft.systemPrompt,
                     onValueChange = { onDraftChange(draft.copy(systemPrompt = it)) },
-                    label = { Text(stringResource(R.string.ai_system_prompt)) },
-                    placeholder = { Text(promptHint) },
+                    label = stringResource(R.string.ai_system_prompt),
+                    singleLine = false,
                     minLines = 2,
                     maxLines = 6,
-                    shape = MaterialTheme.shapes.large,
                     trailingIcon = {
                         // 只为正文预留右侧宽度；图标由外层 Box 贴底右对齐，避免 trailingIcon 槽位强制居中。
                         Spacer(Modifier.width(96.dp))
@@ -677,13 +680,14 @@ internal fun AiConfigEditorMaterial(
                     onDismissRequest = { promptExpanded = false },
                     title = { Text(stringResource(R.string.ai_system_prompt)) },
                     text = {
-                        OutlinedTextField(
+                        AppFloatingTextField(
                             value = draft.systemPrompt,
                             onValueChange = { onDraftChange(draft.copy(systemPrompt = it)) },
-                            placeholder = { Text(promptHint) },
+                            label = stringResource(R.string.ai_system_prompt),
+                            singleLine = false,
                             minLines = 8,
                             maxLines = 12,
-                            shape = MaterialTheme.shapes.large,
+                            supportingText = { Text(promptHint) },
                             modifier = Modifier.fillMaxWidth().heightIn(max = 380.dp),
                         )
                     },
@@ -1100,14 +1104,13 @@ internal fun AiDropdownField(
         onExpandedChange = { expanded = it },
         modifier = modifier,
     ) {
-        OutlinedTextField(
+        AppFloatingTextField(
             value = selectedLabel.localizedModelLabel(),
             onValueChange = {},
             readOnly = true,
             singleLine = true,
-            label = { Text(label) },
+            label = label,
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
-            shape = MaterialTheme.shapes.large,
             modifier = Modifier
                 .fillMaxWidth()
                 .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
@@ -1144,12 +1147,11 @@ internal fun AiDropdownField(
             if (onManualEntry != null) {
                 // 拉取失败或列表里没有想要的模型时，允许直接手填 ID。
                 var manual by remember(expanded) { mutableStateOf("") }
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = manual,
                     onValueChange = { manual = it },
-                    label = { Text(stringResource(R.string.ai_model_id_manual)) },
+                    label = stringResource(R.string.ai_model_id_manual),
                     singleLine = true,
-                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 12.dp, vertical = 4.dp),

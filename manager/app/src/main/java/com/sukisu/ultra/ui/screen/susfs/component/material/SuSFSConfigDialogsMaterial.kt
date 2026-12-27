@@ -28,7 +28,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.screen.susfs.util.AppInfoCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -80,10 +80,10 @@ fun AddPathDialogMaterial(
             },
             title = { Text(stringResource(titleRes)) },
             text = {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = newPath,
                     onValueChange = { newPath = it },
-                    label = { Text(stringResource(labelRes)) },
+                    label = stringResource(labelRes),
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isLoading,
                     singleLine = true
@@ -208,14 +208,13 @@ fun AddKstatStaticallyDialogMaterial(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = newKstatPath,
                         onValueChange = { newKstatPath = it },
-                        label = { Text(stringResource(R.string.file_or_directory_path_label)) },
+                        label = stringResource(R.string.file_or_directory_path_label),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isLoading,
-                        singleLine = true,
-                        shape = MaterialTheme.shapes.large
+                        singleLine = true
                     )
 
                     KstatSectionMaterial(stringResource(R.string.kstat_section_identity)) {
@@ -341,17 +340,16 @@ private fun KstatNumberFieldMaterial(
     enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    OutlinedTextField(
+    AppFloatingTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { Text(label) },
+        label = label,
         modifier = modifier,
         enabled = enabled,
         singleLine = true,
         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
             keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberSigned
         ),
-        shape = MaterialTheme.shapes.large
     )
 }
 

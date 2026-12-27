@@ -25,7 +25,6 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
@@ -130,31 +130,31 @@ fun ModuleContributionDialogMaterial(
 
                     SectionLabel(stringResource(R.string.module_contribution_section_identity))
 
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = form.source,
                         onValueChange = onSourceChange,
                         enabled = !form.isSubmitting,
-                        label = { Text(stringResource(R.string.module_contribution_source)) },
+                        label = stringResource(R.string.module_contribution_source),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = form.uid,
                         // 只留数字：UID 就是一串数字，让字母压根进不来，比事后报错友好。
                         onValueChange = { raw -> onUidChange(raw.filter { it.isDigit() }.take(UID_MAX_LEN)) },
                         enabled = !form.isSubmitting,
-                        label = { Text(stringResource(R.string.module_contribution_uid)) },
+                        label = stringResource(R.string.module_contribution_uid),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         trailingIcon = { UidTrailingIcon(form.uidState) },
                     )
 
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = form.repoUrl,
                         onValueChange = onRepoUrlChange,
                         enabled = !form.isSubmitting,
-                        label = { Text(stringResource(R.string.module_contribution_repo_url)) },
+                        label = stringResource(R.string.module_contribution_repo_url),
                         supportingText = if (form.repoAutoFilled) {
                             { Text(stringResource(R.string.module_repo_from_update_hint)) }
                         } else {
@@ -163,19 +163,19 @@ fun ModuleContributionDialogMaterial(
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = form.authorCoolapkUrl,
                         onValueChange = onAuthorCoolapkUrlChange,
                         enabled = !form.isSubmitting,
-                        label = { Text(stringResource(R.string.module_contribution_author_coolapk)) },
+                        label = stringResource(R.string.module_contribution_author_coolapk),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = form.authorGithubUrl,
                         onValueChange = onAuthorGithubUrlChange,
                         enabled = !form.isSubmitting,
-                        label = { Text(stringResource(R.string.module_contribution_author_github)) },
+                        label = stringResource(R.string.module_contribution_author_github),
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
                     )

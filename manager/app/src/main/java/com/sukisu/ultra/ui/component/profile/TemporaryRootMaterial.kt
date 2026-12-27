@@ -12,11 +12,11 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.text.input.TextFieldValue
@@ -34,6 +34,7 @@ import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedDropdownItem
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 
@@ -140,11 +141,16 @@ internal fun TemporaryRootCustomDurationMaterial(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.temporary_root_custom_duration)) },
         text = {
-            OutlinedTextField(
-                value = input,
-                onValueChange = onInput,
+            // 共享组件只接收 String；父层仍持有 TextFieldValue（含选择/合成状态与
+            // 数字过滤），这里做一层适配。光标由组件内部 String 版输入框自行维护，
+            // 回传的 TextFieldValue 仅承载文本，选择区统一放到文末。
+            AppFloatingTextField(
+                value = input.text,
+                onValueChange = { newText ->
+                    onInput(TextFieldValue(newText, selection = TextRange(newText.length)))
+                },
                 singleLine = true,
-                label = { Text(stringResource(R.string.temporary_root_custom_minutes)) },
+                label = stringResource(R.string.temporary_root_custom_minutes),
                 supportingText = { Text(stringResource(R.string.temporary_root_custom_range)) },
                 isError = !valid,
                 keyboardOptions = KeyboardOptions(

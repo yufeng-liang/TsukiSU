@@ -595,6 +595,37 @@ class ModuleContributionTest {
         assertNotEquals(text(R.string.module_upload_zip_changed), result.message)
     }
 
+    @Test
+    fun `repo import raw status url uses unique encoded path variants that decode to the same file`() {
+        val ticket = "0123456789abcdef0123456789abcdef"
+        val canonical = "https://raw.githubusercontent.com/SukiSU-Community/modules-repo/import-$ticket/status.json"
+        val urls = (1L..200L).map { ModuleContribution.repoImportStatusRawUrl(ticket, it) }
+        assertEquals("200 次轮询应得到 200 个不同路径变体", 200, urls.toSet().size)
+        urls.forEach { url ->
+            assertFalse("不应依赖会被 Fastly 忽略的查询串: $url", url.contains('?'))
+            assertTrue("变体应包含 percent-encoding: $url", url.contains('%'))
+            assertEquals(canonical, java.net.URLDecoder.decode(url, "UTF-8"))
+        }
+        // 完整变体空间互不重复（4092 个）。
+        val all = (1L..4092L).map { ModuleContribution.repoImportStatusRawUrl(ticket, it) }
+        assertEquals(4092, all.toSet().size)
+        // 越界/负数也归一到合法变体。
+        assertEquals(
+            ModuleContribution.repoImportStatusRawUrl(ticket, 1L),
+            ModuleContribution.repoImportStatusRawUrl(ticket, 1L + 4092L),
+        )
+        assertEquals(
+            ModuleContribution.repoImportStatusRawUrl(ticket, 4092L),
+            ModuleContribution.repoImportStatusRawUrl(ticket, 0L),
+        )
+    }
+
+    @Test
+    fun `next repo import status variant stays distinct across short polling window`() {
+        val variants = (1..180).map { ModuleContribution.nextRepoImportStatusVariant() }
+        assertEquals(180, variants.toSet().size)
+    }
+
     /** 反射调用私有的 suspend [ModuleContribution.submitModule]（本文件既有的测试手法）。 */
     private fun invokeSubmitModule(zip: java.io.File, meta: ModulePropInfo?, displayed: String?): SubmitResult {
         val method = ModuleContribution::class.java.getDeclaredMethod(

@@ -79,6 +79,7 @@ import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
@@ -97,7 +98,6 @@ import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 
@@ -404,27 +404,24 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
-                    TextField(
+                    AppFloatingTextField(
                         value = state.cloudUrl,
                         onValueChange = actions.onUrlChange,
                         label = stringResource(R.string.backup_cloud_url),
-                        useLabelAsPlaceholder = true,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     )
-                    TextField(
+                    AppFloatingTextField(
                         value = state.cloudUser,
                         onValueChange = actions.onUserChange,
                         label = stringResource(R.string.backup_cloud_user),
-                        useLabelAsPlaceholder = true,
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                     )
-                    TextField(
+                    AppFloatingTextField(
                         value = state.cloudPass,
                         onValueChange = actions.onPassChange,
                         label = stringResource(R.string.backup_cloud_password),
-                        useLabelAsPlaceholder = true,
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
                         modifier = Modifier.fillMaxWidth().padding(top = 10.dp),

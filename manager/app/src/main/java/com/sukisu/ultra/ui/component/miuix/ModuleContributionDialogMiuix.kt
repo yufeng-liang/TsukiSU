@@ -111,7 +111,7 @@ fun ModuleContributionDialogMiuix(
 
                 SectionLabel(stringResource(R.string.module_contribution_section_identity))
 
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = form.source,
                     onValueChange = onSourceChange,
@@ -120,7 +120,7 @@ fun ModuleContributionDialogMiuix(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = form.uid,
                     // 只留数字：UID 就是一串数字，让字母压根进不来，比事后报错友好。
@@ -136,7 +136,7 @@ fun ModuleContributionDialogMiuix(
                     modifier = Modifier.fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
-                    GlassTextFieldOrFallback(
+                    AppFloatingTextField(
                         glass = true,
                         value = form.repoUrl,
                         onValueChange = onRepoUrlChange,
@@ -154,7 +154,7 @@ fun ModuleContributionDialogMiuix(
                         )
                     }
                 }
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = form.authorCoolapkUrl,
                     onValueChange = onAuthorCoolapkUrlChange,
@@ -163,7 +163,7 @@ fun ModuleContributionDialogMiuix(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = form.authorGithubUrl,
                     onValueChange = onAuthorGithubUrlChange,

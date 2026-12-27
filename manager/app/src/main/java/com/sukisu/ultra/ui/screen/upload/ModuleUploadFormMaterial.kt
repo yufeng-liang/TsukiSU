@@ -55,7 +55,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -97,6 +96,7 @@ import com.sukisu.ultra.ui.component.rendered
 import com.sukisu.ultra.ui.component.CoolapkUidState
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TonalCard
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.util.BatchItemResult
@@ -732,41 +732,43 @@ private fun UploadZipCardMaterial(
                 icon = Icons.Outlined.Description,
                 text = stringResource(R.string.mo_up_section_meta),
             )
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = item.name,
                 onValueChange = onNameChange,
                 enabled = enabled,
-                label = { Text(stringResource(R.string.mo_up_field_name)) },
+                label = stringResource(R.string.mo_up_field_name),
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .bringIntoViewRequester(nameAnchor)
                     .focusRequester(nameFocus),
             )
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = item.version,
                 onValueChange = onVersionChange,
                 enabled = enabled,
-                label = { Text(stringResource(R.string.mo_up_field_version)) },
+                label = stringResource(R.string.mo_up_field_version),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = item.author,
                 onValueChange = onAuthorChange,
                 enabled = enabled,
-                label = { Text(stringResource(R.string.mo_up_field_author)) },
+                label = stringResource(R.string.mo_up_field_author),
                 singleLine = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .bringIntoViewRequester(authorAnchor)
                     .focusRequester(authorFocus),
             )
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = item.description,
                 onValueChange = onDescriptionChange,
                 enabled = enabled,
-                label = { Text(stringResource(R.string.mo_up_field_description)) },
+                label = stringResource(R.string.mo_up_field_description),
+                singleLine = false,
+                maxLines = 5,
                 minLines = 2,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -795,12 +797,13 @@ private fun UploadZipCardMaterial(
                 icon = Icons.Outlined.Link,
                 text = stringResource(R.string.module_upload_section_source),
             )
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = item.source,
                 onValueChange = onSourceChange,
                 enabled = enabled,
-                label = { Text(stringResource(R.string.module_upload_source)) },
-                singleLine = true,
+                label = stringResource(R.string.module_upload_source),
+                singleLine = false,
+                maxLines = 3,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Done,
@@ -823,12 +826,13 @@ private fun UploadZipCardMaterial(
                     )
                 },
             )
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = item.repoUrl,
                 onValueChange = onRepoChange,
                 enabled = enabled,
-                label = { Text(stringResource(R.string.module_upload_repo)) },
-                singleLine = true,
+                label = stringResource(R.string.module_upload_repo),
+                singleLine = false,
+                maxLines = 3,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Done,
@@ -909,12 +913,13 @@ private fun UploadZipCardMaterial(
                 icon = Icons.Outlined.Person,
                 text = stringResource(R.string.module_upload_section_author_links),
             )
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = item.authorCoolapkUrl,
                 onValueChange = onAuthorCoolapkChange,
                 enabled = enabled,
-                label = { Text(stringResource(R.string.module_upload_author_coolapk)) },
-                singleLine = true,
+                label = stringResource(R.string.module_upload_author_coolapk),
+                singleLine = false,
+                maxLines = 3,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Done,
@@ -942,12 +947,13 @@ private fun UploadZipCardMaterial(
                     )
                 },
             )
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = item.authorGithubUrl,
                 onValueChange = onAuthorGithubChange,
                 enabled = enabled,
-                label = { Text(stringResource(R.string.module_upload_author_github)) },
-                singleLine = true,
+                label = stringResource(R.string.module_upload_author_github),
+                singleLine = false,
+                maxLines = 3,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Uri,
                     imeAction = ImeAction.Done,

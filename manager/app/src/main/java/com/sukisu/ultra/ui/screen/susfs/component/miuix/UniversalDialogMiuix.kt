@@ -27,8 +27,8 @@ import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
 import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -106,14 +106,14 @@ fun UniversalDialogMiuix(
                     fields.forEach { field ->
                         when (field) {
                             is DialogFieldMiuix.TextField -> {
-                                GlassTextFieldOrFallback(
+                                AppFloatingTextField(
                                     glass = true,
                                     value = field.value,
                                     onValueChange = field.onValueChange,
                                     label = stringResource(field.labelRes),
-                                    useLabelAsPlaceholder = true,
                                     modifier = field.modifier,
-                                    enabled = field.enabled && !isLoading
+                                    enabled = field.enabled && !isLoading,
+                                    singleLine = true
                                 )
                             }
                             is DialogFieldMiuix.Dropdown -> {

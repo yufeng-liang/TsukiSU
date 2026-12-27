@@ -44,7 +44,7 @@ import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 
@@ -253,11 +253,12 @@ fun ManageSourcesDialogMiuix(
                     )
                 }
 
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = urlInput,
                     onValueChange = { urlInput = it },
                     label = stringResource(R.string.module_repo_source_url_label),
+                    singleLine = true,
                 )
                 GlassDialogButtonOrFallback(
                     text = if (state.isAddingSource) {
@@ -303,11 +304,12 @@ private fun RenameSourceDialogMiuix(
         onDismissRequest = onDismissRequest,
         content = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = nameInput,
                     onValueChange = { nameInput = it },
                     label = stringResource(R.string.module_repo_source_name),
+                    singleLine = true,
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     GlassDialogButtonOrFallback(

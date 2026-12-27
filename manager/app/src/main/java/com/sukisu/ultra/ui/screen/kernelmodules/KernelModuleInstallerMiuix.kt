@@ -86,7 +86,6 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
@@ -102,7 +101,7 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
@@ -1180,8 +1179,7 @@ private fun MiuixEditorDialog(
                 )
 
                 if (editor.method == KmodLoadMethod.CUSTOM) {
-                    GlassTextFieldOrFallback(
-                        glass = true,
+                    AppFloatingTextField(
                         value = editor.command,
                         onValueChange = {
                             if (!installing) actions.onEditorChange(editor.copy(command = it))
@@ -1189,7 +1187,8 @@ private fun MiuixEditorDialog(
                         label = stringResource(R.string.kmod_editor_command),
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !installing,
-                        useLabelAsPlaceholder = editor.command.isEmpty(),
+                        singleLine = false,
+                        minLines = 1,
                         maxLines = 3,
                     )
                     Text(
@@ -1200,8 +1199,7 @@ private fun MiuixEditorDialog(
                     )
                 }
 
-                GlassTextFieldOrFallback(
-                    glass = true,
+                AppFloatingTextField(
                     value = editor.params,
                     onValueChange = {
                         if (!installing) {
@@ -1213,7 +1211,8 @@ private fun MiuixEditorDialog(
                     label = stringResource(R.string.kmod_editor_params),
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !installing,
-                    useLabelAsPlaceholder = editor.params.isEmpty(),
+                    singleLine = false,
+                    minLines = 1,
                     maxLines = 2,
                 )
                 Text(

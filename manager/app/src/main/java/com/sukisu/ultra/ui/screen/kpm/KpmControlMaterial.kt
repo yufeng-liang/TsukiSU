@@ -46,7 +46,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -73,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.material.ExpressiveSlider
 import com.sukisu.ultra.ui.component.material.ExpressiveDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveSwitch
@@ -251,7 +251,7 @@ internal fun KpmMaterialControlDialog(
                     }
 
                     if (showRaw) {
-                        OutlinedTextField(
+                        AppFloatingTextField(
                             value = rawArgs,
                             onValueChange = {
                                 rawArgs = it
@@ -262,8 +262,7 @@ internal fun KpmMaterialControlDialog(
                             singleLine = false,
                             minLines = 2,
                             maxLines = 4,
-                            shape = MaterialTheme.shapes.large,
-                            label = { Text(stringResource(R.string.kpm_args)) },
+                            label = stringResource(R.string.kpm_args),
                             textStyle = MaterialTheme.typography.bodyMedium.copy(
                                 fontFamily = FontFamily.Monospace,
                             ),
@@ -711,14 +710,13 @@ private fun KpmMaterialTextField(
     enabled: Boolean,
     numeric: Boolean = false,
 ) {
-    OutlinedTextField(
+    AppFloatingTextField(
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
         enabled = enabled,
         singleLine = true,
-        shape = MaterialTheme.shapes.large,
-        label = { Text(label) },
+        label = label,
         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
         keyboardOptions = if (numeric) {
             KeyboardOptions(keyboardType = KeyboardType.Number)

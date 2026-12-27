@@ -50,6 +50,7 @@ import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.screen.settings.tools.SpoofCpuParams
 import com.sukisu.ultra.ui.screen.settings.tools.spoofCpuPresetList
@@ -64,7 +65,6 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -229,15 +229,13 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
             enabled = enabled,
         )
 
-        TextField(
+        AppFloatingTextField(
             value = midr,
             onValueChange = {
                 midr = it
                 selectedPreset = "custom"
             },
             label = stringResource(R.string.spoof_cpu_field_midr),
-            // 标签常显：填了值以后也不能变成一个没有标题的灰盒子。
-            useLabelAsPlaceholder = false,
             singleLine = true,
             enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
@@ -345,29 +343,26 @@ private fun CpuSpoofParamsSectionMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
             exit = shrinkVertically() + fadeOut(),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                TextField(
+                AppFloatingTextField(
                     value = bogomips,
                     onValueChange = { bogomips = it },
                     label = stringResource(R.string.spoof_cpu_field_bogomips),
-                    useLabelAsPlaceholder = false,
                     singleLine = true,
                     enabled = enabled,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextField(
+                AppFloatingTextField(
                     value = hwcap,
                     onValueChange = { hwcap = it },
                     label = stringResource(R.string.spoof_cpu_field_hwcap),
-                    useLabelAsPlaceholder = false,
                     singleLine = true,
                     enabled = enabled,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                TextField(
+                AppFloatingTextField(
                     value = hwcap2,
                     onValueChange = { hwcap2 = it },
                     label = stringResource(R.string.spoof_cpu_field_hwcap2),
-                    useLabelAsPlaceholder = false,
                     singleLine = true,
                     enabled = enabled,
                     modifier = Modifier.fillMaxWidth(),

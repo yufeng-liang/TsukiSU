@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.IconButton as MaterialIconButton
 import com.sukisu.ultra.ui.component.material.TopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton as MaterialTextButton
@@ -55,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.data.model.ThemeStoreSourceConfig
 import com.sukisu.ultra.data.repository.ThemeStoreDefaults
 import com.sukisu.ultra.data.repository.ThemeStoreHealthError
@@ -644,18 +644,18 @@ private fun SourceCardMaterial(
                 }
             }
             if (name != null && onNameChange != null) {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = name,
                     onValueChange = onNameChange,
-                    label = { MaterialText(stringResource(R.string.theme_store_source_name)) },
+                    label = stringResource(R.string.theme_store_source_name),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = baseUrl,
                 onValueChange = onBaseUrlChange,
-                label = { MaterialText(stringResource(R.string.theme_store_url)) },
+                label = stringResource(R.string.theme_store_url),
                 singleLine = true,
                 supportingText = {
                     MaterialText(stringResource(R.string.theme_store_url_hint))
@@ -663,10 +663,10 @@ private fun SourceCardMaterial(
                 modifier = Modifier.fillMaxWidth(),
             )
             if (showToken) {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = token,
                     onValueChange = onTokenChange,
-                    label = { MaterialText(stringResource(R.string.theme_store_token)) },
+                    label = stringResource(R.string.theme_store_token),
                     singleLine = true,
                     supportingText = {
                         MaterialText(

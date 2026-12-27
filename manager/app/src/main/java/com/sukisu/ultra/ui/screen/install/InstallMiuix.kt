@@ -7,6 +7,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.dangerTextButtonColorsMiuix
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.kernelFlash.KpmPatchOption
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.CustomTextKey
@@ -79,7 +80,6 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.basic.SnackbarHost
 import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
@@ -492,15 +492,15 @@ internal fun InstallScreenMiuix(
                                     onCheckedChange = actions.onSelectBlockModules
                                 )
                                 if (uiState.blockModulesEnabled) {
-                                    TextField(
+                                    AppFloatingTextField(
                                         value = uiState.blockModules,
                                         onValueChange = actions.onBlockModulesChange,
                                         label = stringResource(id = R.string.install_block_modules_list),
-                                        useLabelAsPlaceholder = true,
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(horizontal = 16.dp, vertical = 8.dp),
-                                        singleLine = true
+                                        singleLine = true,
+                                        isError = !uiState.blockModulesValid
                                     )
                                     Text(
                                         text = stringResource(
@@ -531,21 +531,19 @@ internal fun InstallScreenMiuix(
                                     exit = shrinkVertically() + fadeOut()
                                 ) {
                                     Column {
-                                        TextField(
+                                        AppFloatingTextField(
                                             value = uiState.spoofRelease,
                                             onValueChange = actions.onSpoofReleaseChange,
                                             label = stringResource(R.string.kernel_spoof_release),
-                                            useLabelAsPlaceholder = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 16.dp, vertical = 8.dp),
                                             singleLine = true
                                         )
-                                        TextField(
+                                        AppFloatingTextField(
                                             value = uiState.spoofVersion,
                                             onValueChange = actions.onSpoofVersionChange,
                                             label = stringResource(R.string.kernel_spoof_version),
-                                            useLabelAsPlaceholder = true,
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .padding(horizontal = 16.dp, vertical = 8.dp),

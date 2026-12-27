@@ -882,13 +882,13 @@
     <string name="module_upload_repo_import_verify">核實身分（90 天）</string>
     <string name="module_upload_repo_import_bad_url">這看起來不是有效的 GitHub 倉庫網址（形如 https://github.com/owner/repo）。</string>
     <string name="module_upload_repo_import_not_ready">套件還沒準備好，請稍等後重試。</string>
-    <string name="module_upload_repo_import_timeout">要求逾時，請重試。</string>
+    <string name="module_upload_repo_import_timeout">要求逾時，暫未取到倉庫狀態；可能仍在處理或同步延遲，請稍後重試。</string>
     <string name="module_upload_repo_import_ticket_missing">匯入工作階段已過期或遺失，請重新取得倉庫。</string>
     <string name="module_upload_repo_import_choose_required">請先選擇一個 Release 資產。</string>
     <string name="module_upload_repo_import_alone">倉庫匯入需要單獨提交，請先從表單移除其他套件。</string>
     <string name="module_upload_repo_import_done">倉庫匯入已完成，Pull Request 已建立；自動檢查通過後會收錄到商店。</string>
     <string name="module_upload_repo_import_archive_failed">倉庫匯入失敗，請稍後重試。</string>
-    <string name="module_upload_repo_import_archive_timeout">提交已受理，GitHub Actions 仍在背景歸檔；稍後可在「上傳記錄」查看進度。</string>
+    <string name="module_upload_repo_import_archive_timeout">提交已受理，暫未取到最終回執（可能仍在背景歸檔或同步延遲），不代表失敗；稍後可在「上傳記錄」查看進度。</string>
     <string name="module_upload_repo_import_archiving_title">背景歸檔中</string>
     <string name="module_upload_repo_import_archiving">GitHub Actions 正在歸檔安裝包並建立 Pull Request…</string>
     <string name="module_upload_repo_import_network">連線投稿伺服器時發生網路錯誤，請檢查網路後重試。</string>

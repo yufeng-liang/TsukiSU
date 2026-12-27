@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -338,21 +339,16 @@ private fun SearchProviderDetailDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = draftKey,
                     onValueChange = { draftKey = it },
-                    label = {
-                        Text(
-                            text = stringResource(R.string.ai_search_api_key) +
-                                if (provider.requiresKey) {
-                                    stringResource(R.string.ai_field_required)
-                                } else {
-                                    stringResource(R.string.ai_field_optional)
-                                },
-                        )
-                    },
+                    label = stringResource(R.string.ai_search_api_key) +
+                        if (provider.requiresKey) {
+                            stringResource(R.string.ai_field_required)
+                        } else {
+                            stringResource(R.string.ai_field_optional)
+                        },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                     supportingText = if (
                         provider == AiSearchProvider.ANYSEARCH ||

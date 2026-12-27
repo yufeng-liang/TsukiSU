@@ -5,7 +5,6 @@ import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -15,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 
 @Composable
 fun HandleWebUIEventMaterial(
@@ -113,10 +113,11 @@ fun HandleWebUIEventMaterial(
                     },
                     text = {
                         Column {
-                            OutlinedTextField(
-                                label = { Text(event.message) },
+                            AppFloatingTextField(
+                                label = event.message,
                                 value = state.value,
                                 onValueChange = { state.value = it },
+                                singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }

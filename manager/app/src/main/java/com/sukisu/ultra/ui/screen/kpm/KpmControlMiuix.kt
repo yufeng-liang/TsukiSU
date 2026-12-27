@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
@@ -63,7 +64,6 @@ import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -185,7 +185,7 @@ internal fun KpmMiuixControlDialog(
                     }
 
                     if (showRaw) {
-                        GlassTextFieldOrFallback(
+                        AppFloatingTextField(
                             glass = true,
                             value = rawArgs,
                             onValueChange = {
@@ -195,7 +195,8 @@ internal fun KpmMiuixControlDialog(
                             label = stringResource(R.string.kpm_args),
                             modifier = Modifier.fillMaxWidth(),
                             enabled = !input.isExecuting,
-                            useLabelAsPlaceholder = rawArgs.isEmpty(),
+                            singleLine = false,
+                            minLines = 2,
                             maxLines = 4,
                         )
                         if (!commandsAvailable && input.commandsLoaded) {
@@ -662,15 +663,14 @@ private fun KpmMiuixTextField(
     enabled: Boolean,
     numeric: Boolean = false,
 ) {
-    GlassTextFieldOrFallback(
+    AppFloatingTextField(
         glass = true,
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
         enabled = enabled,
         label = label,
-        useLabelAsPlaceholder = value.isEmpty(),
-        maxLines = 1,
+        singleLine = true,
         keyboardOptions = if (numeric) {
             KeyboardOptions(keyboardType = KeyboardType.Number)
         } else {

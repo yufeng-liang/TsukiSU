@@ -39,7 +39,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.rememberSliderState
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SnackbarHost
@@ -82,6 +81,7 @@ import com.sukisu.ultra.ui.component.material.SegmentedItemContainer
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.util.BackupText
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -328,24 +328,24 @@ private fun CloudPanelMaterial(state: BackupUiState, actions: BackupActions) {
                 modifier = Modifier.padding(top = 8.dp),
             )
         }
-        OutlinedTextField(
+        AppFloatingTextField(
             value = state.cloudUrl,
             onValueChange = actions.onUrlChange,
-            label = { Text(stringResource(R.string.backup_cloud_url)) },
+            label = stringResource(R.string.backup_cloud_url),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
         )
-        OutlinedTextField(
+        AppFloatingTextField(
             value = state.cloudUser,
             onValueChange = actions.onUserChange,
-            label = { Text(stringResource(R.string.backup_cloud_user)) },
+            label = stringResource(R.string.backup_cloud_user),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
         )
-        OutlinedTextField(
+        AppFloatingTextField(
             value = state.cloudPass,
             onValueChange = actions.onPassChange,
-            label = { Text(stringResource(R.string.backup_cloud_password)) },
+            label = stringResource(R.string.backup_cloud_password),
             visualTransformation = PasswordVisualTransformation(),
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),

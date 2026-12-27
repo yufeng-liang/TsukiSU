@@ -52,7 +52,7 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -535,11 +535,12 @@ internal fun AiConfigEditorMiuix(
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.error,
             )
-            TextField(
+            AppFloatingTextField(
                 value = draft.advancedOptionsJson,
                 onValueChange = { onDraftChange(draft.copy(advancedOptionsJson = it)) },
                 label = stringResource(R.string.ai_advanced_options),
-                useLabelAsPlaceholder = true,
+                singleLine = false,
+                minLines = 4,
                 maxLines = 10,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -626,11 +627,11 @@ internal fun AiConfigEditorMiuix(
         val promptHint = stringResource(R.string.ai_system_prompt_hint)
         val clearLabel = stringResource(R.string.ai_system_prompt_clear)
         Box(modifier = Modifier.fillMaxWidth()) {
-            TextField(
+            AppFloatingTextField(
                 value = draft.systemPrompt,
                 onValueChange = { onDraftChange(draft.copy(systemPrompt = it)) },
                 label = stringResource(R.string.ai_system_prompt),
-                useLabelAsPlaceholder = true,
+                singleLine = false,
                 minLines = 2,
                 maxLines = 6,
                 trailingIcon = {

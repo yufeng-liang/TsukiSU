@@ -10,6 +10,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 
 sealed class DialogFieldMaterial {
     data class TextField(
@@ -69,10 +70,10 @@ fun UniversalDialogMaterial(
                     fields.forEach { field ->
                         when (field) {
                             is DialogFieldMaterial.TextField -> {
-                                OutlinedTextField(
+                                AppFloatingTextField(
                                     value = field.value,
                                     onValueChange = field.onValueChange,
-                                    label = { Text(stringResource(field.labelRes)) },
+                                    label = stringResource(field.labelRes),
                                     modifier = field.modifier,
                                     enabled = field.enabled && !isLoading,
                                     singleLine = true
@@ -84,11 +85,11 @@ fun UniversalDialogMaterial(
                                     expanded = expanded,
                                     onExpandedChange = { expanded = it }
                                 ) {
-                                    OutlinedTextField(
+                                    AppFloatingTextField(
                                         value = field.summary,
                                         onValueChange = { },
                                         readOnly = true,
-                                        label = { Text(stringResource(field.titleRes)) },
+                                        label = stringResource(field.titleRes),
                                         trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
                                         modifier = Modifier
                                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, field.enabled)
@@ -211,10 +212,10 @@ fun InputDialogMaterial(
             },
             title = { Text(stringResource(titleRes)) },
             text = {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = textValue,
                     onValueChange = { textValue = it },
-                    label = { Text(stringResource(labelRes)) },
+                    label = stringResource(labelRes),
                     modifier = Modifier.fillMaxWidth(),
                     enabled = !isLoading,
                     singleLine = true

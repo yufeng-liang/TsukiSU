@@ -1786,13 +1786,13 @@
     <string name="module_upload_repo_import_verify">核实身份（90 天）</string>
     <string name="module_upload_repo_import_bad_url">这看起来不是有效的 GitHub 仓库地址（形如 https://github.com/owner/repo）。</string>
     <string name="module_upload_repo_import_not_ready">包还没准备好，请稍等后重试。</string>
-    <string name="module_upload_repo_import_timeout">请求超时，请重试。</string>
+    <string name="module_upload_repo_import_timeout">请求超时，暂未取到仓库状态；可能仍在处理或同步延迟，请稍后重试。</string>
     <string name="module_upload_repo_import_ticket_missing">导入会话已过期或丢失，请重新获取仓库。</string>
     <string name="module_upload_repo_import_choose_required">请先选择一个 Release 资产。</string>
     <string name="module_upload_repo_import_alone">仓库导入需要单独提交，请先从表单移除其他包。</string>
     <string name="module_upload_repo_import_done">仓库导入已完成，Pull Request 已创建；自动检查通过后会收录到商店。</string>
     <string name="module_upload_repo_import_archive_failed">仓库导入失败，请稍后重试。</string>
-    <string name="module_upload_repo_import_archive_timeout">提交已受理，GitHub Actions 仍在后台归档；稍后可在「上传记录」查看进度。</string>
+    <string name="module_upload_repo_import_archive_timeout">提交已受理，暂未取到最终回执（可能仍在后台归档或同步延迟），不代表失败；稍后可在「上传记录」查看进度。</string>
     <string name="module_upload_repo_import_archiving_title">后台归档中</string>
     <string name="module_upload_repo_import_archiving">GitHub Actions 正在归档安装包并创建 Pull Request…</string>
     <string name="module_upload_repo_import_network">连接投稿服务器时网络出错，请检查网络后重试。</string>

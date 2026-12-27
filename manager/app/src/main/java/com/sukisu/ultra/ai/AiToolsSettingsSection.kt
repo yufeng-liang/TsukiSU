@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -254,21 +255,26 @@ internal fun McpAuthFieldsMaterial(
         }
     }
     if (mode == McpAuthMode.Custom) {
-        OutlinedTextField(
+        AppFloatingTextField(
             value = extraHeaders,
             onValueChange = onExtraHeadersChange,
-            label = { Text(stringResource(R.string.ai_mcp_headers) + stringResource(R.string.ai_field_optional)) },
-            placeholder = { Text(stringResource(R.string.ai_mcp_custom_hint)) },
+            label = stringResource(R.string.ai_mcp_headers) + stringResource(R.string.ai_field_optional),
+            singleLine = false,
             minLines = 2,
-            shape = MaterialTheme.shapes.large,
+            maxLines = 6,
+            supportingText = if (extraHeaders.isEmpty()) {
+                { Text(stringResource(R.string.ai_mcp_custom_hint)) }
+            } else {
+                null
+            },
             modifier = Modifier.fillMaxWidth(),
         )
         return
     }
-    OutlinedTextField(
+    AppFloatingTextField(
         value = apiKey,
         onValueChange = onApiKeyChange,
-        label = { Text(stringResource(R.string.ai_mcp_key)) },
+        label = stringResource(R.string.ai_mcp_key),
         singleLine = true,
         // 密钥默认打码，右侧眼睛临时明文核对，避免截图或旁人看到。
         visualTransformation = if (keyVisible) {
@@ -290,7 +296,6 @@ internal fun McpAuthFieldsMaterial(
             }
         },
         supportingText = { Text(stringResource(mode.keyHintRes())) },
-        shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     )
     // 其他请求头默认收起：多数服务只认一个密钥，需要时再展开。
@@ -305,13 +310,18 @@ internal fun McpAuthFieldsMaterial(
             )
         }
     } else {
-        OutlinedTextField(
+        AppFloatingTextField(
             value = extraHeaders,
             onValueChange = onExtraHeadersChange,
-            label = { Text(stringResource(R.string.ai_mcp_extra_headers)) },
-            placeholder = { Text(stringResource(R.string.ai_mcp_custom_hint)) },
+            label = stringResource(R.string.ai_mcp_extra_headers),
+            singleLine = false,
             minLines = 2,
-            shape = MaterialTheme.shapes.large,
+            maxLines = 6,
+            supportingText = if (extraHeaders.isEmpty()) {
+                { Text(stringResource(R.string.ai_mcp_custom_hint)) }
+            } else {
+                null
+            },
             modifier = Modifier.fillMaxWidth(),
         )
     }
@@ -491,30 +501,30 @@ private fun McpServerAddDialog(
                     )
                     AiExpressiveSwitch(checked = enabled, onCheckedChange = { enabled = it })
                 }
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = name,
                     onValueChange = { name = it },
-                    label = { Text(stringResource(R.string.ai_mcp_name) + stringResource(R.string.ai_field_required)) },
+                    label = stringResource(R.string.ai_mcp_name) + stringResource(R.string.ai_field_required),
                     singleLine = true,
-                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 // 传输方式：当前客户端只实现 Streamable HTTP（SSE 未实现），表单不再给单选项，
                 // 保存时沿用模型默认值 STREAMABLE_HTTP；等放开第二种传输再补选择行。
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = url,
                     onValueChange = { url = it },
-                    label = { Text(stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required)) },
-                    placeholder = { Text(stringResource(R.string.ai_fix_ui_mcp_url_placeholder)) },
+                    label = stringResource(R.string.ai_mcp_url_label) + stringResource(R.string.ai_field_required),
                     singleLine = true,
                     isError = url.isNotBlank() && !isValidMcpUrl(url),
                     supportingText = {
-                        if (url.isNotBlank() && !isValidMcpUrl(url)) {
-                            Text(stringResource(R.string.ai_mcp_url_invalid))
+                        when {
+                            url.isNotBlank() && !isValidMcpUrl(url) ->
+                                Text(stringResource(R.string.ai_mcp_url_invalid))
+                            url.isBlank() ->
+                                Text(stringResource(R.string.ai_fix_ui_mcp_url_placeholder))
                         }
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 McpAuthFieldsMaterial(
