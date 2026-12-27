@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -136,6 +137,13 @@ internal data class AiPreviewPlaceholder(
 }
 
 /**
+ * 全屏看图页里原图的加载阶段。
+ * 有缩略图占位时 [ImagePager] 不会进 loading 槽（画面一开始就是用占位画的），
+ * 所以必须单独上报阶段，由浮层顶部的「加载原图中」提示把「正在加载」和「加载失败」说清楚。
+ */
+internal enum class AiPreviewLoadState { Loading, Loaded, Failed }
+
+/**
  * 聊天里所有需要全屏看图的图片统一成这三种来源，和 rikkahub 的 `images: List<String>` 对应：
  * 本地文件路径 / http(s) 远程图 / data:image base64。
  */
@@ -219,7 +227,8 @@ internal fun AiImagePagerDialog(
     var saveButtonSize by remember { mutableStateOf(IntSize.Zero) }
     var captionHeightPx by remember { mutableStateOf(0) }
     var reloadKey by remember { mutableIntStateOf(0) }
-    val failedPages = remember { mutableStateMapOf<Int, Boolean>() }
+    // 每页原图的加载阶段：失败提示和顶部「加载原图中」都读它。缺省视为加载中，避免提示闪烁。
+    val pageStates = remember { mutableStateMapOf<Int, AiPreviewLoadState>() }
     // 页码指示器和右上角关闭按钮共享同一套显隐：打开或切页时出现 1.5 秒后淡出，图片放大后立即隐藏。
     val isZoomed by remember(state) {
         derivedStateOf {
@@ -383,13 +392,7 @@ internal fun AiImagePagerDialog(
                     rememberAiPreviewPainter(
                         image = image,
                         reloadKey = reloadKey,
-                        onErrorChange = { failed ->
-                            if (failed) {
-                                failedPages[index] = true
-                            } else {
-                                failedPages.remove(index)
-                            }
-                        },
+                        onStateChange = { pageStates[index] = it },
                     )
                 },
                 imageLoading = {
@@ -401,7 +404,8 @@ internal fun AiImagePagerDialog(
             val hasPlaceholder = images.getOrNull(state.currentPage)
                 ?.placeholder
                 ?.isValid == true
-            if (failedPages[state.currentPage] == true) {
+            val originalState = pageStates[state.currentPage] ?: AiPreviewLoadState.Loading
+            if (originalState == AiPreviewLoadState.Failed) {
                 if (hasPlaceholder) {
                     // 小图已经能看，原图失败时不要用整屏失败卡片挡住画面：
                     // 在画面底部浮一条轻量提示，点一下重新请求原图。
@@ -423,7 +427,7 @@ internal fun AiImagePagerDialog(
                                 .background(Color.Black.copy(alpha = 0.58f))
                                 .clickable(role = Role.Button) {
                                     haptics.tap()
-                                    failedPages.remove(state.currentPage)
+                                    pageStates.clear()
                                     reloadKey++
                                 }
                                 .padding(horizontal = 16.dp, vertical = 8.dp),
@@ -461,7 +465,7 @@ internal fun AiImagePagerDialog(
                                 .background(Color.Black.copy(alpha = 0.62f))
                                 .clickable(role = Role.Button) {
                                     haptics.tap()
-                                    failedPages.remove(state.currentPage)
+                                    pageStates.clear()
                                     reloadKey++
                                 }
                                 .padding(horizontal = 24.dp, vertical = 18.dp),
@@ -519,26 +523,60 @@ internal fun AiImagePagerDialog(
                     )
                 }
             }
-            AnimatedVisibility(
-                visible = showPageIndicator && images.size > 1 && viewerChromeVisible && !isZoomed,
+            // 顶部提示区：页码指示器（图床大图浏览用）和「加载原图中」上下排列，避免互相遮挡。
+            // 有缩略图占位时画面先显示的是模糊小图，原图到位前必须给出明确提示，否则会被当成一直糊着。
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .windowInsetsPadding(WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top))
                     .padding(top = 18.dp),
-                enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
-                    scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 180)),
-                exit = fadeOut(animationSpec = tween(durationMillis = 280)) +
-                    scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = 280)),
             ) {
-                Text(
-                    text = "${state.currentPage + 1} / ${images.size}",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.45f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
-                )
+                AnimatedVisibility(
+                    visible = showPageIndicator && images.size > 1 && viewerChromeVisible && !isZoomed,
+                    enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
+                        scaleIn(initialScale = 0.92f, animationSpec = tween(durationMillis = 180)),
+                    exit = fadeOut(animationSpec = tween(durationMillis = 280)) +
+                        scaleOut(targetScale = 0.96f, animationSpec = tween(durationMillis = 280)),
+                ) {
+                    Text(
+                        text = "${state.currentPage + 1} / ${images.size}",
+                        color = Color.White,
+                        fontSize = 13.sp,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.45f))
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    )
+                }
+                // 原图加载中：无论当前页有没有缩略图占位都显示；加载完成或被判定失败后淡出。
+                // 底色压得比其他浮层更实一点，避免透出背后页面的标题文字互相干扰。
+                AnimatedVisibility(
+                    visible = originalState == AiPreviewLoadState.Loading,
+                    enter = fadeIn(animationSpec = tween(durationMillis = 180)),
+                    exit = fadeOut(animationSpec = tween(durationMillis = 280)),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(Color.Black.copy(alpha = 0.78f))
+                            .padding(horizontal = 14.dp, vertical = 7.dp),
+                    ) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            color = Color.White,
+                            strokeWidth = 1.8.dp,
+                        )
+                        Text(
+                            text = stringResource(R.string.ai_image_loading_original),
+                            color = Color.White,
+                            fontSize = 13.sp,
+                        )
+                    }
+                }
             }
             AnimatedVisibility(
                 visible = viewerChromeVisible && !isZoomed,
@@ -688,27 +726,27 @@ private data class PreviewRetryTag(val attempt: Int)
 private fun rememberAiPreviewPainter(
     image: AiPreviewImage,
     reloadKey: Int,
-    onErrorChange: (Boolean) -> Unit,
+    onStateChange: (AiPreviewLoadState) -> Unit,
 ): Pair<Any?, Size?> {
     val placeholder = image.placeholder?.takeIf { it.isValid }
     val full: Pair<Any?, Size?> = when (image) {
         is AiPreviewImage.LocalFile -> rememberCoilPreviewPainter(
             model = File(image.path),
             reloadKey = reloadKey,
-            onErrorChange = onErrorChange,
+            onStateChange = onStateChange,
         )
 
         is AiPreviewImage.RemoteUrl -> rememberCoilPreviewPainter(
             model = image.url,
             headers = image.headers,
             reloadKey = reloadKey,
-            onErrorChange = onErrorChange,
+            onStateChange = onStateChange,
         )
 
         is AiPreviewImage.DataUri -> rememberDataUriPreviewPainter(
             rawUrl = image.rawUrl,
             reloadKey = reloadKey,
-            onErrorChange = onErrorChange,
+            onStateChange = onStateChange,
         )
     }
     if (placeholder == null) return full
@@ -758,7 +796,7 @@ private fun rememberCoilPreviewPainter(
     model: Any,
     headers: Map<String, String> = emptyMap(),
     reloadKey: Int = 0,
-    onErrorChange: (Boolean) -> Unit = {},
+    onStateChange: (AiPreviewLoadState) -> Unit = {},
 ): Pair<Any?, Size?> {
     val context = LocalContext.current
     var retryAttempt by remember(model, headers, reloadKey) { mutableIntStateOf(0) }
@@ -772,7 +810,7 @@ private fun rememberCoilPreviewPainter(
         delay(PREVIEW_LOAD_TIMEOUT_MS)
         val state = painter.state
         if (state !is AsyncImagePainter.State.Success && state !is AsyncImagePainter.State.Error) {
-            onErrorChange(true)
+            onStateChange(AiPreviewLoadState.Failed)
             android.util.Log.w(
                 "AiPreviewImage",
                 "Coil load timeout: model=$model attempt=$retryAttempt headers=${headers.keys}",
@@ -788,8 +826,9 @@ private fun rememberCoilPreviewPainter(
                 ) {
                     val retryNumber = retryAttempt + 1
                     val retryDelayMs = PREVIEW_RETRY_DELAYS_MS[retryAttempt]
-                    // 自动重试开始前先撤掉可能由超时触发的失败提示，让重试期间正常显示加载态。
-                    onErrorChange(false)
+                    // 自动重试期间原图还没到位，仍然算加载中：撤掉可能由超时触发的失败提示，
+                    // 顶部「加载原图中」提示保持显示，不在退避等待里闪一下消失。
+                    onStateChange(AiPreviewLoadState.Loading)
                     android.util.Log.w(
                         "AiPreviewImage",
                         "Coil load retry $retryNumber/${PREVIEW_RETRY_DELAYS_MS.size} " +
@@ -799,7 +838,7 @@ private fun rememberCoilPreviewPainter(
                     delay(retryDelayMs)
                     retryAttempt = retryNumber
                 } else {
-                    onErrorChange(true)
+                    onStateChange(AiPreviewLoadState.Failed)
                     val modelDetail = (model as? File)?.let { file ->
                         " fileExists=${file.exists()} fileBytes=${file.length()}"
                     }.orEmpty()
@@ -812,15 +851,15 @@ private fun rememberCoilPreviewPainter(
             }
 
             is AsyncImagePainter.State.Success -> {
-                onErrorChange(false)
+                onStateChange(AiPreviewLoadState.Loaded)
                 android.util.Log.d(
                     "AiPreviewImage",
                     "Coil loaded: model=$model size=${painterState.painter.intrinsicSize}",
                 )
             }
 
-            // Loading/Empty 期间不要清失败态：超时提示由用户手动重试或下一次自动重试负责清除。
-            else -> Unit
+            // Loading/Empty 都是原图还没到位；这里上报「加载中」也让重试后的状态能回到加载中。
+            else -> onStateChange(AiPreviewLoadState.Loading)
         }
     }
     val size = remember(painter, painterState) {
@@ -864,7 +903,7 @@ internal fun Throwable?.isTransientPreviewNetworkError(): Boolean {
 private fun rememberDataUriPreviewPainter(
     rawUrl: String,
     reloadKey: Int,
-    onErrorChange: (Boolean) -> Unit,
+    onStateChange: (AiPreviewLoadState) -> Unit,
 ): Pair<Any?, Size?> {
     val base64 = remember(rawUrl) { extractBase64FromDataUri(rawUrl) }
     val decodeFinished = remember(base64, reloadKey) { mutableStateOf(false) }
@@ -879,16 +918,21 @@ private fun rememberDataUriPreviewPainter(
         decodeFinished.value = true
     }
     val failed = (base64 == null || decodeFinished.value) && bitmap == null
-    LaunchedEffect(failed) {
-        if (failed) {
-            android.util.Log.w(
-                "AiPreviewImage",
-                "DataUri decode failed: base64Present=${base64 != null} base64Length=${base64?.length ?: 0} maxSide=$PreviewMaxDecodedImageSide",
-            )
-        }
-        onErrorChange(failed)
-    }
     val shown = bitmap
+    // 解码中 / 解码完成 / 解码失败 三种阶段都上报，顶部「加载原图中」提示跟着它显隐。
+    LaunchedEffect(failed, shown) {
+        when {
+            shown != null -> onStateChange(AiPreviewLoadState.Loaded)
+            failed -> {
+                onStateChange(AiPreviewLoadState.Failed)
+                android.util.Log.w(
+                    "AiPreviewImage",
+                    "DataUri decode failed: base64Present=${base64 != null} base64Length=${base64?.length ?: 0} maxSide=$PreviewMaxDecodedImageSide",
+                )
+            }
+            else -> onStateChange(AiPreviewLoadState.Loading)
+        }
+    }
     return if (shown == null) {
         null to null
     } else {

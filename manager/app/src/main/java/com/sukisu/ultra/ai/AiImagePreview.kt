@@ -97,29 +97,28 @@ private object AiLoadedThumbnailCache {
 
 /** 工具图片的展示样式，调用方按所在位置区分，避免把详情大图塞进同一种网格。 */
 internal enum class AiImageStripStyle {
-    /** 工具步骤里的紧凑横向缩略图条：64dp 高、4dp 间距、可横向滑动。 */
+    /** 工具步骤里的横向缩略图条：112dp 高、6dp 间距、可横向滑动（正文里要看得清内容，不能太小）。 */
     Compact,
 
     /** 工具详情弹层里的大图区：每张图占满可用宽度，纵向铺开，适合全宽查看。 */
     FullWidth,
 }
 
-private val CompactThumbHeight = 64.dp
-// rikkahub 用 `height(64.dp).wrapContentWidth()` 让宽图自然变宽；这里保留自适应宽度，
-// 但给竖图/加载占位兜底 64dp 最小宽度，否则竖屏截图缩略图会窄到看不清失败提示。
-private val CompactThumbMinWidth = 64.dp
-private val CompactThumbMaxWidth = 160.dp
-private val CompactThumbSpacing = 4.dp
+private val CompactThumbHeight = 112.dp
+// 保留按原始比例自适应宽度：宽图自然变宽，竖图/加载占位按最小宽度（=高度，保持方形占位）兜底，
+// 否则竖屏截图缩略图会窄到看不清内容，也撑不住失败提示文字。
+private val CompactThumbMinWidth = 112.dp
+private val CompactThumbMaxWidth = 260.dp
+private val CompactThumbSpacing = 6.dp
 private val FullWidthThumbFallbackHeight = 180.dp
 private val FullWidthThumbSpacing = 8.dp
 
 /**
  * 聊天里的图片（AI 生图、MCP 工具图）共用这一层缩略图：加载中流光占位、加载失败明确提示、点一下进全屏看图。
  *
- * - [AiImageStripStyle.Compact] 对齐 rikkahub `ChatMessageTools` 的工具输出图片：
- *   64dp 高、4dp 间距、横向可滑的 `LazyRow`，宽图按原始比例变宽；
- * - [AiImageStripStyle.FullWidth] 对齐 rikkahub `DefaultToolPreview` 的详情图片：
- *   每张图 `fillMaxWidth()` 纵向排列，适合在弹层里查看整张大图。
+ * - [AiImageStripStyle.Compact] 工具输出在助手正文里的缩略图条：112dp 高、6dp 间距、横向可滑的 `LazyRow`，宽图按原始比例变宽；
+ * - [AiImageStripStyle.FullWidth] 工具详情弹层里的图片：
+ *   每张图 `fillMaxWidth()` 纵向排列，适合看整张大图。
  *
  * 全屏看图复用 [AiImagePagerDialog]（底层是 rikkahub 同款 image-viewer 库），同一条消息里的多张图可左右滑动。
  */
@@ -215,7 +214,7 @@ private fun AiImageThumb(
                         text = stringResource(R.string.ai_image_load_failed),
                         style = TextStyle(
                             color = ImagePlaceholderText,
-                            fontSize = if (compactHeight != null) 10.sp else 13.sp,
+                            fontSize = if (compactHeight != null) 12.sp else 13.sp,
                             textAlign = TextAlign.Center,
                         ),
                         maxLines = if (compactHeight != null) 3 else 2,
