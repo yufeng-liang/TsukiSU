@@ -187,6 +187,7 @@ import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.util.expandTopBar
+import com.sukisu.ultra.ui.util.isUsableTopBarLimit
 import com.sukisu.ultra.ui.util.syncAfterListScroll
 import top.yukonga.miuix.kmp.basic.Button as MiuixButton
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
@@ -1930,7 +1931,7 @@ private fun WizardStepCardMiuix(
  */
 private suspend fun awaitTopBarLimit(limit: () -> Float): Boolean =
     withTimeoutOrNull(600L) {
-        snapshotFlow(limit).first { it.isFinite() && it < 0f }
+        snapshotFlow(limit).first { it.isUsableTopBarLimit() }
     } != null
 
 /** 步骤状态图标（Miuix）：空心圆 / 转圈 / 绿勾 / 红叉 / 灰色横线 / 人形。 */
@@ -2432,7 +2433,7 @@ private fun ColumnWizardScreenMaterial(
             // 程序化滚动不上报嵌套滚动增量，大标题会一直挂着压住目标卡：干脆写成收起态。
             // 同样要等顶栏量出上限，否则写进去的值立刻被布局覆盖回展开。
             if (awaitTopBarLimit { scrollBehavior.state.heightOffsetLimit }) {
-                scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
+                scrollBehavior.syncAfterListScroll(listState)
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.component.profile
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,10 +10,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.EditText
+import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.SwitchPreference
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 @Composable
 fun AppProfileConfigMiuix(
@@ -50,6 +54,14 @@ fun AppProfileConfigMiuix(
                 )
             }
         )
+        if (!enabled) {
+            Text(
+                text = stringResource(R.string.profile_umount_modules_custom_hint),
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
+                fontSize = MiuixTheme.textStyles.footnote1.fontSize,
+                color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            )
+        }
     }
 }
 

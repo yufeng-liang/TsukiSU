@@ -147,6 +147,17 @@ class ModuleRepoViewModel(
             ModuleComments.likeStateVersion.collect { applyCachedLikeStates() }
         }
 
+        // Task H：登录用户用一次 GET /my-likes 拿整份已赞集合，列表红心直接用它，
+        // 不再逐卡 GET /likes；集合写入/乐观更新时经 myLikesVersion 同步。游客不发请求。
+        viewModelScope.launch {
+            ModuleComments.myLikesVersion.collect {
+                val uid = withContext(Dispatchers.IO) { ModuleUploadPrefs.readSession()?.uid.orEmpty() }
+                val ids = ModuleComments.cachedMyLikedIds(uid) ?: return@collect
+                _uiState.update { it.copy(likedModuleIds = ids) }
+            }
+        }
+        refreshMyLikes()
+
         // 登录态变了（登出、换账号）：点赞缓存是进程级、键里没有身份维度，先抹掉；列表上的
         // 红心/计数/404 收起标记也一起复位，别让上一个人的点赞状态留在卡片上（A3）。
         viewModelScope.launch {
@@ -159,6 +170,8 @@ class ModuleRepoViewModel(
                         unsupportedLikeIds = emptySet(),
                     )
                 }
+                // 新身份（或重新登录）：拉一次它的整份已赞集合；游客/无 uid 时内部直接跳过。
+                refreshMyLikes()
             }
         }
 
@@ -265,6 +278,34 @@ class ModuleRepoViewModel(
                 }
             }
             if (changed) state.copy(likedModuleIds = liked, likeOverrides = overrides) else state
+        }
+    }
+
+    /**
+     * 拉当前会话的整份已赞集合（GET /my-likes）并铺到列表红心。
+     *
+     * 游客/无 uid 直接跳过（不发请求，红心保持空，计数用索引快照）；命中 10 分钟进程缓存时
+     * 不联网。请求失败静默：列表继续用索引计数与本地乐观态，不弹错误（点赞是附加信息）。
+     */
+    private fun refreshMyLikes() {
+        viewModelScope.launch {
+            val session = withContext(Dispatchers.IO) { ModuleUploadPrefs.readSession() } ?: return@launch
+            val uid = session.uid.trim()
+            if (uid.isEmpty()) return@launch
+            val cached = ModuleComments.cachedMyLikedIds(uid)
+            if (cached != null) {
+                _uiState.update { it.copy(likedModuleIds = cached) }
+                return@launch
+            }
+            when (val result = ModuleComments.fetchMyLikes(session.token, uid)) {
+                is ModuleComments.CommentsResult.Ok -> {
+                    val ids = ModuleComments.parseMyLikes(result.value)
+                    ModuleComments.cacheMyLikes(uid, ids)
+                    _uiState.update { it.copy(likedModuleIds = ids) }
+                }
+                // 401（会话失效）与网络/404 都静默：写操作时会再走 NeedVerify 提示重新验证。
+                else -> Unit
+            }
         }
     }
 

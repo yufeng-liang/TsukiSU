@@ -340,9 +340,14 @@ internal fun indexIdentity(url: String): String? {
             path = segments.drop(3)
         }
 
-        // 社区索引的 Cloudflare Pages 镜像：正文与 jsDelivr 直链同源，按同一份 GitHub 仓文件归一。
+        // 社区索引的静态快照与 Cloudflare Pages 镜像：正文都来自 modules-repo 的
+        // json/modules.json，按同一份 GitHub 仓文件归一，避免用户同时加旧地址时出现两个源。
+        host == "cool-module.pages.dev" && segments.joinToString("/") == "data/index.json" -> {
+            return "github:sukisu-community/modules-repo/json/modules.json"
+        }
+
         host == "sukisu-module-api.pages.dev" -> {
-            return "github:SukiSU-Community/modules-repo/json/modules.json"
+            return "github:sukisu-community/modules-repo/json/modules.json"
         }
 
         else -> return null
@@ -504,29 +509,39 @@ internal const val COOLAPK_COMMUNITY_SOURCE_ID = "coolapk-community-modules"
  * 恰恰是面向酷安用户的。内容是 `SukiSU-Community/modules-repo` 仓的 `json/modules.json`，
  * 每次发布由 `publish-from-main.mjs` 重建。
  *
- * 它现在是**兜底**而不是首选，见 [COOLAPK_COMMUNITY_INDEX_MIRROR_URL]。
+ * 它现在是**兜底**而不是首选，见 [COOLAPK_COMMUNITY_INDEX_STATIC_URL]。
  */
 internal const val COOLAPK_COMMUNITY_INDEX_URL =
     "https://cdn.jsdelivr.net/gh/SukiSU-Community/modules-repo@main/json/modules.json"
 
 /**
- * 同一份索引的服务端镜像（worker 的 `GET /index.json` 路由，见 contrib/worker/src/index.ts 的
- * MIRROR_FILES），正文与 [COOLAPK_COMMUNITY_INDEX_URL] 逐字同源，自带 60 秒缓存。
+ * 同一份索引的网页端静态快照（Cloudflare Pages 静态文件，由 modules-site 的
+ * `sync-module-data` GitHub Action 每 15 分钟从 Worker `/index.json` 同步生成）。
  *
- * 排在最前面，理由是国内可达性：真机实测 jsDelivr 在移动网络下连接直接失败
- * （`Connection reset`，curl 退出码 000），酷安源一个模块都拉不出来；而 pages.dev 走
- * Cloudflare，国内直连可用（实测 HTTP 200）。jsDelivr 留作兜底：镜像挂掉或换域名时它还在，
- * 两者互为兜底，不会一起失效。
+ * 排在候选链第一位：它和旧 Worker 镜像是同一份内容，但走 Pages 静态资源，**不经过 Worker、
+ * 不消耗 Worker 每日请求额度**（也省掉一次网关 Function 调用），国内可达性与 `*.pages.dev`
+ * 同档。代价是极端情况下比 Worker 镜像最多晚一个同步周期（15 分钟）；索引本身一天只变
+ * 几次，可以接受。静态文件缺失/格式不对时仍按候选链回落到 Worker 镜像与 jsDelivr。
+ */
+internal const val COOLAPK_COMMUNITY_INDEX_STATIC_URL =
+    "https://cool-module.pages.dev/data/index.json"
+
+/**
+ * 同一份索引的 Worker 镜像（worker 的 `GET /index.json` 路由，见 contrib/worker/src/index.ts 的
+ * MIRROR_FILES），自带 60 秒缓存。现在只作 [COOLAPK_COMMUNITY_INDEX_STATIC_URL] 的兜底：
+ * 以前它排第一，但每次商店刷新/上传页预填都会打一遍 Pages 网关 + Worker，消耗两次请求额度；
+ * 能直连静态快照时没必要再走这条。jsDelivr 仍在最后兜底，三者互为备份。
  */
 internal const val COOLAPK_COMMUNITY_INDEX_MIRROR_URL =
     "https://sukisu-module-api.pages.dev/index.json"
 
 /**
- * 酷安源索引的候选地址，按尝试顺序排列：镜像在前，jsDelivr 在后。
+ * 酷安源索引的候选地址，按尝试顺序排列：静态快照 → Worker 镜像 → jsDelivr。
  *
  * 谁排在前面就等于谁说「这次抓取能不能成」——下拉一次列表只等第一个候选的失败。
  */
 internal fun coolapkCommunityIndexCandidates(): List<String> = listOf(
+    COOLAPK_COMMUNITY_INDEX_STATIC_URL,
     COOLAPK_COMMUNITY_INDEX_MIRROR_URL,
     COOLAPK_COMMUNITY_INDEX_URL,
 )
@@ -541,7 +556,9 @@ internal fun coolapkCommunityIndexCandidates(): List<String> = listOf(
 internal fun indexUrlCandidates(indexUrl: String): List<String> {
     val normalized = indexUrl.trim()
     return when (normalized) {
-        COOLAPK_COMMUNITY_INDEX_URL, COOLAPK_COMMUNITY_INDEX_MIRROR_URL -> coolapkCommunityIndexCandidates()
+        COOLAPK_COMMUNITY_INDEX_URL,
+        COOLAPK_COMMUNITY_INDEX_MIRROR_URL,
+        COOLAPK_COMMUNITY_INDEX_STATIC_URL -> coolapkCommunityIndexCandidates()
         else -> listOf(indexUrl)
     }
 }

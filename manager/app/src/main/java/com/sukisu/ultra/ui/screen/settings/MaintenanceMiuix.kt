@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeveloperMode
+import androidx.compose.material.icons.rounded.HelpOutline
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -107,6 +108,18 @@ internal fun MaintenanceMiuix(
                 )
             },
             sourceRoutes = mapOf(SettingsSection.GITHUB_PROXY to Route.ProxySettings),
+        )
+        miuixSettingsGroup(
+            SettingsSection.HELP to {
+                val title = stringResource(R.string.app_help_title)
+                ArrowPreference(
+                    title = title,
+                    summary = stringResource(R.string.app_help_summary),
+                    startAction = { MiuixSettingsRowIcon(Icons.Rounded.HelpOutline, title) },
+                    onClick = actions.onOpenAppHelp,
+                )
+            },
+            sourceRoutes = mapOf(SettingsSection.HELP to Route.AppHelp()),
         )
         // 备份与恢复已提级到设置一级页（原主题商店那一行），这里不再重复列出
         miuixSettingsGroup(

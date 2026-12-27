@@ -2,6 +2,7 @@ package com.sukisu.ultra.ai.local.ui
 
 import android.content.Context
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -20,7 +21,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -590,19 +590,14 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                         },
                     ) {
                         CoolapkHintText(stringResource(R.string.ai_coolapk_auth_source, sourceText))
-                        OutlinedTextField(
+                        AppFloatingTextField(
                             value = cookieDraft,
                             onValueChange = { cookieDraft = it },
-                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                            placeholder = {
-                                Text(
-                                    text = stringResource(R.string.ai_coolapk_auth_cookie_placeholder),
-                                    style = MaterialTheme.typography.bodySmall.copy(fontSize = CoolapkHintSp),
-                                )
-                            },
+                            label = stringResource(R.string.ai_coolapk_auth_cookie_placeholder),
+                            singleLine = false,
                             minLines = 2,
                             maxLines = 4,
-                            shape = MaterialTheme.shapes.large,
+                            textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         CoolapkManualNotice(notice, CoolapkNoticeGroup.CREDENTIAL)

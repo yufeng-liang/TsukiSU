@@ -40,8 +40,8 @@ import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -278,24 +278,24 @@ private fun AddUmountPathDialogMiuix(
         },
         content = {
             Column {
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = path,
                     onValueChange = { path = it },
                     label = stringResource(R.string.mount_path),
                     modifier = Modifier.fillMaxWidth(),
-                    useLabelAsPlaceholder = true
+                    singleLine = true
                 )
 
                 Spacer(modifier = Modifier.height(12.dp))
 
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = flags,
                     onValueChange = { flags = it },
                     label = stringResource(R.string.umount_flags),
                     modifier = Modifier.fillMaxWidth(),
-                    useLabelAsPlaceholder = true
+                    singleLine = true
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

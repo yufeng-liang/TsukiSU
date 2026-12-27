@@ -23,11 +23,14 @@ class AiQuestionTest {
             ?.mapNotNull { it.jsonPrimitive.contentOrNull }
         assertEquals(listOf("question", "options"), required)
 
-        val options = tool.parameters["properties"]
-            ?.jsonObject
-            ?.get("options")
-            ?.jsonObject
+        val properties = tool.parameters["properties"]?.jsonObject
+        val options = properties?.get("options")?.jsonObject
         assertEquals("array", options?.get("type")?.jsonPrimitive?.contentOrNull)
         assertEquals("2", options?.get("minItems")?.jsonPrimitive?.contentOrNull)
+
+        val multiple = properties?.get("multiple")?.jsonObject
+        assertEquals("boolean", multiple?.get("type")?.jsonPrimitive?.contentOrNull)
+        val allowDismiss = properties?.get("allow_dismiss")?.jsonObject
+        assertEquals("boolean", allowDismiss?.get("type")?.jsonPrimitive?.contentOrNull)
     }
 }

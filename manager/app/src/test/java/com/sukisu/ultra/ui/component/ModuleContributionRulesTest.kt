@@ -271,6 +271,27 @@ class ModuleContributionRulesTest {
         assertFalse(form.canSubmit)
     }
 
+    @Test
+    fun `the form prefills repo url from the module update address`() {
+        val inferred = contributionFormOf(
+            meta().copy(updateJson = "https://raw.githubusercontent.com/osm0sis/PlayIntegrityFork/main/update.json"),
+        )
+        assertEquals("https://github.com/osm0sis/PlayIntegrityFork", inferred.repoUrl)
+        assertEquals(inferred.repoUrl, inferred.repoFromUpdate)
+        assertTrue(inferred.repoAutoFilled)
+
+        val release = contributionFormOf(
+            meta().copy(updateJson = "https://github.com/KodateMitsuru/hma-uidfake/releases/latest/download/update.json"),
+        )
+        assertEquals("https://github.com/KodateMitsuru/hma-uidfake", release.repoUrl)
+        assertTrue(release.repoAutoFilled)
+
+        val foreign = contributionFormOf(meta().copy(updateJson = "https://lsposed.zip/update.json"))
+        assertEquals("", foreign.repoUrl)
+        assertEquals("", foreign.repoFromUpdate)
+        assertFalse(foreign.repoAutoFilled)
+    }
+
     // ── UID 形状（与 Worker / 网页端同一约定）──────────────────────────────
 
     @Test

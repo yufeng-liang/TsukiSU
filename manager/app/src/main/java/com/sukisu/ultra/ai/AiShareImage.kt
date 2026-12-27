@@ -15,14 +15,19 @@ import android.os.Build
 import android.text.Layout
 import android.text.Spannable
 import android.text.SpannableString
+import android.text.SpannableStringBuilder
 import android.text.TextUtils
 import android.text.StaticLayout
 import android.text.TextPaint
 import android.text.format.Formatter
 import android.text.style.BackgroundColorSpan
 import android.text.style.ForegroundColorSpan
+import android.text.style.ReplacementSpan
+import android.text.style.RelativeSizeSpan
 import android.text.style.StrikethroughSpan
 import android.text.style.StyleSpan
+import android.text.style.SubscriptSpan
+import android.text.style.SuperscriptSpan
 import android.text.style.TypefaceSpan
 import android.text.style.UnderlineSpan
 import android.text.style.URLSpan
@@ -30,24 +35,39 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import android.util.Base64
+import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ksuApp
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import kotlin.math.ceil
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.roundToInt
+import me.rerere.bettertext.highlight.CodeHighlighter
+import me.rerere.bettertext.highlight.HighlightTextColorPalette
+import me.rerere.bettertext.highlight.MAX_HIGHLIGHTED_LENGTH
+import me.rerere.bettertext.latex.DefaultMathScale
+import me.rerere.bettertext.latex.LatexLayout
+import me.rerere.bettertext.latex.LatexPainter
+import me.rerere.bettertext.latex.LatexSettings
+import me.rerere.bettertext.markdown.MarkdownBlock
+import me.rerere.bettertext.markdown.MarkdownInline
+import me.rerere.bettertext.markdown.TableCell
+import me.rerere.bettertext.markdown.plainText
 import okhttp3.OkHttpClient
 import okhttp3.Request
 
 private const val SHARE_BRAND = "TsukiSU"
-private const val SHARE_PAGE_WIDTH = 1080
 private const val SHARE_PAGE_MIN_HEIGHT = 900
-private const val SHARE_PAGE_MAX_HEIGHT = 6000
 private const val SHARE_OUTER = 48
 private const val SHARE_CARD_RADIUS = 36f
 private const val SHARE_CONTENT_LEFT = 104
@@ -57,11 +77,8 @@ private const val SHARE_BODY_TOP = 198
 private const val SHARE_FOOTER_HEIGHT = 140
 private const val SHARE_BOTTOM_MARGIN = 36
 private const val SHARE_BODY_MAX = SHARE_PAGE_MAX_HEIGHT - SHARE_BODY_TOP - SHARE_FOOTER_HEIGHT - SHARE_BOTTOM_MARGIN
-private const val SHARE_IMAGE_MAX_HEIGHT = 1200
-private const val SHARE_IMAGE_MAX_DECODE_SIDE = 1600
-private const val SHARE_IMAGE_MAX_BYTES = 12L * 1024 * 1024
-private const val SHARE_IMAGE_MAX_URL = 4096
 private const val SHARE_WEBP_QUALITY = 92
+private const val SHARE_MESSAGE_GAP = 18
 
 // 用户气泡内的附件缩略图 / 文件卡片尺寸（像素，按 1080 宽分享图的坐标体系）。
 private const val USER_THUMB_BOX_W = 360
@@ -108,9 +125,28 @@ private val ShareImageHttpClient: OkHttpClient by lazy {
         .build()
 }
 
-// Typeface 创建成本高于单次绘制，按样式缓存后所有 TextPaint 共用同一份不可变对象。
-private val ShareTypefaceNormal: Typeface = Typeface.create("sans-serif", Typeface.NORMAL)
-private val ShareTypefaceBold: Typeface = Typeface.create("sans-serif", Typeface.BOLD)
+// Typeface 创建成本高于单次绘制，按字体族 + 粗斜体缓存后所有 TextPaint 共用同一份不可变对象。
+// 分享图可能在多个后台渲染任务并发执行，缓存必须线程安全。
+private object ShareTypefaces {
+    private val cache = ConcurrentHashMap<Triple<AiShareFontFamily, Boolean, Boolean>, Typeface>()
+
+    fun get(family: AiShareFontFamily, bold: Boolean, italic: Boolean): Typeface =
+        cache.getOrPut(Triple(family, bold, italic)) {
+            val base = when (family) {
+                AiShareFontFamily.Sans -> "sans-serif"
+                AiShareFontFamily.Serif -> "serif"
+                AiShareFontFamily.Monospace -> "monospace"
+                AiShareFontFamily.Cursive -> "casual"
+            }
+            val style = when {
+                bold && italic -> Typeface.BOLD_ITALIC
+                bold -> Typeface.BOLD
+                italic -> Typeface.ITALIC
+                else -> Typeface.NORMAL
+            }
+            Typeface.create(base, style)
+        }
+}
 
 internal data class AiShareResult(
     val files: List<File>,
@@ -127,6 +163,8 @@ private data class SharePalette(
     val accentSoft: Int,
     val codeBg: Int,
     val codeText: Int,
+    /** 代码块语法高亮配色：与聊天页一样按代码底色明暗选 Atom One Light / Dark。 */
+    val codeHighlight: HighlightTextColorPalette,
     val border: Int,
     val userBubble: Int,
     val userText: Int,
@@ -144,6 +182,7 @@ private val ShareLightPalette = SharePalette(
     accentSoft = 0xFFE8EEFF.toInt(),
     codeBg = 0xFFF2F0EB.toInt(),
     codeText = 0xFF2B2A28.toInt(),
+    codeHighlight = HighlightTextColorPalette.AtomOneLight,
     border = 0xFFE4DED4.toInt(),
     // 用户提问气泡：浅色用实心品牌蓝配白字；深色用 palette.accent 浅蓝配深字（与深色主题 primary/onPrimary 同规则），
     // 不能再拿近似卡片底色当气泡，否则提问和回复糊成一片。
@@ -162,6 +201,7 @@ private val ShareDarkPalette = SharePalette(
     accentSoft = 0xFF24344F.toInt(),
     codeBg = 0xFF111315.toInt(),
     codeText = 0xFFE8E4DC.toInt(),
+    codeHighlight = HighlightTextColorPalette.AtomOneDark,
     border = 0xFF2C2F33.toInt(),
     userBubble = 0xFF9DBBFF.toInt(),
     userText = 0xFF102444.toInt(),
@@ -279,6 +319,198 @@ private class ShareLineOp(
     }
 }
 
+/**
+ * 块级 LaTeX 公式的一行：用 bettertext 自带的 [LatexPainter] 把同一份 [LatexLayout] 画到分享图画布上，
+ * 与聊天页 `LatexBlock` 共用解析 / 排版 / 字形数据，不再把 `$…$` 当纯文本显示。
+ */
+private class ShareLatexOp(
+    private val layout: LatexLayout,
+    private val painter: LatexPainter,
+    private val startChunk: Int,
+    private val endChunk: Int,
+    private val ascentEm: Float,
+    private val descentEm: Float,
+    private val left: Float,
+    override val top: Int,
+    private val em: Float,
+    private val color: Int,
+) : ShareOp {
+    override val bottom: Int = top + ceil((ascentEm + descentEm) * em).toInt()
+
+    override fun draw(canvas: Canvas, offset: Int, draw: ShareDrawContext) {
+        val baseline = (top - offset) + ascentEm * em
+        var cursor = left
+        for (index in startChunk until endChunk) {
+            painter.drawChunk(canvas, layout, index, cursor, baseline, em, color)
+            cursor += layout.chunkWidth(index) * em
+        }
+    }
+}
+
+private const val SHARE_BODY_TEXT_SIZE_PX = 32f
+private val SHARE_LIST_BULLETS = listOf("•", "◦", "▪")
+
+/** 块级继承样式：当前文字样式 + 块级对齐与行距（来自 HTML 块样式或本渲染器默认值）。 */
+private data class ShareBlockContext(
+    val style: AiShareTextStyle,
+    val align: TextAlign? = null,
+    val lineHeight: Float? = null,
+)
+
+private class ShareTableCell(
+    val text: CharSequence,
+    val paint: TextPaint,
+    val alignment: Layout.Alignment,
+)
+
+/** 单次分享渲染共用的 LaTeX 排版缓存与绘制器；与聊天页共用 bettertext 的解析 / 排版 / 字形数据。 */
+private class ShareLatexFactory(private val context: Context) {
+    val painter: LatexPainter by lazy { LatexPainter(context) }
+    private val cache = HashMap<Pair<String, Boolean>, LatexLayout>()
+
+    fun layout(formula: String, display: Boolean): LatexLayout =
+        cache.getOrPut(formula to display) {
+            LatexLayout.create(formula, LatexSettings(displayMode = display), context)
+        }
+}
+
+/**
+ * 行内公式的 ReplacementSpan：用 bettertext 的 [LatexLayout] / [LatexPainter] 在同一行内画出公式，
+ * 尺寸口径与聊天页 `LatexInline` 一致（字号放大 [DefaultMathScale] 倍，上下延展参与行高）。
+ */
+private class ShareLatexInlineSpan(
+    private val layout: LatexLayout,
+    private val painter: LatexPainter,
+    private val em: Float,
+    private val color: Int,
+) : ReplacementSpan() {
+    override fun getSize(paint: Paint, text: CharSequence?, start: Int, end: Int, fm: Paint.FontMetricsInt?): Int {
+        val ascent = layout.height * em
+        val descent = layout.depth * em
+        if (fm != null) {
+            val base = paint.fontMetricsInt
+            fm.ascent = min(base.ascent, -ceil(ascent).toInt())
+            fm.descent = max(base.descent, ceil(descent).toInt())
+            fm.top = fm.ascent
+            fm.bottom = fm.descent
+        }
+        return ceil(layout.width * em).toInt().coerceAtLeast(1)
+    }
+
+    override fun draw(
+        canvas: Canvas,
+        text: CharSequence?,
+        start: Int,
+        end: Int,
+        x: Float,
+        top: Int,
+        y: Int,
+        bottom: Int,
+        paint: Paint,
+    ) {
+        var cursor = x
+        for (index in 0 until layout.chunkCount) {
+            painter.drawChunk(canvas, layout, index, cursor, y.toFloat(), em, color)
+            cursor += layout.chunkWidth(index) * em
+        }
+    }
+}
+
+/**
+ * 把解析后的内联片段转成可交给 StaticLayout 的 Spannable：
+ * 颜色 / 背景 / 字号 / 粗斜体 / 字体 / 下划线 / 删除线 / 上下标全部落成对应 Span，公式落成 [ShareLatexInlineSpan]。
+ */
+private fun piecesToSpannable(
+    pieces: List<AiShareInlinePiece>,
+    baseSizePx: Float,
+    latex: ShareLatexFactory,
+): CharSequence {
+    val out = SpannableStringBuilder()
+    for (piece in pieces) {
+        when (piece) {
+            is AiShareInlinePiece.Text -> {
+                val start = out.length
+                out.append(piece.text)
+                applyAiShareTextStyle(out, start, out.length, piece.style, baseSizePx)
+            }
+
+            is AiShareInlinePiece.Formula -> {
+                val layout = latex.layout(piece.formula, display = false)
+                val span = ShareLatexInlineSpan(
+                    layout = layout,
+                    painter = latex.painter,
+                    em = piece.style.sizePx * DefaultMathScale,
+                    color = piece.style.color,
+                )
+                out.append("\uFFFC")
+                out.setSpan(span, out.length - 1, out.length, Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+
+            is AiShareInlinePiece.Image -> {
+                // 图片正常会被切成独立图片块；仅当它嵌在表格单元格等无法独占一行的位置时显示 alt 文本。
+                val alt = piece.image.alt.orEmpty()
+                if (alt.isNotEmpty()) {
+                    val start = out.length
+                    out.append(alt)
+                    applyAiShareTextStyle(out, start, out.length, piece.style, baseSizePx)
+                }
+            }
+        }
+    }
+    return out
+}
+
+private fun applyAiShareTextStyle(
+    out: SpannableStringBuilder,
+    start: Int,
+    end: Int,
+    style: AiShareTextStyle,
+    baseSizePx: Float,
+) {
+    if (start >= end) return
+    val flags = Spannable.SPAN_EXCLUSIVE_EXCLUSIVE
+    out.setSpan(ForegroundColorSpan(style.color), start, end, flags)
+    style.background?.let { out.setSpan(BackgroundColorSpan(it), start, end, flags) }
+    if (style.bold || style.italic) {
+        val mask = (if (style.bold) Typeface.BOLD else 0) or (if (style.italic) Typeface.ITALIC else 0)
+        out.setSpan(StyleSpan(mask), start, end, flags)
+    }
+    when (style.fontFamily) {
+        AiShareFontFamily.Monospace -> out.setSpan(TypefaceSpan("monospace"), start, end, flags)
+        AiShareFontFamily.Serif -> out.setSpan(TypefaceSpan("serif"), start, end, flags)
+        AiShareFontFamily.Cursive -> out.setSpan(TypefaceSpan("casual"), start, end, flags)
+        AiShareFontFamily.Sans -> Unit
+    }
+    if (baseSizePx > 0f && style.sizePx > 0f && kotlin.math.abs(style.sizePx - baseSizePx) > 0.01f) {
+        out.setSpan(RelativeSizeSpan(style.sizePx / baseSizePx), start, end, flags)
+    }
+    if (style.underline) out.setSpan(UnderlineSpan(), start, end, flags)
+    if (style.strikeThrough) out.setSpan(StrikethroughSpan(), start, end, flags)
+    when (style.baseline) {
+        AiShareBaseline.Subscript -> out.setSpan(SubscriptSpan(), start, end, flags)
+        AiShareBaseline.Superscript -> out.setSpan(SuperscriptSpan(), start, end, flags)
+        AiShareBaseline.None -> Unit
+    }
+}
+
+private fun TextAlign?.toLayoutAlignment(): Layout.Alignment = when (this) {
+    TextAlign.Center -> Layout.Alignment.ALIGN_CENTER
+    TextAlign.End, TextAlign.Right -> Layout.Alignment.ALIGN_OPPOSITE
+    else -> Layout.Alignment.ALIGN_NORMAL
+}
+
+/** 测量一行文本的自然宽度（支持粗体、相对字号和行内公式占位 Span）。 */
+private fun intrinsicTextWidth(text: CharSequence, paint: TextPaint): Float {
+    if (text.isEmpty()) return 0f
+    val layout = StaticLayout.Builder.obtain(text, 0, text.length, paint, 100_000)
+        .setIncludePad(false)
+        .setBreakStrategy(Layout.BREAK_STRATEGY_SIMPLE)
+        .build()
+    var width = 0f
+    for (line in 0 until layout.lineCount) width = max(width, layout.getLineWidth(line))
+    return width
+}
+
 private data class ShareContent(
     val ops: List<ShareOp>,
     val breaks: List<Int>,
@@ -289,29 +521,57 @@ private data class ShareContent(
 private class ShareContentBuilder(
     private val context: Context,
     private val palette: SharePalette,
-    private val assistant: String,
-    private val user: String?,
-    private val userImages: List<AiImage>,
-    private val userFiles: List<AiFileAttachment>,
-    private val assistantImages: List<String>,
-    private val includeUser: Boolean,
+    private val messages: List<AiChatMessage>,
+    private val includeThinkingAndTools: Boolean,
     private val isCancelled: () -> Boolean = { false },
 ) {
     private val ops = mutableListOf<ShareOp>()
     private val breaks = sortedSetOf<Int>()
     private val imageCache = HashMap<String, Bitmap?>()
     private val images = mutableListOf<Bitmap>()
+    private var decodedImagePixels = 0L
+    // 一次会话里同一张图片可能同时出现在工具消息/UI 卡片/轮次末尾，记录已绘制的路径避免重复占位。
+    private val renderedImagePaths = HashSet<String>()
+    // LaTeX 排版器与语法高亮器都只在本次渲染线程内串行使用（两者都不是线程安全的）；
+    // 懒加载，没用到公式 / 代码块时不必初始化整套 KaTeX 字体和语言规则。
+    private val latex = ShareLatexFactory(context)
+    private val codeHighlighter by lazy { CodeHighlighter() }
+    private val rootContext = ShareBlockContext(
+        AiShareTextStyle(color = palette.text, sizePx = SHARE_BODY_TEXT_SIZE_PX),
+    )
+
+    /** 位图进入缓存 / 绘制列表前统一走像素预算；超预算立即回收并回退成占位块，避免多图累计 OOM。 */
+    private fun claimImageBudget(bitmap: Bitmap?): Bitmap? {
+        bitmap ?: return null
+        if (!shareDecodeWithinBudget(decodedImagePixels, bitmap.width, bitmap.height)) {
+            if (!bitmap.isRecycled) bitmap.recycle()
+            return null
+        }
+        decodedImagePixels += bitmap.width.toLong() * bitmap.height.toLong()
+        return bitmap
+    }
 
     fun build(): ShareContent {
         try {
             var cursor = 0
-            val hasUserContent = !user.isNullOrBlank() || userImages.isNotEmpty() || userFiles.isNotEmpty()
-            if (includeUser && hasUserContent) cursor = addUserQuestion(user.orEmpty(), cursor)
-            val blocks = parseAiMarkdown(assistant, Color(palette.accent), Color(palette.codeBg))
-            cursor = addBlocks(blocks, 0, cursor, SHARE_CONTENT_WIDTH)
-            // 同轮工具生成的图片（MCP 抓图 / generate_image / 主题图）挂在工具消息上，不在正文里，
-            // 统一补在正文后面；正文里本来就有 Markdown 图片时依旧保持原位置不动。
-            cursor = addAssistantImages(assistantImages, 0, cursor, SHARE_CONTENT_WIDTH)
+            // 与聊天页共用同一套轮次分组：同一轮的助手/工具/卡片放在一起渲染，
+            // 才能按正文中的 `[[ui_card:<id>]]` 标记把 UI 卡片插到对应段落位置。
+            buildAiTimeline(messages).forEach { entry ->
+                if (isCancelled()) throw InterruptedException("Share image cancelled")
+                cursor = when (entry) {
+                    is AiTimelineEntry.Single -> when (entry.message.role) {
+                        AiMessageRole.USER -> addUserQuestion(
+                            entry.message.content,
+                            entry.message.images,
+                            entry.message.files,
+                            cursor,
+                        )
+                        AiMessageRole.ERROR -> addErrorMessage(entry.message, cursor)
+                        else -> addTurn(listOf(entry.message), cursor)
+                    }
+                    is AiTimelineEntry.Turn -> addTurn(entry.messages, cursor)
+                }
+            }
             if (cursor <= 0) cursor = 1
             breaks += cursor
             return ShareContent(ops, breaks.toList(), cursor, images.toList())
@@ -321,7 +581,410 @@ private class ShareContentBuilder(
         }
     }
 
-    private fun addUserQuestion(text: String, y: Int): Int {
+    /**
+     * 渲染一整轮对话：正文按卡片标记切段，在标记位置绘制导航/能力/刷入/图片等 UI 卡片；
+     * 没有写标记的卡片与旧逻辑一致放到回复底部；同一张卡片/同一张图片只绘制一次。
+     */
+    private fun addTurn(turnMessages: List<AiChatMessage>, y: Int): Int {
+        var cursor = y
+        val before = cursor
+        val view = buildAiTurnView(turnMessages)
+        // 未被正文 `[[ui_card:<id>]]` 标记定位的卡片，按 placement 与聊天页时间线对齐分组：
+        // - after_text：兜底到整轮回复底部（与 turn.trailingCards 口径一致）；
+        // - before_text：保留在正文之前。分享图不按思维块逐步渲染卡片附加区，因此 before_text
+        //   卡片统一排在本轮正文块之前、保持原顺序，既不与聊天页「正文前」语义冲突，也不会丢卡。
+        val unplacedGroups = view.cardGroups.filter { it.cardId !in view.placedCardIds }
+        val beforeTextGroups = unplacedGroups.filter { group ->
+            group.messages.any { it.cardPlacement == AiCardPlacement.BEFORE_TEXT }
+        }
+        val afterTextGroups = unplacedGroups.filter { group ->
+            group.messages.none { it.cardPlacement == AiCardPlacement.BEFORE_TEXT }
+        }
+        beforeTextGroups.forEach { group ->
+            cursor = addCardGroup(group, cursor)
+        }
+        view.blocks.forEach { block ->
+            if (isCancelled()) throw InterruptedException("Share image cancelled")
+            when (block) {
+                is AiTurnBlock.Thinking -> {
+                    if (!includeThinkingAndTools) return@forEach
+                    var thinkingLabelAdded = false
+                    block.steps.forEach { step ->
+                        when (step) {
+                            is AiThinkingStep.Reasoning -> {
+                                val text = stripAiCardMarkers(step.text).trim()
+                                if (text.isNotEmpty()) {
+                                    if (!thinkingLabelAdded) {
+                                        cursor = addSubheading(
+                                            context.getString(R.string.ai_share_thinking_label),
+                                            cursor,
+                                        )
+                                        thinkingLabelAdded = true
+                                    }
+                                    cursor = addBlocks(
+                                        parseAiShareMarkdown(
+                                            truncateShareText(text, SHARE_PROCESS_TEXT_LIMIT),
+                                        ).blocks,
+                                        0,
+                                        cursor,
+                                        SHARE_CONTENT_WIDTH,
+                                    )
+                                }
+                            }
+                            is AiThinkingStep.Tool -> {
+                                cursor = addToolProcess(step.message, cursor)
+                            }
+                        }
+                    }
+                }
+
+                is AiTurnBlock.Content -> {
+                    val segments = view.contentSegments[block.key]
+                        ?: listOf(AiContentSegment.Markdown(block.text, 0))
+                    segments.forEach { segment ->
+                        if (isCancelled()) throw InterruptedException("Share image cancelled")
+                        when (segment) {
+                            is AiContentSegment.Markdown -> {
+                                // 与聊天页一致：帮助引用语法收敛到底部参考引用卡，正文不显示原始标记。
+                                val text = stripHelpCitationMarkup(segment.text).trim()
+                                if (text.isNotEmpty()) {
+                                    cursor = addBlocks(
+                                        parseAiShareMarkdown(
+                                            truncateShareText(text, SHARE_BODY_TEXT_LIMIT),
+                                        ).blocks,
+                                        0,
+                                        cursor,
+                                        SHARE_CONTENT_WIDTH,
+                                    )
+                                }
+                            }
+                            is AiContentSegment.Cards -> {
+                                cursor = addCardGroup(segment.group, cursor)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 未定位的 after_text 卡片兜底到回复底部；before_text 已排在正文之前，不在此重复绘制。
+        afterTextGroups.forEach { group ->
+            cursor = addCardGroup(group, cursor)
+        }
+
+        // 助手/工具产生的图片统一兜底：已随卡片画过的路径会被 renderedImagePaths 去重。
+        val remaining = collectMessageImagePaths(turnMessages.filter { it.role != AiMessageRole.USER })
+        cursor = addImagesOnce(remaining, cursor)
+
+        // 底部参考引用：与聊天页共用同一份来源合并逻辑（网页来源 + 内置帮助引用）。
+        val citationItems = buildAiCitationItems(context, view.sources, view.helpCitations)
+        if (citationItems.isNotEmpty()) {
+            cursor = addCitationsCard(citationItems, cursor)
+        }
+        return if (cursor > before) cursor + SHARE_MESSAGE_GAP else cursor
+    }
+
+    /** 分享图片底部「参考引用」卡：标题 + 编号列表，与聊天页的展开态列表信息一致。 */
+    private fun addCitationsCard(items: List<AiCitationItem>, y: Int): Int {
+        val pad = 24
+        val gap = 10
+        val innerWidth = SHARE_CONTENT_WIDTH - pad * 2
+        val titlePaint = textPaint(28f, palette.text, bold = true)
+        val bodyPaint = textPaint(24f, palette.text)
+        val titleLayout = layoutOf(
+            SpannableString(context.getString(R.string.ai_share_citations_title)),
+            titlePaint,
+            innerWidth,
+            1.25f,
+        )
+        val bodyLayouts = items.mapIndexed { index, item ->
+            val label = buildString {
+                append(index + 1).append(". ").append(item.title)
+                if (!item.isHelp && item.subtitle.isNotBlank() && item.subtitle != item.title) {
+                    append("\n").append(item.subtitle)
+                }
+            }
+            layoutOf(
+                SpannableString(wrapLongLines(label, bodyPaint, innerWidth)),
+                bodyPaint,
+                innerWidth,
+                1.35f,
+            )
+        }
+        val bodyHeight = bodyLayouts.sumOf { it.height } + gap * (bodyLayouts.size - 1).coerceAtLeast(0)
+        val height = pad * 2 + titleLayout.height + gap + bodyHeight
+        val top = y
+        val bottom = y + height
+        ops += ShareRectOp(0, top, SHARE_CONTENT_WIDTH, bottom, palette.codeBg, 24f, palette.border, 2f)
+        var cursor = top + pad
+        ops += ShareTextOp(titleLayout, pad, cursor)
+        cursor += titleLayout.height + gap
+        bodyLayouts.forEach { layout ->
+            ops += ShareTextOp(layout, pad, cursor)
+            cursor += layout.height + gap
+        }
+        breaks += top
+        breaks += bottom
+        return bottom + 18
+    }
+
+    private fun addToolProcess(message: AiChatMessage, y: Int): Int {
+        var cursor = y
+        val name = message.toolName?.takeIf { it.isNotBlank() } ?: "tool"
+        cursor = addSubheading(context.getString(R.string.ai_share_tool_label, name), cursor)
+        val args = message.toolArguments.trim()
+        if (args.isNotEmpty()) {
+            cursor = addProcessText(
+                context.getString(R.string.ai_share_tool_args_label),
+                truncateShareText(args, SHARE_TOOL_TEXT_LIMIT),
+                cursor,
+            )
+        }
+        val result = stripAiCardMarkers(message.content).trim()
+        if (result.isNotEmpty()) {
+            cursor = addProcessText(
+                context.getString(R.string.ai_share_tool_result_label),
+                truncateShareText(result, SHARE_TOOL_TEXT_LIMIT),
+                cursor,
+            )
+        }
+        return cursor
+    }
+
+    private fun addImagesOnce(paths: List<String>, y: Int): Int {
+        val fresh = paths.filter { raw ->
+            val trimmed = raw.trim()
+            trimmed.isNotEmpty() && renderedImagePaths.add(trimmed)
+        }
+        return addAssistantImages(fresh, 0, y, SHARE_CONTENT_WIDTH)
+    }
+
+    /** 按 cardId 分组绘制卡片：导航卡 / 能力权限卡 / 刷入卡 / 图片条。 */
+    private fun addCardGroup(group: AiCardGroup, y: Int): Int {
+        var cursor = y
+        group.messages.forEach { message ->
+            if (isCancelled()) throw InterruptedException("Share image cancelled")
+            message.navigation?.let { navigation ->
+                cursor = addNavigationCard(navigation, message.navigationTitle, cursor)
+            }
+            message.capability?.let { capability ->
+                cursor = addCapabilityCard(capability, cursor)
+            }
+            if (message.flashId != null || message.flashSnapshot != null) {
+                cursor = addFlashCard(message, cursor)
+            }
+            val paths = collectMessageImagePaths(listOf(message))
+            if (paths.isNotEmpty()) {
+                // 图片条/工具图片本身就是聊天里的图片卡片；按标记位置绘制，后续不再重复。
+                cursor = addImagesOnce(paths, cursor)
+            }
+        }
+        return cursor
+    }
+
+    private fun addNavigationCard(
+        navigation: AiNavigationTarget,
+        navigationTitle: String?,
+        y: Int,
+    ): Int {
+        val title = navigationTitle.orEmpty().trim()
+        val compactLabel = context.getString(R.string.ai_go_to_page, title).trim()
+        val pad = 22
+        val iconSize = 64
+        val gap = 20
+        val arrowSpace = 34
+        val innerWidth = SHARE_CONTENT_WIDTH - pad * 2
+        val compactTextWidth = max(80, innerWidth - iconSize - gap - arrowSpace)
+        val textPaint = textPaint(30f, palette.text, bold = true)
+        val stacked = aiNavigationTitleMode(
+            targetLabel = title,
+            compactLabelWidthPx = textPaint.measureText(compactLabel),
+            availableCompactWidthPx = compactTextWidth.toFloat(),
+        ) == AiNavigationTitleMode.Stacked
+        val top = y
+        if (stacked) {
+            val action = context.getString(
+                if (isSettingsNavigationTarget(navigation)) {
+                    R.string.ai_go_to_settings_action
+                } else {
+                    R.string.ai_go_to_page_action
+                }
+            )
+            val actionPaint = textPaint(26f, withAlpha(palette.text, 0.72f), bold = true)
+            // 页面名独占下一行并占满整行宽度（只给右箭头留位置），不限行数、不省略。
+            val targetWidth = max(120, innerWidth - gap - arrowSpace)
+            val targetLayout = layoutOf(
+                SpannableString(wrapLongLines(title, textPaint, targetWidth)),
+                textPaint,
+                targetWidth,
+                1.25f,
+            )
+            val actionLayout = layoutOf(
+                SpannableString(action),
+                actionPaint,
+                max(80, innerWidth - iconSize - gap),
+                1.1f,
+            )
+            val headerHeight = max(iconSize, actionLayout.height)
+            val rowGap = 14
+            val height = pad * 2 + headerHeight + rowGap + targetLayout.height
+            val bottom = top + height
+            ops += ShareRectOp(0, top, SHARE_CONTENT_WIDTH, bottom, palette.accentSoft, 28f)
+            val iconTop = top + pad + (headerHeight - iconSize) / 2
+            drawNavigationBadge(pad, iconTop)
+            val actionTop = top + pad + (headerHeight - actionLayout.height) / 2
+            ops += ShareTextOp(actionLayout, pad + iconSize + gap, actionTop)
+            ops += ShareTextOp(targetLayout, pad, top + pad + headerHeight + rowGap)
+            drawNavigationChevron(top, height)
+            breaks += top
+            breaks += bottom
+            return bottom + 18
+        }
+        val textLayout = layoutOf(
+            SpannableString(wrapLongLines(compactLabel, textPaint, compactTextWidth)),
+            textPaint,
+            compactTextWidth,
+            1.25f,
+        )
+        val height = max(iconSize, textLayout.height) + pad * 2
+        val bottom = top + height
+        ops += ShareRectOp(0, top, SHARE_CONTENT_WIDTH, bottom, palette.accentSoft, 28f)
+        val iconTop = top + (height - iconSize) / 2
+        drawNavigationBadge(pad, iconTop)
+        val textTop = top + (height - textLayout.height) / 2
+        ops += ShareTextOp(textLayout, pad + iconSize + gap, textTop)
+        drawNavigationChevron(top, height)
+        breaks += top
+        breaks += bottom
+        return bottom + 18
+    }
+
+    private fun drawNavigationBadge(pad: Int, iconTop: Int) {
+        val iconSize = 64
+        ops += ShareRectOp(pad, iconTop, pad + iconSize, iconTop + iconSize, palette.cardBg, 18f)
+        // 图标徽标：右上箭头（避免依赖 emoji 字体）。
+        val arrowColor = palette.accent
+        val ax = pad + 22f
+        val ay = iconTop + 42f
+        ops += ShareLineOp(ax, ay, ax + 20f, ay - 20f, arrowColor, 4.5f)
+        ops += ShareLineOp(ax + 8f, ay - 20f, ax + 20f, ay - 20f, arrowColor, 4.5f)
+        ops += ShareLineOp(ax + 20f, ay - 8f, ax + 20f, ay - 20f, arrowColor, 4.5f)
+    }
+
+    /** 右侧 chevron：始终贴右并相对整张卡片垂直居中。 */
+    private fun drawNavigationChevron(top: Int, height: Int) {
+        val pad = 22
+        val cx = SHARE_CONTENT_WIDTH - pad - 16f
+        val cy = top + height / 2f
+        val chevronColor = withAlpha(palette.accent, 0.78f)
+        ops += ShareLineOp(cx - 8f, cy - 12f, cx + 4f, cy, chevronColor, 4f)
+        ops += ShareLineOp(cx + 4f, cy, cx - 8f, cy + 12f, chevronColor, 4f)
+    }
+
+    private fun addCapabilityCard(capability: AiCapability, y: Int): Int {
+        val title = context.getString(R.string.ai_capability_needed)
+        val hint = context.getString(R.string.ai_capability_hint)
+        val label = runCatching { context.getString(capability.labelRes()) }.getOrDefault(capability.name)
+        val pad = 24
+        val titlePaint = textPaint(30f, palette.text, bold = true)
+        val bodyPaint = textPaint(26f, palette.text)
+        val labelPaint = textPaint(26f, palette.accent, bold = true)
+        val innerWidth = SHARE_CONTENT_WIDTH - pad * 2
+        val titleLayout = layoutOf(SpannableString(wrapLongLines(title, titlePaint, innerWidth)), titlePaint, innerWidth, 1.25f)
+        val hintLayout = layoutOf(SpannableString(wrapLongLines(hint, bodyPaint, innerWidth)), bodyPaint, innerWidth, 1.35f)
+        val labelLayout = layoutOf(SpannableString(wrapLongLines(label, labelPaint, innerWidth)), labelPaint, innerWidth, 1.25f)
+        val height = pad * 2 + titleLayout.height + 10 + hintLayout.height + 16 + labelLayout.height
+        val top = y
+        val bottom = y + height
+        ops += ShareRectOp(0, top, SHARE_CONTENT_WIDTH, bottom, palette.codeBg, 24f, palette.border, 2f)
+        var cursor = top + pad
+        ops += ShareTextOp(titleLayout, pad, cursor)
+        cursor += titleLayout.height + 10
+        ops += ShareTextOp(hintLayout, pad, cursor)
+        cursor += hintLayout.height + 16
+        ops += ShareTextOp(labelLayout, pad, cursor)
+        breaks += top
+        breaks += bottom
+        return bottom + 18
+    }
+
+    private fun addFlashCard(message: AiChatMessage, y: Int): Int {
+        val snapshot = message.flashSnapshot
+        val title = snapshot?.displayName?.takeIf { it.isNotBlank() }
+            ?: message.toolName?.takeIf { it.isNotBlank() }?.let { context.getString(R.string.ai_share_tool_label, it) }
+            ?: context.getString(R.string.ai_share_tool_label, "flash")
+        val detail = buildString {
+            val text = snapshot?.text?.trim().orEmpty()
+            if (text.isNotEmpty()) append(text)
+            val error = snapshot?.error?.trim().orEmpty()
+            if (error.isNotEmpty()) {
+                if (isNotEmpty()) append('\n')
+                append(error)
+            }
+            if (isEmpty()) append(stripAiCardMarkers(message.content).trim())
+        }.trim()
+        val pad = 24
+        val titlePaint = textPaint(30f, palette.accent, bold = true)
+        val bodyPaint = textPaint(26f, palette.text)
+        val innerWidth = SHARE_CONTENT_WIDTH - pad * 2
+        val titleLayout = layoutOf(SpannableString(wrapLongLines(title, titlePaint, innerWidth)), titlePaint, innerWidth, 1.25f)
+        val bodyLayout = if (detail.isEmpty()) null else layoutOf(
+            SpannableString(wrapLongLines(truncateShareText(detail, SHARE_TOOL_TEXT_LIMIT), bodyPaint, innerWidth)),
+            bodyPaint,
+            innerWidth,
+            1.35f,
+        )
+        val height = pad * 2 + titleLayout.height + (bodyLayout?.let { 10 + it.height } ?: 0)
+        val top = y
+        val bottom = y + height
+        ops += ShareRectOp(0, top, SHARE_CONTENT_WIDTH, bottom, palette.accentSoft, 24f)
+        ops += ShareTextOp(titleLayout, pad, top + pad)
+        if (bodyLayout != null) {
+            ops += ShareTextOp(bodyLayout, pad, top + pad + titleLayout.height + 10)
+        }
+        breaks += top
+        breaks += bottom
+        return bottom + 18
+    }
+
+    private fun addErrorMessage(message: AiChatMessage, y: Int): Int {
+        val text = message.content.trim()
+        if (text.isEmpty()) return y
+        var cursor = addSubheading(context.getString(R.string.ai_share_error_label), y, muted = true)
+        val paint = textPaint(28f, palette.muted)
+        cursor = addText(
+            SpannableString(truncateShareText(text, SHARE_PROCESS_TEXT_LIMIT)),
+            paint,
+            0,
+            cursor,
+            SHARE_CONTENT_WIDTH,
+            1.45f,
+            18,
+        )
+        return cursor + SHARE_MESSAGE_GAP
+    }
+
+    private fun addProcessText(label: String, text: String, y: Int): Int {
+        val labelPaint = textPaint(22f, palette.muted, bold = true)
+        val labelLayout = layoutOf(label, labelPaint, SHARE_CONTENT_WIDTH, 1f)
+        ops += ShareTextOp(labelLayout, 0, y)
+        breaks += y
+        breaks += y + labelLayout.height
+        val bodyPaint = textPaint(26f, palette.text)
+        val wrapped = wrapLongLines(text, bodyPaint, SHARE_CONTENT_WIDTH)
+        return addText(SpannableString(wrapped), bodyPaint, 0, y + labelLayout.height + 6, SHARE_CONTENT_WIDTH, 1.45f, 16)
+    }
+
+    private fun addSubheading(label: String, y: Int, muted: Boolean = false): Int {
+        val paint = textPaint(24f, if (muted) palette.muted else palette.accent, bold = true)
+        val layout = layoutOf(label, paint, SHARE_CONTENT_WIDTH, 1f)
+        ops += ShareTextOp(layout, 0, y)
+        breaks += y
+        breaks += y + layout.height
+        return y + layout.height + 14
+    }
+
+    private fun addUserQuestion(text: String, questionImages: List<AiImage>, questionFiles: List<AiFileAttachment>, y: Int): Int {
         val labelPaint = textPaint(24f, palette.accent, bold = true)
         val labelText = context.getString(R.string.ai_share_user_label)
         val labelWidth = labelPaint.measureText(labelText).toInt()
@@ -334,8 +997,8 @@ private class ShareContentBuilder(
         val innerMax = maxBubbleWidth - bubblePadding * 2
         val bodyPaint = textPaint(34f, palette.userText)
         // 只发文件时消息正文是「已发送 N 个文件」占位文案，下面已经画了真实文件卡片，不再重复显示这行字。
-        val fileOnlyPlaceholder = if (userFiles.isNotEmpty()) {
-            context.getString(R.string.ai_file_only_message, userFiles.size)
+        val fileOnlyPlaceholder = if (questionFiles.isNotEmpty()) {
+            context.getString(R.string.ai_file_only_message, questionFiles.size)
         } else {
             null
         }
@@ -343,13 +1006,17 @@ private class ShareContentBuilder(
             it.isEmpty() || (fileOnlyPlaceholder != null && it == fileOnlyPlaceholder)
         }.orEmpty()
         val body = if (shownText.isNotEmpty()) {
-            val wrapped = wrapLongLines(shownText, bodyPaint, innerMax)
+            val wrapped = wrapLongLines(
+                truncateShareText(shownText, SHARE_BODY_TEXT_LIMIT),
+                bodyPaint,
+                innerMax,
+            )
             layoutOf(SpannableString(wrapped), bodyPaint, innerMax, 1.45f)
         } else {
             null
         }
-        val grid = if (userImages.isNotEmpty()) layoutUserThumbs(userImages, innerMax) else null
-        val chips = if (userFiles.isNotEmpty()) layoutUserFiles(userFiles, innerMax) else emptyList()
+        val grid = if (questionImages.isNotEmpty()) layoutUserThumbs(questionImages, innerMax) else null
+        val chips = if (questionFiles.isNotEmpty()) layoutUserFiles(questionFiles, innerMax) else emptyList()
         val textWidth = body?.let { layout ->
             (0 until layout.lineCount).maxOfOrNull { layout.getLineWidth(it) }?.toInt() ?: 0
         } ?: 0
@@ -449,7 +1116,9 @@ private class ShareContentBuilder(
     }
 
     private fun layoutUserThumbs(userImages: List<AiImage>, maxWidth: Int): UserThumbGrid {
-        val placed = userImages.map { image -> decodeShareUserImage(image) }
+        val placed = userImages.map { image -> claimImageBudget(decodeShareUserImage(image)) }
+        // 提前登记到统一回收列表，避免构建中途异常时缩略图位图漏回收。
+        placed.forEach { bitmap -> if (bitmap != null && images.none { it === bitmap }) images += bitmap }
         val items = mutableListOf<UserThumbItem>()
         var rowLeft = 0
         var rowTop = 0
@@ -506,7 +1175,7 @@ private class ShareContentBuilder(
             val path = raw.trim()
             if (path.isEmpty()) continue
             val bitmap = imageCache.getOrPut("local:$path") {
-                runCatching { loadShareLocalImage(context, path) }.getOrNull()
+                claimImageBudget(runCatching { loadShareLocalImage(context, path) }.getOrNull())
             }
             if (bitmap == null) {
                 val label = "🖼 " + (File(path).name.ifBlank { path }).take(160)
@@ -554,31 +1223,137 @@ private class ShareContentBuilder(
         return end
     }
 
-    private fun addBlocks(blocks: List<AiMarkdownBlock>, x: Int, y: Int, width: Int): Int {
+    private fun addBlocks(
+        blocks: List<MarkdownBlock>,
+        x: Int,
+        y: Int,
+        width: Int,
+        ctx: ShareBlockContext = rootContext,
+        depth: Int = 0,
+    ): Int {
         var cursor = y
         for (block in blocks) {
             if (isCancelled()) throw InterruptedException("Share image cancelled")
             cursor = when (block) {
-                is AiMarkdownBlock.Paragraph -> addParagraph(block.text, x, cursor, width)
-                is AiMarkdownBlock.Heading -> addHeading(block, x, cursor, width)
-                is AiMarkdownBlock.Code -> addCode(block, x, cursor, width)
-                is AiMarkdownBlock.ListBlock -> addList(block, x, cursor, width)
-                is AiMarkdownBlock.Quote -> addQuote(block, x, cursor, width)
-                is AiMarkdownBlock.Table -> addTable(block, x, cursor, width)
-                is AiMarkdownBlock.Image -> addImage(block, x, cursor, width)
-                AiMarkdownBlock.Divider -> addDivider(x, cursor, width)
+                is MarkdownBlock.Paragraph -> addRichContent(
+                    content = block.content,
+                    ctx = applyBlockStyle(ctx, block.style),
+                    x = x,
+                    y = cursor,
+                    width = width,
+                    spacing = 1.55f,
+                    after = 20,
+                )
+
+                is MarkdownBlock.Heading -> addHeading(block, ctx, x, cursor, width)
+                is MarkdownBlock.CodeBlock -> addCodeBlock(block, x, cursor, width)
+                is MarkdownBlock.Quote -> addQuote(block, ctx, x, cursor, width, depth)
+                is MarkdownBlock.ListBlock -> addList(block, ctx, x, cursor, width, depth)
+                is MarkdownBlock.Table -> addTable(block, ctx, x, cursor, width)
+                MarkdownBlock.Divider -> addDivider(x, cursor, width)
+                is MarkdownBlock.Details -> addDetails(block, ctx, x, cursor, width, depth)
+                is MarkdownBlock.Container -> addBlocks(
+                    blocks = block.children,
+                    x = x,
+                    y = cursor,
+                    width = width,
+                    ctx = applyBlockStyle(ctx, block.style),
+                    depth = depth,
+                )
             }
         }
         return cursor
     }
 
-    private fun addParagraph(text: AnnotatedString, x: Int, y: Int, width: Int): Int {
-        if (text.isBlank()) return y
-        return addText(text.toSpannable(), textPaint(32f, palette.text), x, y, width, 1.55f, 20)
+    /** 把 HTML 块样式（`<div style="color:…; text-align:…; line-height:…">` 等）合并进当前继承样式。 */
+    private fun applyBlockStyle(ctx: ShareBlockContext, style: TextStyle?): ShareBlockContext {
+        if (style == null) return ctx
+        val merged = ctx.style.mergeTextStyle(style, SHARE_SP_TO_PX)
+        val align = style.textAlign.takeIf { it != TextAlign.Unspecified } ?: ctx.align
+        val lineHeight = resolveAiShareLineHeight(style.lineHeight, merged.sizePx) ?: ctx.lineHeight
+        return ShareBlockContext(merged, align, lineHeight)
     }
 
-    private fun addHeading(block: AiMarkdownBlock.Heading, x: Int, y: Int, width: Int): Int {
-        if (block.text.isBlank()) return y
+    /**
+     * 绘制一段富文本：先按聊天页同口径把内联节点解析成文字 + 公式 + 图片，再按切段结果依次交给
+     * 静态文本布局、块级公式绘制和图片绘制。
+     */
+    private fun addRichContent(
+        content: List<MarkdownInline>,
+        ctx: ShareBlockContext,
+        x: Int,
+        y: Int,
+        width: Int,
+        spacing: Float,
+        after: Int,
+    ): Int {
+        val pieces = resolveAiShareInline(
+            content = content,
+            base = ctx.style,
+            linkColor = palette.accent,
+            codeColor = palette.accent,
+            codeBackground = palette.codeBg,
+            spToPx = SHARE_SP_TO_PX,
+        )
+        val segments = groupAiShareInlineSegments(pieces) { formula ->
+            val layout = latex.layout(formula.formula, display = false)
+            layout.width * formula.style.sizePx * DefaultMathScale <= width
+        }
+        if (segments.isEmpty()) return y
+        var cursor = y
+        segments.forEachIndexed { index, segment ->
+            val gap = if (index == segments.lastIndex) after else 16
+            cursor = when (segment) {
+                is AiShareInlineSegment.Runs -> addRuns(segment.pieces, ctx, x, cursor, width, spacing, gap)
+                is AiShareInlineSegment.Block -> when (val piece = segment.piece) {
+                    is AiShareInlinePiece.Image -> addMarkdownImage(piece.image, x, cursor, width)
+                    is AiShareInlinePiece.Formula -> addLatexFormula(
+                        formula = piece.formula,
+                        style = piece.style,
+                        x = x,
+                        y = cursor,
+                        width = width,
+                        display = piece.display,
+                    ) + 24
+
+                    else -> cursor + gap
+                }
+            }
+        }
+        return cursor
+    }
+
+    private fun addRuns(
+        pieces: List<AiShareInlinePiece>,
+        ctx: ShareBlockContext,
+        x: Int,
+        y: Int,
+        width: Int,
+        spacing: Float,
+        after: Int,
+    ): Int {
+        val text = piecesToSpannable(pieces, baseSizePx = ctx.style.sizePx, latex = latex)
+        if (text.isBlank()) return y
+        val paint = textPaint(
+            size = ctx.style.sizePx,
+            color = ctx.style.color,
+            bold = ctx.style.bold,
+            italic = ctx.style.italic,
+            family = ctx.style.fontFamily,
+        )
+        return addText(
+            text = text,
+            paint = paint,
+            x = x,
+            y = y,
+            width = width,
+            spacing = ctx.lineHeight ?: spacing,
+            after = after,
+            align = ctx.align,
+        )
+    }
+
+    private fun addHeading(block: MarkdownBlock.Heading, ctx: ShareBlockContext, x: Int, y: Int, width: Int): Int {
         val size = when (block.level) {
             1 -> 52f
             2 -> 44f
@@ -586,7 +1361,13 @@ private class ShareContentBuilder(
             else -> 34f
         }
         val topGap = if (block.level == 1) 10 else 16
-        return addText(block.text.toSpannable(), textPaint(size, palette.text, bold = true), x, y + topGap, width, 1.25f, 20)
+        // 与聊天页主题 headings 一致：标题默认粗体、字号放大，再叠加标题块自己的内联样式。
+        val headingCtx = applyBlockStyle(
+            ctx.copy(style = ctx.style.copy(sizePx = size, bold = true)),
+            block.style,
+        )
+        if (block.content.plainText().isBlank()) return y
+        return addRichContent(block.content, headingCtx, x, y + topGap, width, spacing = 1.25f, after = 20)
     }
 
     private fun addDivider(x: Int, y: Int, width: Int): Int {
@@ -595,11 +1376,12 @@ private class ShareContentBuilder(
         return y + 34
     }
 
-    private fun addImage(block: AiMarkdownBlock.Image, x: Int, y: Int, width: Int): Int {
-        val bitmap = imageCache.getOrPut(block.url) {
-            runCatching { loadShareImage(block.url) }.getOrNull()
+    private fun addMarkdownImage(image: MarkdownInline.Image, x: Int, y: Int, width: Int): Int {
+        val url = image.url.trim()
+        val bitmap = if (url.isEmpty()) null else imageCache.getOrPut(url) {
+            claimImageBudget(runCatching { loadShareImage(url) }.getOrNull())
         }
-        if (bitmap == null) return addImagePlaceholder(block, x, y, width)
+        if (bitmap == null) return addImagePlaceholder(image, x, y, width)
         if (images.none { it === bitmap }) images += bitmap
         val scale = min(
             width.toFloat() / bitmap.width.coerceAtLeast(1),
@@ -615,9 +1397,9 @@ private class ShareContentBuilder(
         return y + displayH + 24
     }
 
-    private fun addImagePlaceholder(block: AiMarkdownBlock.Image, x: Int, y: Int, width: Int): Int {
-        val raw = block.url.trim()
-        val label = "🖼 " + (block.alt?.takeIf { it.isNotBlank() } ?: when {
+    private fun addImagePlaceholder(image: MarkdownInline.Image, x: Int, y: Int, width: Int): Int {
+        val raw = image.url.trim()
+        val label = "🖼 " + (image.alt?.takeIf { it.isNotBlank() } ?: when {
             raw.startsWith("data:", ignoreCase = true) -> "图片"
             raw.isNotEmpty() -> raw.take(160)
             else -> ""
@@ -625,19 +1407,29 @@ private class ShareContentBuilder(
         return addPlaceholderLabel(label, x, y, width)
     }
 
-    private fun addCode(block: AiMarkdownBlock.Code, x: Int, y: Int, width: Int): Int {
+    private fun addCodeBlock(block: MarkdownBlock.CodeBlock, x: Int, y: Int, width: Int): Int {
         val code = block.code.trimEnd()
         if (code.isBlank()) return y
         val padding = 24
-        val label = block.language.trim().uppercase().take(24)
+        val language = block.language?.trim().orEmpty()
+        val label = language.uppercase().take(24)
         val labelPaint = textPaint(20f, palette.accent, bold = true)
         val labelLayout = if (label.isBlank()) null else layoutOf(label, labelPaint, width - padding * 2, 1f)
         val labelHeight = labelLayout?.let { it.height + 10 } ?: 0
-        val codePaint = textPaint(28f, palette.codeText, mono = true)
         val codeWidth = width - padding * 2
+        val fallbackColor = palette.codeHighlight.fallback.toArgb()
+        val codePaint = textPaint(28f, fallbackColor, mono = true)
         // 代码行常无空格断点，先按字符宽度硬折；行首缩进随续行保留。
         val wrappedCode = wrapLongLines(code, codePaint, codeWidth)
-        val codeLayout = layoutOf(SpannableString(wrappedCode), codePaint, codeWidth, 1.35f)
+        // 与聊天页同一套高亮器、同一份词法规则与配色（按代码底色明暗选 Atom One Light / Dark）。
+        val codeText: CharSequence = if (wrappedCode.length <= MAX_HIGHLIGHTED_LENGTH) {
+            runCatching {
+                codeHighlighter.highlightToAnnotatedString(wrappedCode, language, palette.codeHighlight).toSpannable()
+            }.getOrNull() ?: SpannableString(wrappedCode)
+        } else {
+            SpannableString(wrappedCode)
+        }
+        val codeLayout = layoutOf(codeText, codePaint, codeWidth, 1.35f)
         val top = y
         val height = padding * 2 + labelHeight + codeLayout.height
         ops += ShareRectOp(x, top, x + width, top + height, palette.codeBg, 18f, palette.border, 1f)
@@ -652,71 +1444,286 @@ private class ShareContentBuilder(
         return top + height + 24
     }
 
-    private fun addList(block: AiMarkdownBlock.ListBlock, x: Int, y: Int, width: Int): Int {
-        val markerWidth = 44
+    private fun addList(
+        block: MarkdownBlock.ListBlock,
+        ctx: ShareBlockContext,
+        x: Int,
+        y: Int,
+        width: Int,
+        depth: Int,
+    ): Int {
         var cursor = y
-        for ((index, item) in block.items.withIndex()) {
-            val marker = if (block.ordered) (block.start + index).toString() + "." else "•"
-            val markerPaint = textPaint(30f, palette.accent, bold = block.ordered)
-            val markerLayout = layoutOf(marker, markerPaint, markerWidth, 1f)
-            val markerTop = cursor + 3
-            ops += ShareTextOp(markerLayout, x, markerTop)
-            for (line in 0 until markerLayout.lineCount) breaks += markerTop + markerLayout.getLineBottom(line)
-            val itemTop = cursor
-            val itemEnd = addBlocks(item.blocks, x + markerWidth, cursor, width - markerWidth)
-            cursor = max(itemTop + markerLayout.height, itemEnd) + 10
+        val itemGap = if (block.tight) 8 else 18
+        block.items.forEachIndexed { index, item ->
+            if (isCancelled()) throw InterruptedException("Share image cancelled")
+            val checked = item.checked
+            if (checked != null) {
+                // 与聊天页一致：任务列表项用复选框代替项目符号，框体约一字高、垂直居中于首行。
+                val box = (ctx.style.sizePx * 0.9f).roundToInt().coerceAtLeast(16)
+                val markerColumn = box + 18
+                val firstLineHeight = (ctx.style.sizePx * 1.4f).roundToInt()
+                drawTaskCheckbox(x, cursor + (firstLineHeight - box) / 2, box, checked)
+                val itemEnd = addBlocks(item.children, x + markerColumn, cursor, width - markerColumn, ctx, depth + 1)
+                cursor = max(cursor + firstLineHeight, itemEnd) + itemGap
+            } else {
+                // 项目符号按嵌套层级轮换 • / ◦ / ▪，颜色与聊天页 markerColor 一致用主色。
+                val marker = if (block.ordered) {
+                    "${block.start + index}."
+                } else {
+                    SHARE_LIST_BULLETS[depth % SHARE_LIST_BULLETS.size]
+                }
+                val markerPaint = textPaint(ctx.style.sizePx, palette.accent)
+                val markerWidth = max(44, ceil(markerPaint.measureText(marker)).toInt() + 16)
+                val markerLayout = layoutOf(marker, markerPaint, markerWidth, 1f)
+                val markerTop = cursor + 2
+                ops += ShareTextOp(markerLayout, x, markerTop)
+                for (line in 0 until markerLayout.lineCount) breaks += markerTop + markerLayout.getLineBottom(line)
+                val itemEnd = addBlocks(item.children, x + markerWidth, cursor, width - markerWidth, ctx, depth + 1)
+                cursor = max(cursor + markerLayout.height, itemEnd) + itemGap
+            }
             breaks += cursor
         }
         return cursor
     }
 
-    private fun addQuote(block: AiMarkdownBlock.Quote, x: Int, y: Int, width: Int): Int {
+    /** 任务列表复选框：浅主色底 + 主色勾，比例与聊天页 `TaskCheckbox` 一致（圆角 25%、勾宽 12%）。 */
+    private fun drawTaskCheckbox(left: Int, top: Int, size: Int, checked: Boolean) {
+        ops += ShareRectOp(
+            left = left,
+            top = top,
+            right = left + size,
+            bottom = top + size,
+            fill = withAlpha(palette.accent, 0.12f),
+            radius = size * 0.25f,
+        )
+        if (!checked) return
+        val innerSize = size * 0.8f
+        val innerLeft = left + size * 0.1f
+        val innerTop = top + size * 0.1f
+        val stroke = innerSize * 0.12f
+        val p1x = innerLeft + innerSize * 0.2f
+        val p1y = innerTop + innerSize * 0.52f
+        val p2x = innerLeft + innerSize * 0.42f
+        val p2y = innerTop + innerSize * 0.74f
+        val p3x = innerLeft + innerSize * 0.8f
+        val p3y = innerTop + innerSize * 0.3f
+        ops += ShareLineOp(p1x, p1y, p2x, p2y, palette.accent, stroke)
+        ops += ShareLineOp(p2x, p2y, p3x, p3y, palette.accent, stroke)
+    }
+
+    private fun addQuote(
+        block: MarkdownBlock.Quote,
+        ctx: ShareBlockContext,
+        x: Int,
+        y: Int,
+        width: Int,
+        depth: Int,
+    ): Int {
         val startIndex = ops.size
-        val inner = addBlocks(block.blocks, x + 26, y + 14, width - 52)
+        // 与聊天页一致：引用条用分割线色，引用正文按 75% 不透明度显示。
+        val quoteCtx = ctx.copy(style = ctx.style.copy(color = withAlpha(ctx.style.color, 0.75f)))
+        val inner = addBlocks(block.children, x + 26, y + 14, width - 52, quoteCtx, depth)
         val end = max(inner + 6, y + 24)
-        ops.add(startIndex, ShareRectOp(x, y + 4, x + 5, end - 4, palette.accent, 3f))
+        ops.add(startIndex, ShareRectOp(x, y + 4, x + 5, end - 4, palette.border, 3f))
         breaks += end
         return end + 18
     }
 
-    private fun addTable(block: AiMarkdownBlock.Table, x: Int, y: Int, width: Int): Int {
+    /**
+     * `<details>` 折叠块：分享图是静态图片、无法点击展开，所以始终按展开态画 summary + 正文，
+     * 避免把折叠块里的内容整段藏掉；summary 前画展开态箭头，样式与聊天页 `MiuixCollapsibleDetails` 同口径。
+     */
+    private fun addDetails(
+        block: MarkdownBlock.Details,
+        ctx: ShareBlockContext,
+        x: Int,
+        y: Int,
+        width: Int,
+        depth: Int,
+    ): Int {
+        val summaryCtx = ctx.copy(style = ctx.style.copy(bold = true))
+        val pieces = resolveAiShareInline(
+            content = block.summary,
+            base = summaryCtx.style,
+            linkColor = palette.accent,
+            codeColor = palette.accent,
+            codeBackground = palette.codeBg,
+            spToPx = SHARE_SP_TO_PX,
+        )
+        val summaryText = piecesToSpannable(pieces, summaryCtx.style.sizePx, latex)
+        if (summaryText.isBlank()) return addBlocks(block.children, x, y, width, ctx, depth)
+        val iconColumn = 36
+        val summaryPaint = textPaint(
+            size = summaryCtx.style.sizePx,
+            color = summaryCtx.style.color,
+            bold = summaryCtx.style.bold,
+            italic = summaryCtx.style.italic,
+            family = summaryCtx.style.fontFamily,
+        )
+        val summaryLayout = layoutOf(
+            summaryText,
+            summaryPaint,
+            width - iconColumn,
+            summaryCtx.lineHeight ?: 1.45f,
+            summaryCtx.align.toLayoutAlignment(),
+        )
+        val iconCenterX = x + 10f
+        val iconCenterY = y + summaryLayout.height / 2f
+        val iconColor = withAlpha(palette.muted, 0.9f)
+        ops += ShareLineOp(iconCenterX - 8f, iconCenterY - 4f, iconCenterX, iconCenterY + 5f, iconColor, 3f)
+        ops += ShareLineOp(iconCenterX, iconCenterY + 5f, iconCenterX + 8f, iconCenterY - 4f, iconColor, 3f)
+        ops += ShareTextOp(summaryLayout, x + iconColumn, y)
+        breaks += y
+        for (line in 0 until summaryLayout.lineCount) breaks += y + summaryLayout.getLineBottom(line)
+        val childrenTop = y + summaryLayout.height + 12
+        val end = addBlocks(block.children, x + iconColumn, childrenTop, width - iconColumn, ctx, depth)
+        return max(end, childrenTop) + 14
+    }
+
+    /** 块级 LaTeX 公式：按公式块宽度折行、水平居中绘制，尺寸口径同聊天页 `LatexBlock`（1.21 倍字号）。 */
+    private fun addLatexFormula(
+        formula: String,
+        style: AiShareTextStyle,
+        x: Int,
+        y: Int,
+        width: Int,
+        display: Boolean,
+    ): Int {
+        val layout = latex.layout(formula, display)
+        val em = style.sizePx * DefaultMathScale
+        if (em <= 0f) return y
+        val lines = layoutAiShareLatexLines(layout, width / em)
+        if (lines.isEmpty()) return y
+        var cursor = y + 8
+        for (line in lines) {
+            val lineHeight = ((line.ascent + line.descent) * em).roundToInt().coerceAtLeast(1)
+            val lineWidth = line.width * em
+            val left = x + (width - lineWidth).coerceAtLeast(0f) / 2f
+            ops += ShareLatexOp(
+                layout = layout,
+                painter = latex.painter,
+                startChunk = line.start,
+                endChunk = line.end,
+                ascentEm = line.ascent,
+                descentEm = line.descent,
+                left = left,
+                top = cursor,
+                em = em,
+                color = style.color,
+            )
+            breaks += cursor
+            breaks += cursor + lineHeight
+            cursor += lineHeight + 8
+        }
+        return cursor + 8
+    }
+
+    private fun addTable(block: MarkdownBlock.Table, ctx: ShareBlockContext, x: Int, y: Int, width: Int): Int {
         val columns = max(block.header.size, block.rows.maxOfOrNull { it.size } ?: 0)
         if (columns == 0) return y
-        val columnWidth = width / columns
-        if (columns > 4 || columnWidth < 120) {
+        if (columns > 4 || width / columns < 120) {
+            // 列数太多或每列过窄时退回等宽代码文本，避免分享图里出现不可读的挤字表格。
             val text = buildString {
-                append(block.header.joinToString(" | ") { it.text })
+                append(block.header.joinToString(" | ") { cell -> cell.content.plainText() })
                 append('\n')
                 block.rows.forEach { row ->
-                    append(row.joinToString(" | ") { it.text })
+                    append(row.joinToString(" | ") { cell -> cell.content.plainText() })
                     append('\n')
                 }
             }
-            return addCode(AiMarkdownBlock.Code("", text.trimEnd()), x, y, width)
+            return addCodeBlock(MarkdownBlock.CodeBlock(text.trimEnd()), x, y, width)
         }
+        val headerCells = (0 until columns).map { column ->
+            resolveTableCell(block.header.getOrNull(column), column, header = true, ctx = ctx, table = block)
+        }
+        val rowCells = block.rows.map { row ->
+            (0 until columns).map { column ->
+                resolveTableCell(row.getOrNull(column), column, header = false, ctx = ctx, table = block)
+            }
+        }
+        val widths = tableColumnWidths(headerCells, rowCells, columns, width)
         var cursor = y
-        cursor += addTableRow(x, cursor, columnWidth, columns, block.header, true)
-        block.rows.forEachIndexed { index, row ->
-            cursor += addTableRow(x, cursor, columnWidth, columns, row, false, index % 2 == 1)
+        cursor += addTableRow(x, cursor, widths, headerCells, header = true)
+        rowCells.forEachIndexed { index, cells ->
+            cursor += addTableRow(x, cursor, widths, cells, header = false, alternate = index % 2 == 1)
         }
         breaks += cursor
         return cursor + 24
     }
 
+    private fun resolveTableCell(
+        cell: TableCell?,
+        column: Int,
+        header: Boolean,
+        ctx: ShareBlockContext,
+        table: MarkdownBlock.Table,
+    ): ShareTableCell? {
+        cell ?: return null
+        // 与聊天页表格组件一致：表头单元格默认半粗体，单元格自己的内联样式优先。
+        val baseStyle = ctx.style.copy(bold = header || ctx.style.bold)
+        val style = baseStyle.mergeTextStyle(cell.style, SHARE_SP_TO_PX)
+        val pieces = resolveAiShareInline(
+            content = cell.content,
+            base = style,
+            linkColor = palette.accent,
+            codeColor = palette.accent,
+            codeBackground = palette.codeBg,
+            spToPx = SHARE_SP_TO_PX,
+        )
+        val text = piecesToSpannable(pieces, style.sizePx, latex)
+        if (text.isBlank()) return null
+        val align = cell.style?.textAlign?.takeIf { it != TextAlign.Unspecified }
+            ?: table.alignments.getOrNull(column)
+            ?: ctx.align
+            ?: TextAlign.Start
+        val paint = textPaint(
+            size = style.sizePx,
+            color = style.color,
+            bold = style.bold,
+            italic = style.italic,
+            family = style.fontFamily,
+        )
+        return ShareTableCell(text, paint, align.toLayoutAlignment())
+    }
+
+    /** 按各列内容自然宽度分配列宽（列宽区间同聊天页 80dp–200dp 按分享图比例换算成 120–520px），再铺满内容宽度。 */
+    private fun tableColumnWidths(
+        headerCells: List<ShareTableCell?>,
+        rowCells: List<List<ShareTableCell?>>,
+        columns: Int,
+        width: Int,
+    ): IntArray {
+        val natural = FloatArray(columns) { column ->
+            val widest = (listOfNotNull(headerCells.getOrNull(column)) + rowCells.mapNotNull { it.getOrNull(column) })
+                .maxOfOrNull { intrinsicTextWidth(it.text, it.paint) } ?: 0f
+            (widest + 26f).coerceIn(120f, 520f)
+        }
+        val total = natural.sum().coerceAtLeast(1f)
+        val scale = width / total
+        val widths = IntArray(columns) { column -> max(120, (natural[column] * scale).roundToInt()) }
+        val diff = width - widths.sum()
+        val widestIndex = widths.indices.maxByOrNull { widths[it] } ?: 0
+        widths[widestIndex] += diff
+        if (widths.any { it < 120 }) {
+            val equal = IntArray(columns) { width / columns }
+            equal[columns - 1] += width - equal.sum()
+            return equal
+        }
+        return widths
+    }
+
     private fun addTableRow(
         x: Int,
         y: Int,
-        columnWidth: Int,
-        columns: Int,
-        cells: List<AnnotatedString>,
+        widths: IntArray,
+        cells: List<ShareTableCell?>,
         header: Boolean,
         alternate: Boolean = false,
     ): Int {
-        val paint = textPaint(28f, palette.text, bold = header)
-        val cellWidth = columnWidth - 24
-        val layouts = (0 until columns).map { column ->
-            val text = cells.getOrNull(column)?.takeIf { it.isNotBlank() }
-            if (text == null) null else layoutOf(text.toSpannable(), paint, cellWidth, 1.35f)
+        val layouts = (0 until widths.size).map { column ->
+            cells.getOrNull(column)?.let { cell ->
+                layoutOf(cell.text, cell.paint, widths[column] - 24, 1.35f, cell.alignment)
+            }
         }
         val rowHeight = max(52, layouts.maxOfOrNull { it?.height ?: 0 } ?: 0) + 20
         val fill = when {
@@ -724,26 +1731,39 @@ private class ShareContentBuilder(
             alternate -> palette.codeBg
             else -> palette.cardBg
         }
-        ops += ShareRectOp(x, y, x + columnWidth * columns, y + rowHeight, fill)
-        for (column in 0 until columns) {
+        ops += ShareRectOp(x, y, x + widths.sum(), y + rowHeight, fill)
+        var left = x
+        for (column in 0 until widths.size) {
             if (column > 0) {
-                val lineX = (x + column * columnWidth).toFloat()
-                ops += ShareLineOp(lineX, y.toFloat(), lineX, (y + rowHeight).toFloat(), palette.border)
+                ops += ShareLineOp(left.toFloat(), y.toFloat(), left.toFloat(), (y + rowHeight).toFloat(), palette.border)
             }
-            val layout = layouts[column] ?: continue
-            val left = x + column * columnWidth + 12
-            val top = y + 10
-            ops += ShareTextOp(layout, left, top)
-            for (line in 0 until layout.lineCount) breaks += top + layout.getLineBottom(line)
+            val layout = layouts[column]
+            if (layout != null) {
+                val cellLeft = left + 12
+                val top = y + 10
+                ops += ShareTextOp(layout, cellLeft, top)
+                for (line in 0 until layout.lineCount) breaks += top + layout.getLineBottom(line)
+            }
+            left += widths[column]
         }
-        ops += ShareLineOp(x.toFloat(), (y + rowHeight).toFloat(), (x + columnWidth * columns).toFloat(), (y + rowHeight).toFloat(), palette.border)
+        ops += ShareLineOp(x.toFloat(), (y + rowHeight).toFloat(), (x + widths.sum()).toFloat(), (y + rowHeight).toFloat(), palette.border)
+        breaks += y
         breaks += y + rowHeight
         return rowHeight
     }
 
-    private fun addText(text: CharSequence, paint: TextPaint, x: Int, y: Int, width: Int, spacing: Float, after: Int): Int {
+    private fun addText(
+        text: CharSequence,
+        paint: TextPaint,
+        x: Int,
+        y: Int,
+        width: Int,
+        spacing: Float,
+        after: Int,
+        align: TextAlign? = null,
+    ): Int {
         if (text.isBlank()) return y + after
-        val layout = layoutOf(text, paint, width, spacing)
+        val layout = layoutOf(text, paint, width, spacing, align.toLayoutAlignment())
         if (layout.height <= 0) return y + after
         ops += ShareTextOp(layout, x, y)
         for (line in 0 until layout.lineCount) breaks += y + layout.getLineBottom(line)
@@ -919,27 +1939,19 @@ private fun drawFooter(
 
 internal fun renderAiShareImages(
     context: Context,
-    assistant: String,
     title: String,
-    user: String?,
-    includeUser: Boolean,
+    messages: List<AiChatMessage>,
+    includeThinkingAndTools: Boolean,
     dark: Boolean,
     outputRoot: File,
-    userImages: List<AiImage> = emptyList(),
-    userFiles: List<AiFileAttachment> = emptyList(),
-    assistantImages: List<String> = emptyList(),
     isCancelled: () -> Boolean = { false },
 ): AiShareResult {
     val palette = if (dark) ShareDarkPalette else ShareLightPalette
     val content = ShareContentBuilder(
         context,
         palette,
-        assistant,
-        user,
-        userImages,
-        userFiles,
-        assistantImages,
-        includeUser,
+        messages,
+        includeThinkingAndTools,
         isCancelled,
     ).build()
     val slices = pageSlices(content)
@@ -1032,6 +2044,7 @@ private fun decodeShareBitmap(bytes: ByteArray): Bitmap? {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
     BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
     if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+    if (bounds.outWidth.toLong() * bounds.outHeight > 100_000_000L) return null
     var sample = 1
     while (maxOf(bounds.outWidth, bounds.outHeight) / sample > SHARE_IMAGE_MAX_DECODE_SIDE) sample *= 2
     return BitmapFactory.decodeByteArray(
@@ -1110,15 +2123,18 @@ internal fun cleanupAiShareOutputDir(dir: File?) {
     runCatching { dir.deleteRecursively() }
 }
 
-private fun textPaint(size: Float, color: Int, bold: Boolean = false, mono: Boolean = false): TextPaint {
+private fun textPaint(
+    size: Float,
+    color: Int,
+    bold: Boolean = false,
+    mono: Boolean = false,
+    italic: Boolean = false,
+    family: AiShareFontFamily = if (mono) AiShareFontFamily.Monospace else AiShareFontFamily.Sans,
+): TextPaint {
     return TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
         this.color = color
         textSize = size
-        typeface = when {
-            mono -> Typeface.MONOSPACE
-            bold -> ShareTypefaceBold
-            else -> ShareTypefaceNormal
-        }
+        typeface = ShareTypefaces.get(family, bold, italic)
     }
 }
 
@@ -1158,9 +2174,15 @@ private fun wrapLongLines(text: String, paint: TextPaint, maxWidth: Int): String
     }
 }
 
-private fun layoutOf(text: CharSequence, paint: TextPaint, width: Int, spacing: Float = 1.4f): StaticLayout {
+private fun layoutOf(
+    text: CharSequence,
+    paint: TextPaint,
+    width: Int,
+    spacing: Float = 1.4f,
+    alignment: Layout.Alignment = Layout.Alignment.ALIGN_NORMAL,
+): StaticLayout {
     return StaticLayout.Builder.obtain(text, 0, text.length, paint, max(1, width))
-        .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+        .setAlignment(alignment)
         .setLineSpacing(0f, spacing)
         .setIncludePad(false)
         .setBreakStrategy(Layout.BREAK_STRATEGY_HIGH_QUALITY)

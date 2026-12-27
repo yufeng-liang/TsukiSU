@@ -120,24 +120,95 @@ internal val AiBulbIcon: ImageVector by lazy {
     }.build()
 }
 
+/** 折叠时默认保留的尾部步骤数，对齐 rikkahub 的 `COLLAPSED_VISIBLE_STEPS`。 */
+internal const val AiChainCollapsedVisibleSteps = 2
+
+/**
+ * 思考链折叠后的可见窗口。
+ *
+ * 与 rikkahub `ChainOfThought` 一致：普通情况只保留最后 [AiChainCollapsedVisibleSteps] 步；
+ * 从第一个等待审批的步骤开始必须全部露出（否则批准按钮会被折起来，整轮一直卡住）。
+ */
+internal data class AiChainCollapseState(
+    val canCollapse: Boolean,
+    val visibleStart: Int,
+    val hiddenCount: Int,
+)
+
+internal fun aiChainCollapseState(
+    totalSteps: Int,
+    firstPendingStep: Int?,
+    expanded: Boolean,
+): AiChainCollapseState {
+    if (totalSteps <= 0) return AiChainCollapseState(canCollapse = false, visibleStart = 0, hiddenCount = 0)
+    val pendingStepCount = firstPendingStep
+        ?.takeIf { it in 0 until totalSteps }
+        ?.let { totalSteps - it } ?: 0
+    val collapsedVisibleCount = maxOf(AiChainCollapsedVisibleSteps, pendingStepCount)
+        .coerceAtMost(totalSteps)
+    val canCollapse = totalSteps > collapsedVisibleCount
+    if (expanded || !canCollapse) {
+        return AiChainCollapseState(canCollapse = canCollapse, visibleStart = 0, hiddenCount = 0)
+    }
+    val hiddenCount = totalSteps - collapsedVisibleCount
+    return AiChainCollapseState(canCollapse = true, visibleStart = hiddenCount, hiddenCount = hiddenCount)
+}
+
+/** 与 rikkahub `extractThinkingTitle` 一致：最后一条独占一行的加粗文本视为思考标题。 */
+private val AiThinkingTitlePattern = Regex("^\\*\\*(.+?)\\*\\*$")
+
+internal fun extractAiThinkingTitle(text: String): String? {
+    if (text.isBlank()) return null
+    return text.lines().asReversed().firstNotNullOfOrNull { rawLine ->
+        val match = AiThinkingTitlePattern.matchEntire(rawLine.trim()) ?: return@firstNotNullOfOrNull null
+        match.groupValues[1].trim().takeIf(String::isNotEmpty)
+    }
+}
+
 /**
  * 量出某个文字样式排一行时的实际行高，供时间线节点对齐标题第一行的视觉中心。
  *
  * 不能直接读 style.lineHeight：Miuix 的 body2 只设了 fontSize，没写 lineHeight，
  * 实际行高由字体度量决定；用 TextMeasurer 按真实排版量一遍，字体缩放变化时也会跟着更新。
+ *
+ * 结果按「样式 + 屏幕密度」缓存在全局小表里：同一个样式在列表里每个思考步骤、工具步骤都要量一次，
+ * 滑出屏幕再滑回来时不重复排版测量。
  */
 @Composable
 internal fun rememberChainFirstLineHeight(style: TextStyle): Dp {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
     return remember(style, density, measurer) {
-        val measured = measurer.measure(
-            text = AnnotatedString("Mg"),
-            style = style,
-            maxLines = 1,
-            softWrap = false,
-        )
-        with(density) { measured.size.height.toDp() }
+        val key = AiChainLineHeightKey(style, density.density, density.fontScale)
+        AiChainLineHeightCache.get(key) ?: run {
+            val measured = measurer.measure(
+                text = AnnotatedString("Mg"),
+                style = style,
+                maxLines = 1,
+                softWrap = false,
+            )
+            with(density) { measured.size.height.toDp() }.also { AiChainLineHeightCache.put(key, it) }
+        }
+    }
+}
+
+private data class AiChainLineHeightKey(
+    val style: TextStyle,
+    val density: Float,
+    val fontScale: Float,
+)
+
+private object AiChainLineHeightCache {
+    private const val MAX_ENTRIES = 16
+    private val entries = HashMap<AiChainLineHeightKey, Dp>()
+
+    @Synchronized
+    fun get(key: AiChainLineHeightKey): Dp? = entries[key]
+
+    @Synchronized
+    fun put(key: AiChainLineHeightKey, value: Dp) {
+        if (entries.size >= MAX_ENTRIES && key !in entries) entries.clear()
+        entries[key] = value
     }
 }
 

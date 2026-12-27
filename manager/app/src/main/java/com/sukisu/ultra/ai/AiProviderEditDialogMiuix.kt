@@ -18,10 +18,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -119,7 +123,8 @@ internal fun AiProviderEditDialogMiuix(
                     glass = true,
                     value = name,
                     onValueChange = { name = it },
-                    label = stringResource(R.string.ai_provider_name) + stringResource(R.string.ai_field_required),
+                    // 名称可留空，保存时兜底建议名；校验只强制 endpoint，因此不标必填。
+                    label = stringResource(R.string.ai_provider_name),
                     useLabelAsPlaceholder = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
@@ -133,21 +138,33 @@ internal fun AiProviderEditDialogMiuix(
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
-                AiProviderFormat.entries.chunked(2).forEach { pair ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        pair.forEach { item ->
-                            MiuixFormatChip(
-                                selected = format == item,
-                                text = stringResource(item.labelRes()),
-                                onClick = { format = item },
-                                modifier = Modifier.weight(1f),
-                            )
-                        }
-                        if (pair.size == 1) Spacer(modifier = Modifier.weight(1f))
-                    }
+                AiChoiceCapsule(
+                    options = AiProviderFormat.entries.map { item ->
+                        val label = stringResource(item.labelRes())
+                        AiCapsuleOption(
+                            value = item,
+                            label = label,
+                            weight = label.length.coerceAtLeast(4).toFloat(),
+                        )
+                    },
+                    selected = format,
+                    onSelect = { format = it },
+                    trackColor = MiuixTheme.colorScheme.surfaceContainerHighest,
+                    selectedIndicatorColor = MiuixTheme.colorScheme.primary,
+                ) { option, isSelected ->
+                    Text(
+                        text = option.label,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isSelected) {
+                            MiuixTheme.colorScheme.onPrimary
+                        } else {
+                            MiuixTheme.colorScheme.onSurfaceVariantSummary
+                        },
+                        fontSize = 13.sp,
+                        textAlign = TextAlign.Center,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
                 AiGlassTextFieldOrFallback(
                     glass = true,

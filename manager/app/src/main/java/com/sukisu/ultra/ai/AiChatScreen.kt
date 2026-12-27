@@ -1,4 +1,7 @@
 package com.sukisu.ultra.ai
+
+import android.content.Intent
+import android.net.Uri
 import com.sukisu.ultra.R
 
 import com.sukisu.ultra.ai.api.AiNavigationTarget
@@ -18,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -31,6 +35,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.ultra.ai.local.ui.CoolapkCaptchaGate
+import kotlinx.coroutines.launch
 
 /**
  * One conversation shared by the chat screen and the home-card status, so the
@@ -59,12 +64,6 @@ private fun rememberShowAiHomeCard(): Boolean {
     return show
 }
 
-private data class AiShareMessage(
-    val target: AiChatMessage,
-    val user: AiChatMessage?,
-    val assistantImages: List<String>,
-)
-
 /**
  * The assistant chat. Navigation is delegated to the host: [onClose] pops the
  * chat, [onOpenSettings] pushes the settings page, and [onNavigate] handles a
@@ -82,6 +81,14 @@ fun AiChatScreen(
     // 备份恢复会整体换掉会话表，但 ViewModel 挂在 Activity 上还在：重新进入聊天页时
     // 查一次恢复版本号，变了就按新会话重建消息列表（没恢复过时是空操作）。
     LaunchedEffect(model) { model.syncAfterRestore() }
+    val pendingPrefill = AiChatPrefill.current
+    LaunchedEffect(model, pendingPrefill) {
+        val prefill = AiChatPrefill.consume() ?: return@LaunchedEffect
+        // Start the clean session first: createNewSession() clears input, so the prefilled
+        // question has to be written afterwards or it would be wiped.
+        if (prefill.freshSession) model.startFreshSession()
+        model.onInputChange(prefill.prompt)
+    }
     // 用与实际发送相同的解析路径，避免 currentProviderId 无 key 时检测到别的供应商。
     val activeResolved = AiSettings.resolveActiveProvider(state.config)
     val activeProvider = activeResolved.provider
@@ -224,6 +231,15 @@ fun AiChatScreen(
     var pendingRunCommand by remember { mutableStateOf<String?>(null) }
     // 分享图：只记录消息 id，渲染内容从当前消息表实时取，避免复制正文。
     var shareMessageId by remember { mutableStateOf<String?>(null) }
+    // 多张助手图片多选分享、后台任务面板的状态放在页面层，
+    // 弹窗盖住整页且不随会话列表滚动重建。
+    var shareImagePaths by remember { mutableStateOf<List<String>?>(null) }
+    var showBackgroundTasks by remember { mutableStateOf(false) }
+    var backgroundTasks by remember { mutableStateOf(listOf<AiBackgroundTask>()) }
+    val uiScope = rememberCoroutineScope()
+    LaunchedEffect(state.flashState) {
+        backgroundTasks = mergeBackgroundTasks(backgroundTasks, state.flashState)
+    }
     val runDialog = rememberAiConfirmDialog(
         if (miuix) AiUiMode.Miuix else AiUiMode.Material,
         onConfirm = {
@@ -289,7 +305,29 @@ fun AiChatScreen(
         onRenameSession = { id, title -> model.renameSession(id, title) },
         onRegenerate = tapped(model::regenerate),
         onShareMessage = { id -> shareMessageId = id },
+        onShareImages = { paths -> shareImagePaths = paths },
+        onOpenBackgroundTasks = tapped { showBackgroundTasks = true },
         onDismissError = tapped(model::clearError),
+        onRetryError = tapped(model::retryLastError),
+        onDismissErrorMessage = model::dismissErrorMessage,
+        onClearAllErrors = tapped(model::clearAllErrors),
+        onErrorAction = { action ->
+            when (action.target) {
+                AiErrorRecoveryTarget.OPEN_AI_SETTINGS -> openSettings(AiSettingsTarget.Model)
+                AiErrorRecoveryTarget.OPEN_WRITE_PERMISSIONS -> openSettings(AiSettingsTarget.WriteScope)
+                AiErrorRecoveryTarget.OPEN_SEARCH_SETTINGS -> openSettings(AiSettingsTarget.Search)
+                AiErrorRecoveryTarget.RETRY -> model.retryLastError()
+                AiErrorRecoveryTarget.OPEN_NETWORK_SETTINGS -> openSettings(AiSettingsTarget.Model)
+                AiErrorRecoveryTarget.NONE -> {
+                    val url = action.url
+                    if (url != null && isHttpUrl(url)) {
+                        runCatching {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        }
+                    }
+                }
+            }
+        },
         onRefreshSuggestions = tapped {
             if (latestDisclaimerAccepted.value) {
                 runWithLocalNetwork { model.refreshSuggestions() }
@@ -319,6 +357,9 @@ fun AiChatScreen(
         onEditQueued = model::editQueued,
         onDeleteQueued = tapped(model::removeQueued),
         onEditResend = model::editAndResend,
+        onStartEditMessage = model::startEditMessage,
+        onUpdateEditingText = model::updateEditingText,
+        onCancelEditMessage = model::cancelEditMessage,
         onSetCapability = model::setCapability,
         onSelectModel = model::selectModel,
         onSetThinkingMode = model::setThinkingMode,
@@ -394,32 +435,75 @@ fun AiChatScreen(
     // 挂在聊天页外层而不是某张卡片上：验证窗要盖住整页，也不该随消息滚出视口就消失。
     CoolapkCaptchaGate(miuix = miuix)
 
-    val shareMessage = shareMessageId?.let { id ->
-        val index = state.messages.indexOfLast { it.id == id }
-        if (index < 0) {
-            null
-        } else {
-            val target = state.messages[index]
-            val user = state.messages.take(index)
-                .lastOrNull { it.role == AiMessageRole.USER }
-            // 工具生成的图片挂在同轮 TOOL 消息的 imagePath / imagePaths 上，按时间线反查所属 Turn 一并带进分享图。
-            val turn = buildAiTimeline(state.messages)
-                .filterIsInstance<AiTimelineEntry.Turn>()
-                .firstOrNull { entry -> entry.messages.any { it.id == id } }
-            AiShareMessage(target, user, collectMessageImagePaths(turn?.messages.orEmpty()))
+    shareMessageId?.let { id ->
+        if (state.messages.any { it.id == id }) {
+            AiShareDialog(
+                sessionTitle = state.sessionTitle,
+                targetMessageId = id,
+                messages = state.messages,
+                miuix = miuix,
+                onDismiss = { shareMessageId = null },
+            )
         }
     }
-    if (shareMessage != null) {
-        AiShareDialog(
-            assistant = shareMessage.target.content,
-            title = state.sessionTitle,
-            userPrompt = shareMessage.user?.content,
-            miuix = miuix,
-            onDismiss = { shareMessageId = null },
-            userImages = shareMessage.user?.images.orEmpty(),
-            userFiles = shareMessage.user?.files.orEmpty(),
-            assistantImages = shareMessage.assistantImages,
-        )
+
+    if (showBackgroundTasks) {
+        val onCancelTask: (String) -> Unit = { id ->
+            if (state.flashState?.id == id) model.cancelFlash()
+        }
+        if (miuix) {
+            AiBackgroundTaskPanelMiuix(
+                tasks = backgroundTasks,
+                onCancel = onCancelTask,
+                onDismiss = { showBackgroundTasks = false },
+            )
+        } else {
+            AiBackgroundTaskPanelMaterial(
+                tasks = backgroundTasks,
+                onCancel = onCancelTask,
+                onDismiss = { showBackgroundTasks = false },
+            )
+        }
+    }
+
+    shareImagePaths?.let { paths ->
+        var selected by remember(paths) { mutableStateOf(selectAll(paths)) }
+        val onToggle: (String) -> Unit = { path -> selected = toggleSelection(selected, path) }
+        val onShare: () -> Unit = {
+            val chosen = selectedPathsInOrder(paths, selected)
+            shareImagePaths = null
+            if (chosen.isNotEmpty()) {
+                uiScope.launch {
+                    val ok = shareAiImageFiles(context, chosen, state.sessionTitle)
+                    if (!ok) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.ai_share_images_failed),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            }
+        }
+        if (miuix) {
+            AiMultiImageShareDialogMiuix(
+                paths = paths,
+                selected = selected,
+                onToggle = onToggle,
+                onSelectAll = { selected = selectAll(paths) },
+                onShare = onShare,
+                onDismiss = { shareImagePaths = null },
+            )
+        } else {
+            AiMultiImageShareDialogMaterial(
+                paths = paths,
+                selected = selected,
+                onToggle = onToggle,
+                onSelectAll = { selected = selectAll(paths) },
+                onShare = onShare,
+                onDismiss = { shareImagePaths = null },
+            )
+        }
     }
 
     if (!disclaimerAccepted) {
@@ -449,7 +533,7 @@ data class AiChatActions(
     /** 打开助手设置；带上目标分组时，设置页会滚到那一组并高亮。 */
     val onOpenSettings: (AiSettingsTarget?) -> Unit,
     val onGrantRoot: () -> Unit,
-    val onAnswerQuestion: (String?) -> Unit,
+    val onAnswerQuestion: (AiQuestionAnswer?) -> Unit,
     val onRunCode: (String) -> Unit,
     val onDeleteMessage: (String) -> Unit,
     val onNewSession: () -> Unit = {},
@@ -461,7 +545,14 @@ data class AiChatActions(
     /** 打开分享图预览；参数是助手消息 id。 */
     val onShareMessage: (String) -> Unit = {},
     val onEditResend: (String, String) -> Unit = { _, _ -> },
+    val onStartEditMessage: (String, String) -> Unit = { _, _ -> },
+    val onUpdateEditingText: (String, String) -> Unit = { _, _ -> },
+    val onCancelEditMessage: () -> Unit = {},
     val onDismissError: () -> Unit,
+    val onRetryError: () -> Unit = {},
+    val onDismissErrorMessage: (String) -> Unit = {},
+    val onClearAllErrors: () -> Unit = {},
+    val onErrorAction: (AiErrorAction) -> Unit = {},
     val onRefreshSuggestions: () -> Unit,
     /** 欢迎页提问卡「换一批」：有模型时由模型生成新卡片，否则轮换本地内置卡片。 */
     val onRefreshStarters: () -> Unit = onRefreshSuggestions,
@@ -473,7 +564,7 @@ data class AiChatActions(
     val onRemoveImage: (Int) -> Unit,
     /** 加号弹层里的图片入口：打开系统选图并作为图片附件。 */
     val onPickImage: () -> Unit = {},
-    /** 加号弹层里的文件入口：打开系统文件选择器并作为文件附件。 */
+    /** 加号弹层里的文件入口：系统文件选择器，支持文档、音频、视频等任意文件。 */
     val onPickFile: () -> Unit = {},
     /** 移除一个待发送文件附件。 */
     val onRemoveFile: (Int) -> Unit = {},
@@ -509,4 +600,8 @@ data class AiChatActions(
     val onFlashCancel: () -> Unit = {},
     /** 把刷入结果带回对话，让助手解读。 */
     val onFlashAsk: () -> Unit = {},
+    /** 打开后台任务面板。 */
+    val onOpenBackgroundTasks: () -> Unit = {},
+    /** 助手轮次含多张图片时打开多选分享弹窗。 */
+    val onShareImages: (List<String>) -> Unit = {},
 )

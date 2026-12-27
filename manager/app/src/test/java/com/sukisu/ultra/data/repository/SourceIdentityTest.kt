@@ -43,6 +43,31 @@ class SourceIdentityTest {
     }
 
     @Test
+    fun `community index static snapshot, Worker mirror and jsDelivr share one identity`() {
+        val expected = "github:sukisu-community/modules-repo/json/modules.json"
+        assertEquals(
+            expected,
+            indexIdentity("https://cdn.jsdelivr.net/gh/SukiSU-Community/modules-repo@main/json/modules.json"),
+        )
+        assertEquals(expected, indexIdentity("https://cool-module.pages.dev/data/index.json"))
+        assertEquals(expected, indexIdentity("https://sukisu-module-api.pages.dev/index.json"))
+    }
+
+    @Test
+    fun `community index candidates try the free static snapshot before Worker`() {
+        val candidates = coolapkCommunityIndexCandidates()
+        assertEquals("https://cool-module.pages.dev/data/index.json", candidates.first())
+        assertEquals("https://sukisu-module-api.pages.dev/index.json", candidates[1])
+        assertEquals(
+            "https://cdn.jsdelivr.net/gh/SukiSU-Community/modules-repo@main/json/modules.json",
+            candidates[2],
+        )
+        assertEquals(candidates, indexUrlCandidates(COOLAPK_COMMUNITY_INDEX_STATIC_URL))
+        assertEquals(candidates, indexUrlCandidates(COOLAPK_COMMUNITY_INDEX_URL))
+        assertEquals(candidates, indexUrlCandidates(COOLAPK_COMMUNITY_INDEX_MIRROR_URL))
+    }
+
+    @Test
     fun `addresses that are not github index files have no identity`() {
         assertNull(indexIdentity("https://apt.izzysoft.de/magisk/json/modules.json"))
         assertNull(indexIdentity("https://codeberg.org/fruitsnack/magisk-font-repo/raw/branch/main/json/modules.json"))

@@ -145,7 +145,7 @@ private fun MyCommentsScreenMaterial(viewModel: ModuleMyCommentsViewModel) {
     ) { innerPadding ->
         when {
             state.needVerify -> MyCommentsVerifyPaneMaterial(
-                onGoVerify = { navigator.push(Route.ModuleUpload) },
+                onGoVerify = { navigator.navigateTo(Route.ModuleUpload) },
                 innerPadding = innerPadding,
             )
             else -> PullToRefreshBox(
@@ -501,7 +501,7 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
         ) {
             when {
                 state.needVerify -> MyCommentsVerifyPaneMiuix(
-                    onGoVerify = { navigator.push(Route.ModuleUpload) },
+                    onGoVerify = { navigator.navigateTo(Route.ModuleUpload) },
                     innerPadding = innerPadding,
                 )
                 else -> PullToRefresh(

@@ -17,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.screen.susfs.component.material.BackupRestoreComponentMaterial
 import com.sukisu.ultra.ui.screen.susfs.component.material.DescriptionCardMaterial
 import com.sukisu.ultra.ui.screen.susfs.component.material.ResetButtonMaterial
@@ -97,31 +98,23 @@ fun BasicSettingsContentMaterial(
     }
 
     // Uname输入框
-    OutlinedTextField(
+    AppFloatingTextField(
         value = unameValue,
         onValueChange = onUnameValueChange,
-        label = { Text(stringResource(R.string.susfs_uname_label)) },
+        label = stringResource(R.string.susfs_uname_label),
         modifier = Modifier.fillMaxWidth(),
         enabled = !isLoading,
         singleLine = true,
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedLabelColor = MaterialTheme.colorScheme.onSurface,
-            focusedLabelColor = MaterialTheme.colorScheme.primary,
-        ),
     )
 
     // 构建时间输入框
-    OutlinedTextField(
+    AppFloatingTextField(
         value = buildTimeValue,
         onValueChange = onBuildTimeValueChange,
-        label = { Text(stringResource(R.string.susfs_build_time_label)) },
+        label = stringResource(R.string.susfs_build_time_label),
         modifier = Modifier.fillMaxWidth(),
         enabled = !isLoading,
         singleLine = true,
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedLabelColor = MaterialTheme.colorScheme.onSurface,
-            focusedLabelColor = MaterialTheme.colorScheme.primary,
-        ),
     )
 
     // 当前值显示

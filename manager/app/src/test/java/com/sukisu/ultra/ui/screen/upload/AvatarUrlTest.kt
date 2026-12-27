@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.screen.upload
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -44,5 +45,18 @@ class AvatarUrlTest {
     @Test
     fun `non http input is passed through`() {
         assertEquals("javascript:alert(1)", secureAvatarUrl("javascript:alert(1)"))
+    }
+
+    @Test
+    fun `coolapk avatar uses image worker style headers`() {
+        val headers = avatarHeaders("https://avatar.coolapk.com/data/a.jpg")
+        assertEquals("*/*", headers["Accept"])
+        assertFalse(headers.containsKey("Referer"))
+    }
+
+    @Test
+    fun `weibo avatar keeps its own referer`() {
+        val headers = avatarHeaders("https://wx1.sinaimg.cn/large/x.jpg")
+        assertEquals("https://weibo.com/", headers["Referer"])
     }
 }

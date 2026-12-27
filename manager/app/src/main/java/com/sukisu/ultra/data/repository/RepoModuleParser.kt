@@ -347,6 +347,8 @@ object RepoModuleParser {
             ) ?: "",
             // 源码仓库：归一化失败的地址按「没填」处理，界面据此显示「作者未提供公开源码」。
             repoUrl = GitHubRepoAddress.normalize(stripTicks(optStringSafe(item, "repoUrl"))) ?: "",
+            // 更新地址只做「投稿时推断源码仓库」的线索，原样保留字符串，不要求能解析成 URL。
+            updateJson = stripTicks(optStringSafe(item, "updateJson")).trim(),
             repoVerified = item.optBoolean("repoVerified", false),
             // 投稿者自报布尔，不是复核标记；界面不得据此打「已认证」绿标。
             verified = item.optBoolean("verified", false),

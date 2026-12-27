@@ -15,6 +15,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,8 +29,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.runtime.Composable
@@ -38,24 +41,32 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.launch
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ai.api.AiNavigationTarget
 import com.sukisu.ultra.ai.api.AiModuleFlashState
 import com.sukisu.ultra.ai.api.AiSettingsFocus
+import com.sukisu.ultra.ai.host.ManagerAiTarget
+import com.sukisu.ultra.ui.navigation3.Route
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
@@ -82,6 +93,8 @@ internal fun AiTurnBlockMiuix(
     contextWindow: Int,
     onRegenerate: () -> Unit,
     onShareMessage: (String) -> Unit,
+    /** 多张助手/工具图片时打开多选分享弹窗。 */
+    onShareImages: (List<String>) -> Unit = {},
     onNavigate: (AiNavigationTarget) -> Unit,
     onCapabilityChange: (AiCapability, Boolean) -> Unit,
     onGrantRoot: () -> Unit,
@@ -103,44 +116,186 @@ internal fun AiTurnBlockMiuix(
 ) {
     val copy = rememberAiCopyText()
     val haptics = rememberAiHaptics()
+    val context = LocalContext.current
+    // 本轮网页来源 + 帮助引用合并成底部参考引用；条目按当前语言从内置帮助资产解析。
+    val citationItems = remember(context, turn.sources, turn.helpCitations) {
+        buildAiCitationItems(context, turn.sources, turn.helpCitations)
+    }
+    val scope = rememberCoroutineScope()
+    val exportArtifact = rememberAiArtifactExporter(context)
     var detailMessage by remember(turn.turnId) { mutableStateOf<AiChatMessage?>(null) }
     // 风险/根授权弹窗状态同样按轮次 key：续发/重生成换轮次后不带上一轮的弹窗残留。
     var pendingRiskCapability by remember(turn.turnId) { mutableStateOf<AiCapability?>(null) }
     var pendingRootGrant by remember(turn.turnId) { mutableStateOf(false) }
     val finalAssistant = turn.finalAssistant
     val actionMessage = turn.contentMessages.lastOrNull { it.content.isNotBlank() }
+    val assistantShareImages = remember(turn.messages) {
+        collectShareableImages(turn.messages.filter { it.role != AiMessageRole.USER })
+    }
     // 数据层 streaming 转 false 后，正文逐字动画还要跑几百毫秒；操作行必须等显示层追平再出现，
     // 否则「复制/分享」会比最后几个字先冒出来。初始为 true，历史消息不挂回调，视为已追平。
     var contentSettled by remember(turn.turnId) { mutableStateOf(true) }
+    // 整轮共用一个 100ms 心跳，所有思维块与工具步骤共用；时长文字下沉到叶子后不再整链重组。
+    val elapsedClock = rememberAiElapsedClock(turn.streaming && !paused)
+    val lastContentKey = remember(turn.blocks) {
+        turn.blocks.filterIsInstance<AiTurnBlock.Content>().lastOrNull()?.key
+    }
+    val onCapabilityToggle: (AiCapability, Boolean) -> Unit = { capability, enabled ->
+        if (!enabled) {
+            onCapabilityChange(capability, false)
+        } else if (capability.riskKind() != null) {
+            pendingRiskCapability = capability
+        } else {
+            onCapabilityChange(capability, true)
+        }
+    }
+    val onRootGrantRequest: () -> Unit = { pendingRootGrant = true }
 
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if ((turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L || turn.toolMessages.isNotEmpty()) &&
-            (config.showThinkingContent || turn.toolMessages.isNotEmpty())
-        ) {
-            AiThinkingChainMiuix(
-                turn = turn,
-                config = config,
-                paused = paused,
-                onOpenTool = { detailMessage = it },
-            )
+        // 按 rikkahub 的分组粒度顺序渲染：思维块与正文块交错，不再整轮聚合成「一条链 + 全部正文」。
+        turn.blocks.forEach { block ->
+            key(block.key) {
+                when (block) {
+                    is AiTurnBlock.Thinking -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AiThinkingChainMiuix(
+                                block = block,
+                                tailStreaming = turn.streaming &&
+                                    turn.blocks.lastOrNull()?.key == block.key,
+                                config = config,
+                                paused = paused,
+                                clock = elapsedClock,
+                                onOpenTool = { detailMessage = it },
+                            )
+                            // 能力开关与页面跳转必须保持可见；工具附加区默认（after_text）抽到整轮
+                            // 正文之后统一渲染（turn.trailingCards），不会被后续长正文顶到上面；
+                            // 模型显式传 before_text 时才留在所属思维块内、正文之前。
+                            block.steps.forEach { step ->
+                                if (step is AiThinkingStep.Tool &&
+                                    step.message.cardPlacement != AiCardPlacement.AFTER_TEXT &&
+                                    step.message.effectiveCardId() !in turn.placedCardIds
+                                ) {
+                                    key(step.key) {
+                                        AiToolExtrasMiuix(
+                                            message = step.message,
+                                            config = config,
+                                            rootGrantedForRequest = rootGrantedForRequest,
+                                            onNavigate = onNavigate,
+                                            onCapabilityChange = onCapabilityToggle,
+                                            onGrantRoot = onRootGrantRequest,
+                                            flashState = flashState,
+                                            flashSoftReboot = flashSoftReboot,
+                                            flashCleanedIds = flashCleanedIds,
+                                            onFlashAdopt = onFlashAdopt,
+                                            onFlashOpen = onFlashOpen,
+                                            onFlashReboot = onFlashReboot,
+                                            onFlashUninstall = onFlashUninstall,
+                                            onFlashAsk = onFlashAsk,
+                                            onFlashCancel = onFlashCancel,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    is AiTurnBlock.Content -> {
+                        // 正文按 `[[ui_card:<id>]]` 切成「文本 / 卡片」片段：标记所在位置渲染对应工具卡，
+                        // 标记本身不显示；没写标记的卡片仍由下方 trailingCardGroups 默认放回复底部。
+                        val segments = turn.contentSegments[block.key]
+                            ?: listOf(AiContentSegment.Markdown(block.text, 0))
+                        val lastMarkdownIndex = segments.indexOfLast { it is AiContentSegment.Markdown }
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            segments.forEachIndexed { index, segment ->
+                                when (segment) {
+                                    is AiContentSegment.Markdown -> {
+                                        if (segment.text.isNotBlank()) {
+                                            val isLastMarkdown = index == lastMarkdownIndex
+                                            key(block.key + ":" + segment.key + ":md") {
+                                                AiMarkdownMiuix(
+                                                    content = rememberAiLinkedCitations(segment.text, turn.sources),
+                                                    allowCodeExecution = config.allowCodeExecution,
+                                                    onRunCode = onRunCode,
+                                                    // 只有最后一段正文还在流式；前面已经闭合的段落按历史渲染。
+                                                    streaming = block.streaming && isLastMarkdown,
+                                                    // 只让最后一个正文块的最后一段上报，避免门控永久卡在未追平状态。
+                                                    onStreamingSettled = if (
+                                                        block.key == lastContentKey && isLastMarkdown
+                                                    ) {
+                                                        { settled -> contentSettled = settled }
+                                                    } else {
+                                                        null
+                                                    },
+                                                )
+                                            }
+                                        }
+                                    }
+
+                                    is AiContentSegment.Cards -> {
+                                        key(block.key + ":" + segment.key) {
+                                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                                segment.group.messages.forEach { message ->
+                                                    key("marker-card:${segment.group.cardId}:${message.id}") {
+                                                        AiToolExtrasMiuix(
+                                                            message = message,
+                                                            config = config,
+                                                            rootGrantedForRequest = rootGrantedForRequest,
+                                                            onNavigate = onNavigate,
+                                                            onCapabilityChange = onCapabilityToggle,
+                                                            onGrantRoot = onRootGrantRequest,
+                                                            flashState = flashState,
+                                                            flashSoftReboot = flashSoftReboot,
+                                                            flashCleanedIds = flashCleanedIds,
+                                                            onFlashAdopt = onFlashAdopt,
+                                                            onFlashOpen = onFlashOpen,
+                                                            onFlashReboot = onFlashReboot,
+                                                            onFlashUninstall = onFlashUninstall,
+                                                            onFlashAsk = onFlashAsk,
+                                                            onFlashCancel = onFlashCancel,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
 
-        turn.contentMessages.forEachIndexed { index, message ->
-            AiMarkdownMiuix(
-                content = message.content,
-                allowCodeExecution = config.allowCodeExecution,
-                onRunCode = onRunCode,
-                streaming = message.streaming,
-                // 只让最后一条正文上报：历史消息若也上报，会把门控永久卡在未追平状态。
-                onStreamingSettled = if (index == turn.contentMessages.lastIndex) {
-                    { settled -> contentSettled = settled }
-                } else {
-                    null
-                },
-            )
+        // 默认为底部兜底的工具卡片（after_text 且正文里没写定位标记）：排在整轮正文之后、
+        // 来源卡/操作行之前，按 cardId 合并分组，保证同一张卡只渲染一次。
+        turn.trailingCardGroups.forEach { group ->
+            key("card-group:" + group.cardId) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    group.messages.forEach { message ->
+                        key("card:${group.cardId}:${message.id}") {
+                            AiToolExtrasMiuix(
+                                message = message,
+                                config = config,
+                                rootGrantedForRequest = rootGrantedForRequest,
+                                onNavigate = onNavigate,
+                                onCapabilityChange = onCapabilityToggle,
+                                onGrantRoot = onRootGrantRequest,
+                                flashState = flashState,
+                                flashSoftReboot = flashSoftReboot,
+                                flashCleanedIds = flashCleanedIds,
+                                onFlashAdopt = onFlashAdopt,
+                                onFlashOpen = onFlashOpen,
+                                onFlashReboot = onFlashReboot,
+                                onFlashUninstall = onFlashUninstall,
+                                onFlashAsk = onFlashAsk,
+                                onFlashCancel = onFlashCancel,
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         if (turn.streaming) {
@@ -157,31 +312,27 @@ internal fun AiTurnBlockMiuix(
             )
         }
 
-        turn.toolMessages.forEach { tool ->
-            AiToolExtrasMiuix(
-                message = tool,
-                config = config,
-                rootGrantedForRequest = rootGrantedForRequest,
-                onNavigate = onNavigate,
-                onCapabilityChange = { capability, enabled ->
-                    if (!enabled) {
-                        onCapabilityChange(capability, false)
-                    } else if (capability.riskKind() != null) {
-                        pendingRiskCapability = capability
-                    } else {
-                        onCapabilityChange(capability, true)
+        if (citationItems.isNotEmpty()) {
+            AiCitationSourcesCardMiuix(
+                items = citationItems,
+                onOpenUrl = { url ->
+                    haptics.tap()
+                    if (!openAiExternalUrl(context, url)) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.ai_citation_open_failed),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
                     }
                 },
-                onGrantRoot = { pendingRootGrant = true },
-                flashState = flashState,
-                flashSoftReboot = flashSoftReboot,
-                flashCleanedIds = flashCleanedIds,
-                onFlashAdopt = onFlashAdopt,
-                onFlashOpen = onFlashOpen,
-                onFlashReboot = onFlashReboot,
-                onFlashUninstall = onFlashUninstall,
-                onFlashAsk = onFlashAsk,
-                onFlashCancel = onFlashCancel,
+                onOpenHelp = { item ->
+                    haptics.tap()
+                    // 帮助来源保留跳转能力：有对应页面/设置锚点就直接前往，否则打开应用使用帮助页。
+                    val target = item.helpEntry?.let { HelpToolGroup.targetFor(it.target) }
+                        ?: ManagerAiTarget.Push(Route.AppHelp())
+                    onNavigate(target)
+                },
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
@@ -211,7 +362,7 @@ internal fun AiTurnBlockMiuix(
                 IconButton(
                     onClick = {
                         haptics.tap()
-                        copy(actionMessage.content)
+                        copy(readableAssistantCopyText(stripAiCardMarkers(actionMessage.content)))
                     },
                     modifier = Modifier.size(34.dp),
                 ) {
@@ -236,6 +387,22 @@ internal fun AiTurnBlockMiuix(
                         tint = colorScheme.onSurfaceVariantSummary,
                     )
                 }
+                if (assistantShareImages.size > 1) {
+                    IconButton(
+                        onClick = {
+                            haptics.tap()
+                            onShareImages(assistantShareImages)
+                        },
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PhotoLibrary,
+                            contentDescription = stringResource(R.string.ai_share_images_multi),
+                            modifier = Modifier.size(18.dp),
+                            tint = colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                }
                 Spacer(Modifier.weight(1f))
                 if (config.showTokenUsage && turn.showUsage && finalAssistant.usage != null) {
                     AiUsageLineMiuix(
@@ -251,7 +418,33 @@ internal fun AiTurnBlockMiuix(
     }
 
     detailMessage?.let { message ->
-        AiToolDetailDialogMiuix(message = message, onDismiss = { detailMessage = null })
+        AiToolDetailDialogMiuix(
+            message = message,
+            onDismiss = { detailMessage = null },
+            onOpenArtifact = { artifact ->
+                scope.launch {
+                    if (!openAiArtifact(context, artifact)) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.ai_artifact_unavailable),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            },
+            onShareArtifact = { artifact ->
+                scope.launch {
+                    if (!shareAiArtifact(context, artifact)) {
+                        android.widget.Toast.makeText(
+                            context,
+                            context.getString(R.string.ai_artifact_unavailable),
+                            android.widget.Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                }
+            },
+            onExportArtifact = exportArtifact,
+        )
     }
 
     pendingRiskCapability?.let { capability ->
@@ -356,31 +549,37 @@ private fun AiChainStepMiuix(
 
 @Composable
 private fun AiThinkingChainMiuix(
-    turn: AiTurnView,
+    block: AiTurnBlock.Thinking,
+    tailStreaming: Boolean,
     config: AiConfig,
     paused: Boolean,
+    clock: State<Long>,
     onOpenTool: (AiChatMessage) -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    var expanded by remember(turn.turnId) { mutableStateOf(turn.streaming || !config.autoCloseThinking) }
-    LaunchedEffect(turn.streaming, config.autoCloseThinking) {
-        // 流式生成时保持展开，结束后再按 autoCloseThinking 决定默认折叠状态。
-        expanded = if (turn.streaming) true else !config.autoCloseThinking
+    // 当前最后一个思维块在整轮流式期间保持展开（包括工具刚结束、下一段推理还没到的间隙），
+    // 避免折叠/展开来回跳；较早的块一旦被正文打断就按 autoCloseThinking 收起。
+    val active = block.active || tailStreaming
+    var chainExpanded by remember(block.key) {
+        mutableStateOf(active || !config.autoCloseThinking)
     }
-    val tools = turn.toolMessages
-    val hasReasoning = turn.reasoningText.isNotBlank() || turn.reasoningMs > 0L
-    val thinkingStepCount = if (hasReasoning) 1 else 0
-    val totalSteps = thinkingStepCount + tools.size
-    // 与 rikkahub 一致：包含思考步骤在内超过两步才折叠，折叠时只保留最后两步。
-    val canCollapse = totalSteps > 2
-    val visibleStart = if (expanded || !canCollapse) 0 else totalSteps - 2
-    val visibleTools = tools.filterIndexed { index, _ -> thinkingStepCount + index >= visibleStart }
-    val showThinkingStep = hasReasoning && visibleStart == 0
-    val hiddenCount = if (expanded || !canCollapse) 0 else totalSteps - 2
-    // 整轮共用一个 100ms 心跳：以前思考步骤和每条工具各起一个 while(true)，
-    // 一次生成能叠出十几个定时器，每个都改自己的 state 触发所在行重组。
-    val clock = rememberAiElapsedClock(turn.streaming && !paused)
-    val reasoningDuration = rememberReasoningDurationMiuix(turn, paused, clock)
+    LaunchedEffect(active, config.autoCloseThinking) {
+        chainExpanded = if (active) true else !config.autoCloseThinking
+    }
+    val steps = block.steps
+    // 对齐 rikkahub：等待审批的步骤不能被折叠隐藏，从本块第一条 pending 工具起全部露出。
+    val firstPendingStep = steps
+        .indexOfFirst { it is AiThinkingStep.Tool && it.message.streaming }
+        .takeIf { it >= 0 }
+    val collapse = aiChainCollapseState(
+        totalSteps = steps.size,
+        firstPendingStep = firstPendingStep,
+        expanded = chainExpanded,
+    )
+    val canCollapse = collapse.canCollapse
+    val visibleStart = collapse.visibleStart
+    val visibleSteps = steps.drop(visibleStart)
+    val hiddenCount = collapse.hiddenCount
 
     Column(
         modifier = Modifier
@@ -388,7 +587,7 @@ private fun AiThinkingChainMiuix(
             .animateContentSize(animationSpec = tween(220)),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        // 只有步骤超过两步时才显示折叠控制；单个思考步骤不再额外加一行摘要。
+        // 只有步骤超过两步时才显示折叠控制；单个思考/工具步骤不再额外加一行摘要。
         if (canCollapse) {
             Row(
                 modifier = Modifier
@@ -396,7 +595,7 @@ private fun AiThinkingChainMiuix(
                     .squircleClip(cornerRadius = 10.dp)
                     .clickable {
                         haptics.select()
-                        expanded = !expanded
+                        chainExpanded = !chainExpanded
                     }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -408,7 +607,7 @@ private fun AiThinkingChainMiuix(
                 ) {
                     Icon(
                         painter = rememberSymbolPainter(
-                            if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+                            if (chainExpanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
                         ),
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
@@ -416,7 +615,7 @@ private fun AiThinkingChainMiuix(
                     )
                 }
                 Text(
-                    text = if (expanded) {
+                    text = if (chainExpanded) {
                         stringResource(R.string.ai_chain_collapse)
                     } else {
                         stringResource(R.string.ai_chain_expand_remaining, hiddenCount)
@@ -429,31 +628,31 @@ private fun AiThinkingChainMiuix(
             }
         }
 
-        if (totalSteps > 0) {
+        if (visibleSteps.isNotEmpty()) {
             Column {
-                if (showThinkingStep && hasReasoning) {
-                    AiThinkingStepMiuix(
-                        turn = turn,
-                        config = config,
-                        expanded = expanded,
-                        first = true,
-                        last = visibleTools.isEmpty(),
-                        reasoningDuration = reasoningDuration,
-                        onToggle = {
-                            haptics.tap()
-                            expanded = !expanded
-                        },
-                    )
-                }
-                visibleTools.forEachIndexed { index, tool ->
-                    AiToolStepMiuix(
-                        tool = tool,
-                        paused = paused,
-                        clock = clock,
-                        first = !(showThinkingStep && hasReasoning) && index == 0,
-                        last = index == visibleTools.lastIndex,
-                        onClick = { onOpenTool(tool) },
-                    )
+                visibleSteps.forEachIndexed { index, step ->
+                    key(step.key) {
+                        val first = index == 0
+                        val last = index == visibleSteps.lastIndex
+                        when (step) {
+                            is AiThinkingStep.Reasoning -> AiThinkingStepMiuix(
+                                step = step,
+                                config = config,
+                                paused = paused,
+                                clock = clock,
+                                first = first,
+                                last = last,
+                            )
+                            is AiThinkingStep.Tool -> AiToolStepMiuix(
+                                tool = step.message,
+                                paused = paused,
+                                clock = clock,
+                                first = first,
+                                last = last,
+                                onClick = { onOpenTool(step.message) },
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -462,24 +661,30 @@ private fun AiThinkingChainMiuix(
 
 @Composable
 private fun AiThinkingStepMiuix(
-    turn: AiTurnView,
+    step: AiThinkingStep.Reasoning,
     config: AiConfig,
-    expanded: Boolean,
+    paused: Boolean,
+    clock: State<Long>,
     first: Boolean,
     last: Boolean,
-    reasoningDuration: State<Long>,
-    onToggle: () -> Unit,
 ) {
+    val haptics = rememberAiHaptics()
     val reasoningScroll = rememberScrollState()
-    // 流光只在「这段思考自身还在生成」时出现：turn.streaming 表示整轮回复还在流式输出，
-    // 正文一开始吐字思考就已经结束，标题必须立刻静止，否则会一直闪到整轮结束。
-    val lastAssistant = remember(turn.messages) {
-        turn.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }
+    // 每个思考分段分别管理正文展开状态：默认值/自动收起与 rikkahub 的思考内容开关一致。
+    var reasoningExpanded by remember(step.key) {
+        mutableStateOf(config.showThinkingContent && (step.live || !config.autoCloseThinking))
     }
-    // 等用户审批工具时模型并没有在思考，标题不该继续流光；正文一吐字也算思考结束。
-    val reasoningLive = lastAssistant?.let {
-        it.streaming && it.startedAt > 0L && it.content.isBlank() && !turn.pendingApproval
-    } == true
+    LaunchedEffect(step.live, config.showThinkingContent, config.autoCloseThinking) {
+        when {
+            step.live -> if (config.showThinkingContent) reasoningExpanded = true
+            config.autoCloseThinking -> reasoningExpanded = false
+        }
+    }
+    val reasoningDuration = rememberReasoningDurationMiuix(step, paused, clock)
+    val thinkingTitle = remember(step.text, step.live) {
+        if (step.live) extractAiThinkingTitle(step.text) else null
+    }
+    val hasBody = step.text.isNotBlank()
     // 节点图标对齐标题文字第一行的中心，而不是固定在轨道顶部。
     val titleLineHeight = rememberChainFirstLineHeight(MiuixTheme.textStyles.body2)
     AiChainStepMiuix(
@@ -505,14 +710,18 @@ private fun AiThinkingStepMiuix(
                 modifier = Modifier
                     .fillMaxWidth()
                     .squircleClip(cornerRadius = 8.dp)
-                    .clickable(onClick = onToggle)
+                    .clickable {
+                        haptics.tap()
+                        reasoningExpanded = !reasoningExpanded
+                    }
                     .padding(vertical = AiThinkingTitleVerticalPadding),
                 verticalAlignment = Alignment.Top,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 AiReasoningTitleMiuix(
                     duration = reasoningDuration,
-                    live = reasoningLive,
+                    live = step.live,
+                    title = thinkingTitle,
                     modifier = Modifier.weight(1f),
                 )
                 Box(
@@ -521,44 +730,49 @@ private fun AiThinkingStepMiuix(
                         .align(Alignment.CenterVertically),
                     contentAlignment = Alignment.CenterEnd,
                 ) {
-                    if (turn.reasoningText.isNotBlank()) {
+                    if (hasBody) {
                         Icon(
                             painter = rememberSymbolPainter(
-                                if (expanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
+                                if (reasoningExpanded) MiuixIcons.Symbol.CollapseList else MiuixIcons.Symbol.ExpandList,
                             ),
-                            contentDescription = stringResource(if (expanded) R.string.ai_chain_collapse else R.string.ai_tool_expand),
+                            contentDescription = stringResource(
+                                if (reasoningExpanded) R.string.ai_chain_collapse else R.string.ai_tool_expand,
+                            ),
                             modifier = Modifier.size(16.dp),
                             tint = colorScheme.onSurfaceVariantSummary,
                         )
                     }
                 }
             }
-            if (expanded && config.showThinkingContent && turn.reasoningText.isNotBlank()) {
+            if (reasoningExpanded && hasBody) {
                 // 思考区文本直接铺在聊天列表里，每来一段都可能把下面的图片顶下去；
                 // 只在这里（真正展开且可见时）补贴底，折叠时完全不触发。
                 // 贴底放在组合期 SideEffect，与正文 Markdown 文档换新同口径：文本长度变化、
                 // 或折叠→展开重新进入分支时补贴一次；用户不在底部时 pinTailNow 内部守卫空操作。
                 val pinTailState = rememberUpdatedState(LocalAiChatTailPinner.current)
-                val lastThinkingPinKey = remember(turn.turnId) { arrayOfNulls<Pair<Int, Boolean>>(1) }
+                val lastThinkingPinKey = remember(step.key) { arrayOfNulls<Pair<Int, Boolean>>(1) }
                 SideEffect {
-                    val pinKey = turn.reasoningText.length to expanded
+                    val pinKey = step.text.length to reasoningExpanded
                     if (lastThinkingPinKey[0] != pinKey) {
                         lastThinkingPinKey[0] = pinKey
                         pinTailState.value?.invoke()
                     }
                 }
-                // 思考框内部自动滚动仍挂在文本长度变化上；reasoningLive 只控制动画是否播放。
-                LaunchedEffect(turn.reasoningText.length) {
-                    if (reasoningLive) reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
+                // 思考框内部自动滚动仍挂在文本长度变化上；step.live 只控制动画是否播放。
+                // 重新展开时也补滚到底部，避免 live 期间收起再打开后停在旧的顶部。
+                LaunchedEffect(step.text.length, reasoningExpanded, step.live) {
+                    if (step.live && reasoningExpanded) {
+                        reasoningScroll.animateScrollTo(reasoningScroll.maxValue)
+                    }
                 }
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 100.dp),
+                        .heightIn(max = 200.dp),
                 ) {
                     SelectionContainer {
                         Text(
-                            text = turn.reasoningText,
+                            text = step.text,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 // 思考区滚到边缘后吃掉拖拽与惯性滚动，避免外层聊天列表跟着滑动。
@@ -582,23 +796,20 @@ private fun AiThinkingStepMiuix(
  */
 @Composable
 private fun rememberReasoningDurationMiuix(
-    turn: AiTurnView,
+    step: AiThinkingStep.Reasoning,
     paused: Boolean,
     clock: State<Long>,
 ): State<Long> {
-    val timer = remember(turn.turnId) { AiElapsedTimer() }
+    val timer = remember(step.key) { AiElapsedTimer() }
     LaunchedEffect(paused) { timer.onPauseChanged(paused) }
-    // 结算过的轮次直接累加 reasoningMs；只有正在推理的最后一条才叠加实时时长，
-    // 工具执行与等待授权期间不会再把思考时间往上拉。
-    val lastAssistant = remember(turn.messages) {
-        turn.messages.lastOrNull { it.role == AiMessageRole.ASSISTANT }
-    }
-    val liveStart = lastAssistant?.startedAt ?: 0L
-    val liveActive = turn.streaming && liveStart > 0L && (lastAssistant?.finishedAt ?: 0L) <= liveStart
-    val settled = turn.reasoningMs
-    return remember(timer, liveActive, liveStart, settled) {
+    // 已结算的思考分段直接用 reasoningMs；只有仍在 live 的当前分段叠加实时时长，
+    // 工具执行与等待授权期间不会再往上拉。
+    val live = step.live
+    val startedAt = step.startedAt
+    val settled = step.reasoningMs
+    return remember(timer, live, startedAt, settled) {
         derivedStateOf {
-            if (!liveActive) settled else settled + timer.elapsedMs(clock.value, liveStart)
+            if (!live) settled else settled + timer.elapsedMs(clock.value, startedAt)
         }
     }
 }
@@ -635,16 +846,45 @@ private fun rememberToolDurationMiuix(
 private fun AiReasoningTitleMiuix(
     duration: State<Long>,
     live: Boolean,
+    title: String?,
     modifier: Modifier = Modifier,
 ) {
-    Text(
-        text = stringResource(R.string.ai_chain_thinking_done, formatDurationShort(duration.value)),
-        style = MiuixTheme.textStyles.body2,
-        color = colorScheme.onSurface,
-        modifier = modifier.aiShimmer(live, colorScheme.onSurface),
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-    )
+    if (live && title != null) {
+        // 对齐 rikkahub：思考进行中如果最后一条独占一行的加粗文本是标题，
+        // 标题本身做流光，右边的实时计时单独成一个 Text，长标题省略时不会把时间截掉。
+        Row(
+            modifier = modifier,
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Text(
+                text = title,
+                style = MiuixTheme.textStyles.body2,
+                color = colorScheme.onSurface,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .aiShimmer(live, colorScheme.onSurface),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = formatDurationShort(duration.value),
+                style = MiuixTheme.textStyles.footnote1,
+                color = colorScheme.onSurfaceVariantSummary,
+                modifier = Modifier.aiShimmer(live, colorScheme.onSurfaceVariantSummary),
+                maxLines = 1,
+            )
+        }
+    } else {
+        Text(
+            text = stringResource(R.string.ai_chain_thinking_done, formatDurationShort(duration.value)),
+            style = MiuixTheme.textStyles.body2,
+            color = colorScheme.onSurface,
+            modifier = modifier.aiShimmer(live, colorScheme.onSurface),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** 工具行尾的「· 8.2s」同样下沉，心跳不带动状态文字与图标。 */
@@ -828,7 +1068,14 @@ private fun AiToolExtrasMiuix(
         }
     }
     if (shotPaths.isNotEmpty()) {
-        AiImageStrip(paths = shotPaths, originKeys = shotOriginKeys, onPreview = { previewIndex = it })
+        // 对齐 rikkahub：工具输出有图时，即使思考链折叠也保持可见；这里固定挂在工具步骤下方，
+        // 用紧凑横向缩略图条展示（详情弹层里再切换成全宽大图）。
+        AiImageStrip(
+            paths = shotPaths,
+            style = AiImageStripStyle.Compact,
+            originKeys = shotOriginKeys,
+            onPreview = { previewIndex = it },
+        )
         AiImagePreviewHost(
             paths = shotPaths,
             originKeys = shotOriginKeys,
@@ -837,24 +1084,22 @@ private fun AiToolExtrasMiuix(
         )
     }
     message.navigation?.let { navigation ->
-        Button(
-            onClick = {
-                navigation.settingsFocus?.let(AiSettingsFocus::request)
-                onNavigate(navigation)
-            },
-            modifier = Modifier.fillMaxWidth(),
+        // 统一的导航卡片：不再用一整条实心主按钮，改成圆角浅色卡片 + 图标徽标 + 右箭头，
+        // 更像「下一步入口」而不是阻塞式主操作；双主题通过 colorScheme 自动适配深浅色。
+        val open = {
+            navigation.settingsFocus?.let(AiSettingsFocus::request)
+            onNavigate(navigation)
+        }
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxWidth()
+                .squircleSurface(color = colorScheme.secondaryContainer, cornerRadius = 16.dp)
+                .clickable(onClick = open),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
-                Text(stringResource(R.string.ai_go_to_page, message.navigationTitle.orEmpty()))
-            }
+            AiNavigationCardContentMiuix(
+                navigation = navigation,
+                navigationTitle = message.navigationTitle,
+            )
         }
     }
     message.capability?.let { capability ->
@@ -913,6 +1158,9 @@ private fun AiToolExtrasMiuix(
 private fun AiToolDetailDialogMiuix(
     message: AiChatMessage,
     onDismiss: () -> Unit,
+    onOpenArtifact: (AiEditedFileArtifact) -> Unit,
+    onShareArtifact: (AiEditedFileArtifact) -> Unit,
+    onExportArtifact: (AiEditedFileArtifact) -> Unit,
 ) {
     val duration = rememberToolDurationMiuix(message, paused = false, clock = rememberAiElapsedClock(message.streaming))
     OverlayDialog(surface = aiGlassDialogSurface(), 
@@ -946,12 +1194,38 @@ private fun AiToolDetailDialogMiuix(
                 if (shotPaths.isNotEmpty()) {
                     var previewIndex by remember { mutableStateOf<Int?>(null) }
                     val shotOriginKeys = remember(shotPaths) { shotPaths.map { Any() } }
-                    AiImageStrip(paths = shotPaths, originKeys = shotOriginKeys, onPreview = { previewIndex = it })
+                    AiImageStrip(
+                        paths = shotPaths,
+                        style = AiImageStripStyle.FullWidth,
+                        originKeys = shotOriginKeys,
+                        onPreview = { previewIndex = it },
+                    )
                     AiImagePreviewHost(
                         paths = shotPaths,
                         originKeys = shotOriginKeys,
                         initialIndex = previewIndex,
                         onDismiss = { previewIndex = null },
+                    )
+                }
+                val artifacts = remember(message.id, message.toolName, message.toolArguments, message.content) {
+                    extractEditedFileArtifacts(
+                        message.toolName.orEmpty(),
+                        message.toolArguments,
+                        message.content,
+                    )
+                }
+                if (artifacts.isNotEmpty()) {
+                    HorizontalDivider()
+                    Text(
+                        text = stringResource(R.string.ai_tool_artifacts),
+                        style = MiuixTheme.textStyles.body2,
+                    )
+                    AiToolArtifactsRowMiuix(
+                        artifacts = artifacts,
+                        onOpen = onOpenArtifact,
+                        onShare = onShareArtifact,
+                        onExport = onExportArtifact,
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
                 if (message.toolArguments.isNotBlank()) {
@@ -960,37 +1234,158 @@ private fun AiToolDetailDialogMiuix(
                         text = stringResource(R.string.ai_tool_arguments),
                         style = MiuixTheme.textStyles.body2,
                     )
-                    SelectionContainer {
-                        Text(
-                            text = message.toolArguments,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 160.dp)
-                                .verticalScroll(rememberScrollState()),
-                            style = MiuixTheme.textStyles.body2,
-                            fontFamily = FontFamily.Monospace,
-                            color = colorScheme.onSurfaceVariantSummary,
-                        )
-                    }
+                    AiJsonHighlightedTextMiuix(
+                        raw = message.toolArguments,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 160.dp),
+                    )
                 }
                 HorizontalDivider()
                 Text(
                     text = stringResource(R.string.ai_tool_output),
                     style = MiuixTheme.textStyles.body2,
                 )
-                SelectionContainer {
-                    Text(
-                        text = message.content.ifBlank { stringResource(R.string.ai_tool_no_output) },
+                if (message.content.isNotBlank()) {
+                    AiJsonHighlightedTextMiuix(
+                        raw = message.content,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(max = 320.dp)
-                            .verticalScroll(rememberScrollState()),
+                            .heightIn(max = 320.dp),
+                    )
+                } else {
+                    Text(
+                        text = stringResource(R.string.ai_tool_no_output),
                         style = MiuixTheme.textStyles.body2,
-                        fontFamily = FontFamily.Monospace,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
                 }
             }
         },
+    )
+}
+
+/**
+ * 导航卡片内容（MIUIX）：短标题保持「图标 + 前往 页面名 + 右箭头」紧凑单行；
+ * 页面名过长、单行放不下时，动作短标签（前往 / 去设置）留在第一行，
+ * 页面名另起一行占满内容宽度完整换行，卡片高度随内容自适应。
+ */
+@Composable
+private fun AiNavigationCardContentMiuix(
+    navigation: AiNavigationTarget,
+    navigationTitle: String?,
+) {
+    val title = navigationTitle.orEmpty().trim()
+    val compactLabel = stringResource(R.string.ai_go_to_page, title).trim()
+    val actionLabel = stringResource(
+        if (isSettingsNavigationTarget(navigation)) {
+            R.string.ai_go_to_settings_action
+        } else {
+            R.string.ai_go_to_page_action
+        }
+    )
+    val textStyle = MiuixTheme.textStyles.body1
+    val textMeasurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        // 紧凑单行里文字可用宽度 = 卡片宽度 - 左右内边距 24dp - 左图标 36dp - 两处间距 20dp - 右箭头 18dp。
+        val availableCompactWidthPx = with(density) {
+            (maxWidth - 24.dp - 36.dp - 20.dp - 18.dp).toPx()
+        }.coerceAtLeast(1f)
+        val compactLabelWidthPx = remember(compactLabel, textStyle, density) {
+            textMeasurer.measure(
+                text = compactLabel,
+                style = textStyle,
+                maxLines = 1,
+                softWrap = false,
+            ).size.width.toFloat()
+        }
+        val stacked = aiNavigationTitleMode(
+            targetLabel = title,
+            compactLabelWidthPx = compactLabelWidthPx,
+            availableCompactWidthPx = availableCompactWidthPx,
+        ) == AiNavigationTitleMode.Stacked
+        if (stacked) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AiNavigationBadgeMiuix()
+                        Text(
+                            text = actionLabel,
+                            style = MiuixTheme.textStyles.body2,
+                            color = colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
+                            maxLines = 1,
+                        )
+                    }
+                    // 页面名独占一行，不限制行数也不省略，长标题完整换行展示。
+                    Text(
+                        text = title,
+                        modifier = Modifier.fillMaxWidth(),
+                        style = textStyle,
+                        color = colorScheme.onSecondaryContainer,
+                    )
+                }
+                // 右箭头保持右对齐并相对整张卡片垂直居中。
+                AiNavigationArrowMiuix()
+            }
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                AiNavigationBadgeMiuix()
+                Text(
+                    text = compactLabel,
+                    modifier = Modifier.weight(1f),
+                    style = textStyle,
+                    color = colorScheme.onSecondaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                AiNavigationArrowMiuix()
+            }
+        }
+    }
+}
+
+@Composable
+private fun AiNavigationBadgeMiuix() {
+    Box(
+        modifier = Modifier
+            .size(36.dp)
+            .squircleSurface(color = colorScheme.surface, cornerRadius = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.AutoMirrored.Rounded.OpenInNew,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = colorScheme.primary,
+        )
+    }
+}
+
+@Composable
+private fun AiNavigationArrowMiuix() {
+    Icon(
+        imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+        contentDescription = null,
+        modifier = Modifier.size(18.dp),
+        tint = colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
     )
 }

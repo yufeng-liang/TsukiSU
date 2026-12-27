@@ -401,6 +401,13 @@ data class AiFastTask(
 data class AiTurn(
     val role: String,
     val content: String,
+    /**
+     * 助手消息内部按事件顺序记录的内容分段（思考/正文可交错）。
+     *
+     * 对齐 rikkahub 的 UIMessagePart 顺序；旧会话没有该字段时保持空列表，
+     * 恢复后由 [AiChatMessage.effectiveParts] 按旧 reasoning/content 字段推导顺序。
+     */
+    val parts: List<AiMessagePart> = emptyList(),
     val reasoning: String = "",
     val reasoningMs: Long = 0,
     val generationMs: Long = 0,
@@ -415,10 +422,21 @@ data class AiTurn(
     val startedAt: Long = 0,
     val finishedAt: Long = 0,
     val toolArguments: String = "",
+    /** 工具卡片相对回复正文的位置（after_text / before_text）；旧数据缺省 after_text。 */
+    val cardPlacement: String = AiCardPlacement.AFTER_TEXT.wireValue,
+    /** 工具卡片的稳定 id；模型在回复中写 `[[ui_card:<id>]]` 即可把卡片插到任意段落位置。 */
+    val cardId: String? = null,
+    /** 导航卡恢复所需的快照；旧数据缺省 null（部分旧 search_app_help 可从正文兜底解析）。 */
+    val navigation: AiNavigationSnapshot? = null,
+    val navigationTitle: String? = null,
+    /** 能力卡（开关/权限申请）恢复所需的能力名。 */
+    val capability: String? = null,
     /** 工具生成/选中的单张图片路径；工具消息用，重启后据此恢复图片展示。 */
     val imagePath: String? = null,
     /** 工具返回的图片落盘路径（MCP 工具可返回多张）；重启后据此恢复图片展示。 */
     val imagePaths: List<String> = emptyList(),
+    /** 搜索工具的结构化来源；旧会话缺省空列表，恢复时可按工具正文回退解析。 */
+    val sources: List<AiCitationSource> = emptyList(),
     /** 模块刷入任务 id；只有刷入类工具消息会带。 */
     val flashId: String? = null,
     /**
@@ -715,14 +733,12 @@ object AiSettings {
             showThinkingContent = p.getBoolean(KEY_SHOW_THINKING_CONTENT, true),
             autoCloseThinking = p.getBoolean(KEY_AUTO_CLOSE_THINKING, true),
             showTokenUsage = p.getBoolean(KEY_SHOW_TOKEN_USAGE, true),
+            // 与 RikkaHub 对齐：旧 enableAutoScroll 无法区分「默认开启」和「用户特意开启」，
+            // 因此不做迁移；没有保存过发送后滚动方式时统一按「跟随回复」处理。
             chatScrollMode = p.getString(KEY_CHAT_SCROLL_MODE, null)?.let { stored ->
                 runCatching { AiChatScrollMode.valueOf(stored) }.getOrNull()
-            } ?: if (p.getBoolean(KEY_ENABLE_AUTO_SCROLL, true)) {
-                AiChatScrollMode.FOLLOW_REPLY
-            } else {
-                AiChatScrollMode.PIN_MESSAGE
-            },
-            // 旧开关只作为迁移来源读入，不再作为 UI 真值。
+            } ?: AiChatScrollMode.FOLLOW_REPLY,
+            // 旧开关只保留字段兼容，不再参与发送后滚动方式的迁移或判断。
             enableAutoScroll = p.getBoolean(KEY_ENABLE_AUTO_SCROLL, true),
             temperature = p.getFloat(KEY_TEMPERATURE, 0.7f).coerceIn(0f, 2f),
             systemPrompt = p.getString(KEY_SYSTEM_PROMPT, "").orEmpty(),

@@ -5,7 +5,7 @@ import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import com.sukisu.ultra.ui.component.miuix.MiuixTextButtonAffectedByBackground
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.R as AiR
 import com.sukisu.ultra.ai.api.AiFeatureBridge
 import android.annotation.SuppressLint
@@ -2179,14 +2179,13 @@ fun ColorPaletteScreenMiuix(
                 onDismissRequest = { showHomeTitleDialog = false },
                 content = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        GlassTextFieldOrFallback(
+                        AppFloatingTextField(
                             glass = true,
                             value = homeTitleDraft,
                             onValueChange = { homeTitleDraft = it },
                             label = stringResource(R.string.settings_home_title),
                             modifier = Modifier.fillMaxWidth(),
                             singleLine = true,
-                            useLabelAsPlaceholder = homeTitleDraft.isEmpty(),
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TextButton(

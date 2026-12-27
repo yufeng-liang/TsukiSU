@@ -68,6 +68,39 @@ class AiChatViewModelTest {
         assertEquals("m1", state.config.model)
         assertEquals(listOf("你好", "你好呀"), state.messages.map { it.content })
         assertEquals(listOf(AiMessageRole.USER, AiMessageRole.ASSISTANT), state.messages.map { it.role })
+        // 恢复的历史会话首帧不能先亮出欢迎页默认建议再被清掉，否则底部「聊天建议」行
+        // 一闪一收会把消息内容顶得跳一下。
+        assertTrue(state.suggestions.isEmpty())
+        assertFalse(state.suggestionsLoading)
+    }
+
+    @Test
+    fun restoringSessionDoesNotExposeDefaultSuggestionsBeforeLoadCompletes() {
+        AiSettings.save(AiConfig(endpoint = "https://e.example.com", model = "m1", keepHistory = true))
+        AiSessionStore.save(
+            AiSession(
+                id = "s-suggest",
+                title = "既有会话",
+                updatedAt = 10L,
+                turns = listOf(AiTurn(role = "user", content = "你好"), AiTurn(role = "assistant", content = "你好呀")),
+            )
+        )
+        AiSessionStore.setActiveId("s-suggest")
+        runBlocking { AiSessionStore.awaitIdleForTest() }
+
+        val vm = AiChatViewModel()
+        // 进入加载态的第一帧（还没等到 IO 回填）就不该带默认建议。
+        assertTrue(vm.uiState.value.suggestions.isEmpty())
+        awaitInitialLoad(vm)
+        val state = vm.uiState.value
+        assertFalse(state.isRestoring)
+        assertEquals(2, state.messages.size)
+        assertTrue(state.suggestions.isEmpty())
+        assertFalse(state.suggestionsLoading)
+
+        // continueAsking 关闭时刷新建议也不该再回填默认 chip。
+        vm.refreshSuggestions(showSpinner = false)
+        assertTrue(vm.uiState.value.suggestions.isEmpty())
     }
 
     @Test
@@ -471,6 +504,42 @@ class AiChatViewModelTest {
         // 工具单图 / 多图路径原样回填。
         assertEquals(generatedFile.absolutePath, restored[2].imagePath)
         assertEquals(listOf(mcpA.absolutePath, mcpB.absolutePath), restored[3].imagePaths)
+    }
+
+    @Test
+    fun orderedAssistantPartsRestoreAndBuildSameBlockOrder() = runBlocking {
+        AiSettings.save(AiConfig(endpoint = "https://e.example.com", model = "m1", keepHistory = true))
+        val parts = listOf(
+            AiMessagePart.Reasoning(text = "第一段思考", reasoningMs = 320L, startedAt = 10L, finishedAt = 330L),
+            AiMessagePart.Text("第一段正文"),
+            AiMessagePart.Reasoning(text = "第二段思考", reasoningMs = 280L, startedAt = 500L, finishedAt = 780L),
+            AiMessagePart.Text("第二段正文"),
+        )
+        val turns = listOf(
+            AiTurn(role = "user", content = "问题"),
+            AiTurn(role = "assistant", content = "第一段正文第二段正文", reasoning = "第一段思考第二段思考", parts = parts),
+        )
+        AiSessionStore.save(AiSession(id = "ordered-parts", updatedAt = 1L, turns = turns))
+        AiSessionStore.setActiveId("ordered-parts")
+        AiSessionStore.awaitIdleForTest()
+
+        val vm = AiChatViewModel()
+        awaitInitialLoad(vm)
+        val restored = vm.uiState.value.messages
+        val assistant = restored.last()
+        assertEquals(parts, assistant.parts)
+
+        val blocks = buildAiTurnView(restored).blocks
+        assertEquals(4, blocks.size)
+        assertEquals(
+            listOf("第一段思考", "第二段思考"),
+            blocks.filterIsInstance<AiTurnBlock.Thinking>()
+                .flatMap { block -> block.steps.filterIsInstance<AiThinkingStep.Reasoning>().map { it.text } },
+        )
+        assertEquals(
+            listOf("第一段正文", "第二段正文"),
+            blocks.filterIsInstance<AiTurnBlock.Content>().map { it.text },
+        )
     }
 
     @Test

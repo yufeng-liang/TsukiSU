@@ -202,14 +202,15 @@ private fun AboutContent(
 
     val isInDark = isInDarkTheme()
     val enableBlur = LocalEnableBlur.current
-    // 背景着色器层尚未 attach（例如设备不支持着色器或首帧）时，textureBlur 采不到任何内容；
-    // 此时卡片必须走实底，否则透明卡片会直接消失/透出下层。
-    val blurReady = enableBlur && backdrop.backdropCoordinates != null
-    // 动态背景与「模糊」是两件事：背景是着色器画的渐变，不需要模糊开关；
-    // 磨砂卡片、logo 的 textureBlur 才要 enableBlur。所以这里只判着色器能力，
-    // 免得默认关着模糊的用户根本看不到这个页面的动态背景。
+    // 动态背景着色器可用即启用，不受「模糊」总开关影响；关于页默认无限播放，行为保持不变。
     val effectBackground =
         remember { isRuntimeShaderSupported() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM }
+    // Logo Blend 采样的是着色器动态背景、不是磨砂玻璃，因此不受「模糊」总开关（enableBlur）影响；
+    // 但首帧 backdrop 尚未 attach、坐标未就绪时 textureBlur 采不到背景内容，需保留坐标就绪门禁，
+    // 坐标 attach 前回退普通纯色，背景就绪后再挂 blend。
+    val logoBlurEnabled = effectBackground && backdrop.backdropCoordinates != null
+    // 磨砂卡片仍需要 backdrop 已 attach 且模糊开关打开；否则 transparent 卡片会直接消失。
+    val blurReady = enableBlur && backdrop.backdropCoordinates != null
 
     val blendColors = remember(isInDark) {
         if (isInDark) ColorBlendToken.Overlay_Thin_Light
@@ -333,7 +334,7 @@ private fun AboutContent(
                     modifier = Modifier
                         .requiredSize(200.dp)
                         .then(
-                            if (blurReady) {
+                            if (logoBlurEnabled) {
                                 Modifier.textureBlur(
                                     backdrop = backdrop,
                                     shape = RoundedCornerShape(0.dp),
@@ -366,7 +367,7 @@ private fun AboutContent(
                             projectNameY = y + size.height
                         }
                         .then(
-                            if (blurReady) {
+                            if (logoBlurEnabled) {
                                 Modifier.textureBlur(
                                     backdrop = backdrop,
                                     shape = RoundedCornerShape(0.dp),

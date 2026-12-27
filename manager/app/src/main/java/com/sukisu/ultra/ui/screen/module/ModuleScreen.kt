@@ -2,6 +2,7 @@ package com.sukisu.ultra.ui.screen.module
 
 import android.Manifest
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,20 +30,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.sukisu.ultra.R
+import com.sukisu.ultra.data.repository.isSoftRebootPreferred
 import com.sukisu.ultra.data.script.ScriptRepository
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.ModuleContributionHost
 import com.sukisu.ultra.ui.component.SearchStatus
+import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootAction
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.screen.flash.FlashIt
 import com.sukisu.ultra.ui.screen.modulerepo.downloadFailureMessage
 import com.sukisu.ultra.ui.screen.scriptrun.ScriptRunArg
+import com.sukisu.ultra.ui.screen.settings.zygisknext.ZYGISK_NEXT_MODULE_ID
+import com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCallbacks
+import com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextInstallDialogMaterial
+import com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextInstallDialogMiuix
 import com.sukisu.ultra.ui.util.ModuleUpdateReuse
 import com.sukisu.ultra.ui.util.download
 import com.sukisu.ultra.ui.util.module.Shortcut
 import com.sukisu.ultra.ui.viewmodel.ModuleViewModel
+import com.sukisu.ultra.ui.viewmodel.sharedZygiskNextViewModel
 import com.sukisu.ultra.ui.webui.WebUIActivity
 
 @RequiresApi(Build.VERSION_CODES.Q)
@@ -59,6 +67,34 @@ fun ModulePager(
     val viewModel = viewModel<ModuleViewModel>()
     val scope = rememberCoroutineScope()
     val rawUiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+    // Zygisk Next 推荐栏：与 Root 与安全页共用同一 Activity 作用域 ViewModel，保证下载/安装/重启状态一致。
+    val zygiskNextViewModel = sharedZygiskNextViewModel()
+    val zygiskNextState by zygiskNextViewModel.uiState.collectAsStateWithLifecycle()
+    val rebootAction = rememberRebootAction()
+    val softReboot = isSoftRebootPreferred()
+    val zygiskNextCallbacks = remember(rebootAction, softReboot, navigator) {
+        ZygiskNextCallbacks(
+            onDownload = zygiskNextViewModel::onDownloadClick,
+            onRetryRelease = zygiskNextViewModel::retryRelease,
+            onInstall = {
+                // 立即安装与稍后点「安装」都进入现有模块刷入页，由它走同一套校验/刷入/重启流程。
+                zygiskNextViewModel.consumeInstallUri()?.let { uri ->
+                    navigator.push(
+                        Route.Flash(
+                            FlashIt.FlashModules(
+                                uris = listOf(Uri.parse(uri)),
+                                expectedModuleId = ZYGISK_NEXT_MODULE_ID,
+                            ),
+                        ),
+                    )
+                }
+            },
+            onDismissInstallPrompt = zygiskNextViewModel::dismissInstallPrompt,
+            onReboot = { rebootAction(if (softReboot) "soft_reboot" else "") },
+            onCancelDownload = zygiskNextViewModel::cancelDownload,
+        )
+    }
 
     // 当前正在下载更新的模块与进度：列表里只有这一项显示「下载中 xx%」胶囊。
     var updatingModuleId by remember { mutableStateOf<String?>(null) }
@@ -82,6 +118,8 @@ fun ModulePager(
         if (isCurrentPage) {
             viewModel.refreshEnvironmentState()
             viewModel.initializePreferences()
+            // 重读已安装的 Zygisk 提供者/待重启目录，空态卡片的「已生效/类似模块」判断才不会停留在旧值。
+            zygiskNextViewModel.refreshDeviceState()
             val state = viewModel.uiState.value
             if (!state.hasLoaded && !state.isRefreshing) {
                 viewModel.fetchModuleList()
@@ -97,6 +135,7 @@ fun ModulePager(
 
     LifecycleResumeEffect(Unit) {
         if (initialResumeHandled.value && latestIsCurrentPage) {
+            zygiskNextViewModel.refreshDeviceState()
             val state = viewModel.uiState.value
             if (!state.isRefreshing) {
                 viewModel.fetchModuleList(
@@ -331,6 +370,8 @@ fun ModulePager(
             isCurrentPage = isCurrentPage,
             updatingModuleId = updatingModuleId,
             updateProgress = updateProgress,
+            zygiskNextState = zygiskNextState,
+            zygiskNextCallbacks = zygiskNextCallbacks,
         )
 
         UiMode.Material -> ModulePagerMaterial(
@@ -342,7 +383,28 @@ fun ModulePager(
             bottomInnerPadding = bottomInnerPadding,
             updatingModuleId = updatingModuleId,
             updateProgress = updateProgress,
+            zygiskNextState = zygiskNextState,
+            zygiskNextCallbacks = zygiskNextCallbacks,
         )
+    }
+
+    // 下载完成后的「是否立即安装」确认框：与 Root 与安全页共用同一状态与回调。
+    when (uiMode) {
+        UiMode.Miuix -> if (zygiskNextState.showInstallPrompt) {
+            ZygiskNextInstallDialogMiuix(
+                state = zygiskNextState,
+                onConfirm = zygiskNextCallbacks.onInstall,
+                onDismiss = zygiskNextCallbacks.onDismissInstallPrompt,
+            )
+        }
+
+        UiMode.Material -> if (zygiskNextState.showInstallPrompt) {
+            ZygiskNextInstallDialogMaterial(
+                state = zygiskNextState,
+                onConfirm = zygiskNextCallbacks.onInstall,
+                onDismiss = zygiskNextCallbacks.onDismissInstallPrompt,
+            )
+        }
     }
 
     ModuleContributionHost(contribution.dialog)

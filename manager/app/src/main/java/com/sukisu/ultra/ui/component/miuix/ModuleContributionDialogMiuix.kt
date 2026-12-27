@@ -111,7 +111,7 @@ fun ModuleContributionDialogMiuix(
 
                 SectionLabel(stringResource(R.string.module_contribution_section_identity))
 
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = form.source,
                     onValueChange = onSourceChange,
@@ -120,7 +120,7 @@ fun ModuleContributionDialogMiuix(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = form.uid,
                     // 只留数字：UID 就是一串数字，让字母压根进不来，比事后报错友好。
@@ -132,16 +132,29 @@ fun ModuleContributionDialogMiuix(
                     modifier = Modifier.fillMaxWidth(),
                 )
 
-                GlassTextFieldOrFallback(
-                    glass = true,
-                    value = form.repoUrl,
-                    onValueChange = onRepoUrlChange,
-                    enabled = !form.isSubmitting,
-                    label = stringResource(R.string.module_contribution_repo_url),
-                    singleLine = true,
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                )
-                GlassTextFieldOrFallback(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    AppFloatingTextField(
+                        glass = true,
+                        value = form.repoUrl,
+                        onValueChange = onRepoUrlChange,
+                        enabled = !form.isSubmitting,
+                        label = stringResource(R.string.module_contribution_repo_url),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    if (form.repoAutoFilled) {
+                        Text(
+                            text = stringResource(R.string.module_repo_from_update_hint),
+                            style = MiuixTheme.textStyles.footnote1,
+                            color = colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.padding(horizontal = 4.dp),
+                        )
+                    }
+                }
+                AppFloatingTextField(
                     glass = true,
                     value = form.authorCoolapkUrl,
                     onValueChange = onAuthorCoolapkUrlChange,
@@ -150,7 +163,7 @@ fun ModuleContributionDialogMiuix(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = form.authorGithubUrl,
                     onValueChange = onAuthorGithubUrlChange,

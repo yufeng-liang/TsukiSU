@@ -40,6 +40,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback
 import com.sukisu.ultra.ui.component.dialog.ConfirmResult
@@ -59,7 +60,6 @@ import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -181,7 +181,7 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
             }
             if (installed) item(key = "args") {
                 AppCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), insideMargin = PaddingValues(16.dp)) {
-                    TextField(
+                    AppFloatingTextField(
                         value = argsDraft,
                         onValueChange = { argsDraft = it },
                         label = stringResource(R.string.kpm_detail_args),
@@ -203,11 +203,12 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                     if (!state.configSupported) {
                         Text(stringResource(R.string.kpm_detail_config_unsupported), style = MiuixTheme.textStyles.footnote1, color = colorScheme.error)
                     }
-                    TextField(
+                    AppFloatingTextField(
                         value = state.configText,
                         onValueChange = viewModel::updateConfig,
                         label = stringResource(R.string.kpm_detail_config_hint),
                         singleLine = false,
+                        maxLines = 12,
                         enabled = module != null && !state.isBusy && configEditable,
                         textStyle = MiuixTheme.textStyles.body2.copy(fontFamily = FontFamily.Monospace),
                         modifier = Modifier.fillMaxWidth().height(220.dp),

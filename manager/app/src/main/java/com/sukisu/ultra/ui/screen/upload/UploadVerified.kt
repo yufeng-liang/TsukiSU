@@ -30,6 +30,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.screen.modulerepo.coolapkImageHeadersFor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -64,20 +65,16 @@ private val avatarClient: OkHttpClient by lazy {
 }
 
 /**
- * 酷安图床的防盗链头。
+ * 酷安图床的请求头由 [coolapkImageHeadersFor] 统一提供（网页端 Service Worker 同款策略：
+ * 浏览器 UA + `Accept` 通配符，不带 Referer，避免 EdgeOne WAF 的 567 防盗链拦截）。
+ * 微博图床（`sinaimg.cn`）认的是自己的 Referer，单独保留。
  *
- * 酷安 CDN（`image.coolapk.com` 这类）只放行**浏览器** UA，裸 OkHttp 的默认 UA
- * （`okhttp/x.y.z`）会被挡成 403 —— 这正是「头像一直画不出来」的原因。口径照
- * coolapk-auto-post 的做法：浏览器 UA + `Referer: https://www.coolapk.com/`；
- * 微博图床（`sinaimg.cn`）认的是自己的 Referer。
- *
- * 只带这两个头：不模仿 App 指纹、不塞 Cookie。头像只是装饰，取不到就画占位圆，
+ * 只带必要头：不模仿 App 指纹、不塞 Cookie。头像只是装饰，取不到就画占位圆，
  * 不值得为它复制一套客户端伪装。
  */
 private const val AVATAR_USER_AGENT =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
         "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
-private const val COOLAPK_REFERER = "https://www.coolapk.com/"
 private const val WEIBO_REFERER = "https://weibo.com/"
 
 /**
@@ -101,19 +98,22 @@ internal fun secureAvatarUrl(raw: String): String {
     return url.newBuilder().scheme("https").build().toString()
 }
 
-/** 按图床选 Referer：微博图床只认自己的；其余（含酷安 CDN）统一给酷安首页。 */
-private fun avatarReferer(url: String): String {
+/** 按图床选请求头：酷安走统一图床策略；微博图床只认自己的 Referer。 */
+internal fun avatarHeaders(url: String): Map<String, String> {
     val host = url.toHttpUrlOrNull()?.host?.lowercase().orEmpty()
+    val coolapk = host == "coolapk.com" || host.endsWith(".coolapk.com")
+    if (coolapk) return coolapkImageHeadersFor(url)
     val weibo = host == "sinaimg.cn" || host.endsWith(".sinaimg.cn")
-    return if (weibo) WEIBO_REFERER else COOLAPK_REFERER
+    return mapOf(
+        "User-Agent" to AVATAR_USER_AGENT,
+        "Referer" to if (weibo) WEIBO_REFERER else "https://www.coolapk.com/",
+    )
 }
 
 private fun loadAvatar(url: String): ImageBitmap? = runCatching {
-    val request = Request.Builder()
-        .url(url)
-        .header("User-Agent", AVATAR_USER_AGENT)
-        .header("Referer", avatarReferer(url))
-        .build()
+    val requestBuilder = Request.Builder().url(url)
+    avatarHeaders(url).forEach { (name, value) -> requestBuilder.header(name, value) }
+    val request = requestBuilder.build()
     val bytes = avatarClient.newCall(request).execute().use { resp ->
         if (!resp.isSuccessful) return null
         val source = resp.body.source()

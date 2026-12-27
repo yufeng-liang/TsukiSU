@@ -176,6 +176,12 @@ fun AiPlusSheetMaterialContent(
                             onClick = onPickFile,
                         )
                     }
+                    MaterialText(
+                        text = stringResource(R.string.ai_plus_file_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                     if (imageStatusText != null) {
                         MaterialText(
                             text = imageStatusText,
@@ -350,7 +356,6 @@ fun AiPlusSheetMiuixContent(
     // 用 overlay 优先级压过 GlassBottomSheet 自己的返回处理器。
     OverlayNavigationBackHandler(
         onBack = {
-            android.util.Log.d("AiNavBack", "miuix overlay back page=$page")
             val previous = page.previousPage()
             if (previous != null) onPageChange(previous) else onDismiss()
         },
@@ -399,6 +404,12 @@ fun AiPlusSheetMiuixContent(
                             onClick = onPickFile,
                         )
                     }
+                    MiuixText(
+                        text = stringResource(R.string.ai_plus_file_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(horizontal = 4.dp),
+                    )
                     if (imageStatusText != null) {
                         MiuixText(
                             text = imageStatusText,

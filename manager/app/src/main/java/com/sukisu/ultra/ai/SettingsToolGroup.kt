@@ -17,8 +17,8 @@ import kotlinx.serialization.json.JsonPrimitive
  * 3. [AiToolContext.confirm] 弹卡。写操作一律 force = true、allowRemember = false：
  *    改设置是不可回滚的持久变更，不该出现「以后都别再问我」这种免打扰。
  *
- * root 为什么不放在统一入口：白名单里绝大多数键就是 SharedPreferences 的普通读写，
- * 不需要 root；只有 builtin_zygisk 走 ksud、设置动态壁纸（把选中文件搬进私有目录）才需要。
+ * root 为什么不放在统一入口：白名单里都是 SharedPreferences 的普通读写，不需要 root；
+ * 只有设置动态壁纸（把选中文件搬进私有目录）才需要。
  * 清除动态壁纸只删私有目录里的文件和偏好键，同样不需要 root。
  * 放在入口的后果是无 root 时整个设置域都改不了，而界面侧照样能改——同一台设备上
  * 助手和用户看到两种能力，比多写几行判断更容易误导。所以 root 检查下移到具体分支。
@@ -29,9 +29,6 @@ internal object SettingsToolGroup : AiToolGroup {
 
     private const val NO_SERVICE =
         "This manager build does not expose the settings service. Tell the user to update the manager app."
-
-    /** 白名单里唯一需要 root 的键：它走 ksud 改内核侧状态，不落 prefs。 */
-    private const val ROOT_ONLY_KEY = "builtin_zygisk"
 
     override val tools: List<AiToolSpec> = listOf(
         AiToolSpec(
@@ -52,8 +49,8 @@ internal object SettingsToolGroup : AiToolGroup {
         ),
         AiToolSpec(
             name = "settings_write",
-            description = "Change one manager setting. Needs the settings capability; root is required only " +
-                "for the builtin_zygisk key, other keys are plain SharedPreferences writes. Always " +
+            description = "Change one manager setting. Needs the settings capability; every key is a plain " +
+                "SharedPreferences write and works without root. Always " +
                 "asks the user first because the change persists. Returns the value read back after " +
                 "writing, which may differ from the requested value when the manager clamps it.",
             parameters = AiTools.objectSchema(
@@ -110,15 +107,12 @@ internal object SettingsToolGroup : AiToolGroup {
         return service.read(keys)
     }
 
-    // ---------- 写：能力 → root → 弹卡 ----------
+    // ---------- 写：能力 → 弹卡 ----------
 
     private suspend fun write(context: AiToolContext): String {
         context.requireCapability(AiCapability.SETTINGS)
         val service = context.host.settings ?: return NO_SERVICE
         val key = context.args.requiredString("key").trim()
-        // 只有走 ksud 的那一项需要 root；其余键都是 SharedPreferences 普通读写。
-        // 判断写在读快照之前，免得为一次注定被拒的写入先跑一遍读。
-        if (key == ROOT_ONLY_KEY) context.requireRoot()
         val value = context.args.requiredString("value").trim()
         // 未知键在弹卡之前就拦掉：不要为一个注定失败的写入去打扰用户。
         // 结构化判定走宿主的 isWritable，不再匹配回读文本里的自然语言报错，避免文案一改就漏判。

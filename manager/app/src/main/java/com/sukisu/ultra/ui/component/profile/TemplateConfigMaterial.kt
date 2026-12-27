@@ -86,7 +86,7 @@ fun TemplateConfigMaterial(
         )
     }
 
-    val selectedTemplateName = template.ifEmpty { "None" }
+    val selectedTemplateName = template.ifEmpty { stringResource(R.string.profile_none) }
 
     SegmentedColumn(
         modifier = Modifier.padding(horizontal = 16.dp),

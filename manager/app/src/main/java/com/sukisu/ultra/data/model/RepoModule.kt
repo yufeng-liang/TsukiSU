@@ -176,4 +176,6 @@ data class RepoModule(
     val alternateSourceNames: List<String> = emptyList(),
     val mmrl: MmrlModuleInfo? = null,
     val registry: RegistryModuleInfo? = null,
+    /** 索引里记录的模块更新地址（module.prop 的 `updateJson`）；投稿预填源码仓库时作兜底。 */
+    val updateJson: String = "",
 )

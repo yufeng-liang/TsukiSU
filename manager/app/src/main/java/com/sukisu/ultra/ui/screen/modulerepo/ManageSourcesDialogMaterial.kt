@@ -17,8 +17,8 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import com.sukisu.ultra.ui.component.material.HapticSwitch
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -220,10 +220,10 @@ fun ManageSourcesDialogMaterial(
                     HorizontalDivider(thickness = 0.5.dp)
                 }
 
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
-                    label = { Text(stringResource(R.string.module_repo_source_url_label)) },
+                    label = stringResource(R.string.module_repo_source_url_label),
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
                 )
@@ -276,10 +276,10 @@ private fun RenameSourceDialogMaterial(
         onDismissRequest = onDismissRequest,
         title = { Text(stringResource(R.string.module_repo_rename_source)) },
         text = {
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = nameInput,
                 onValueChange = { nameInput = it },
-                label = { Text(stringResource(R.string.module_repo_source_name)) },
+                label = stringResource(R.string.module_repo_source_name),
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
             )

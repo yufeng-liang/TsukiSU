@@ -27,6 +27,48 @@ class ModuleRepoApiTest {
     }
 
     @Test
+    fun repoReadmeUrlsPreferHeadDefaultBranch() {
+        assertEquals(
+            listOf(
+                "https://raw.githubusercontent.com/LSPosed/LSPosed/HEAD/README.md",
+                "https://raw.githubusercontent.com/LSPosed/LSPosed/main/README.md",
+                "https://raw.githubusercontent.com/LSPosed/LSPosed/master/README.md",
+            ),
+            repoReadmeRawUrls("LSPosed/LSPosed"),
+        )
+    }
+
+    @Test
+    fun readmeRequestUrlsOnlyAddMirrorsWhenAllowedAndGithubHosted() {
+        val raw = "https://raw.githubusercontent.com/LSPosed/LSPosed/HEAD/README.md"
+        assertEquals(
+            listOf(
+                raw,
+                "https://gh-proxy.org/$raw",
+                "https://gh-proxy.com/$raw",
+            ),
+            readmeRequestUrls(raw, allowMirror = true),
+        )
+        assertEquals(listOf(raw), readmeRequestUrls(raw, allowMirror = false))
+
+        val thirdParty = "https://example.com/README.md"
+        assertEquals(listOf(thirdParty), readmeRequestUrls(thirdParty, allowMirror = true))
+    }
+
+    @Test
+    fun readmeBaseUrlKeepsBranchDirectoryForRelativeImages() {
+        assertEquals(
+            "https://raw.githubusercontent.com/LSPosed/LSPosed/HEAD/",
+            readmeBaseUrlOf("https://raw.githubusercontent.com/LSPosed/LSPosed/HEAD/README.md"),
+        )
+        assertEquals(
+            "https://raw.githubusercontent.com/o/r/main/docs/",
+            readmeBaseUrlOf("https://raw.githubusercontent.com/o/r/main/docs/README.md"),
+        )
+        assertEquals(null, readmeBaseUrlOf("README.md"))
+    }
+
+    @Test
     fun parseGithubReleasesKeepsZipAssetsAndChangelogBody() {
         val json = """
             [
@@ -130,6 +172,89 @@ class ModuleRepoApiTest {
         val extra = merged[1]
         assertEquals(0L, extra.versionCode)
         assertEquals("older notes", extra.descriptionHTML)
+    }
+
+    @Test
+    fun parseCommunityStaticReadmeKeepsTextAndSafeBaseUrl() {
+        val hit = parseCommunityStaticReadmeJson(
+            """
+            {
+              "ok": true,
+              "id": "demo",
+              "text": "# Demo\n\n| A | B |\n| --- | --- |\n| 1 | 2 |",
+              "baseUrl": "https://raw.githubusercontent.com/demo/repo/HEAD/"
+            }
+            """.trimIndent()
+        )
+        assertEquals("# Demo\n\n| A | B |\n| --- | --- |\n| 1 | 2 |", hit?.first)
+        assertEquals("https://raw.githubusercontent.com/demo/repo/HEAD/", hit?.second)
+
+        assertEquals(null, parseCommunityStaticReadmeJson("""{"ok":false,"text":"# x"}"""))
+        assertEquals(null, parseCommunityStaticReadmeJson("""{"ok":true,"text":"   "}"""))
+    }
+
+    @Test
+    fun parseCommunityStaticReleasesAcceptsSchema2WithZipAssets() {
+        val json = """
+            {
+              "ok": true,
+              "schema": 2,
+              "releases": [
+                {
+                  "tag_name": "v2.2.3",
+                  "name": "2.2.3",
+                  "body": "fixes",
+                  "prerelease": false,
+                  "published_at": "2026-12-18T13:53:17Z",
+                  "html_url": "https://github.com/LSPosed/LSPosed/releases/tag/v2.2.3",
+                  "assets": [
+                    {
+                      "name": "LSPosed-v2.2.3.zip",
+                      "browser_download_url": "https://github.com/LSPosed/LSPosed/releases/download/v2.2.3/LSPosed-v2.2.3.zip",
+                      "size": 2048,
+                      "download_count": 3,
+                      "digest": "sha256:beef"
+                    },
+                    {
+                      "name": "checksums.txt",
+                      "browser_download_url": "https://github.com/LSPosed/LSPosed/releases/download/v2.2.3/checksums.txt",
+                      "size": 10,
+                      "download_count": 1
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val releases = parseCommunityStaticReleasesJson(json)
+
+        assertEquals(1, releases?.size)
+        val rel = releases!!.single()
+        assertEquals("v2.2.3", rel.tagName)
+        assertEquals("2.2.3", rel.name)
+        assertEquals("fixes", rel.descriptionHTML)
+        assertEquals("https://github.com/LSPosed/LSPosed/releases/tag/v2.2.3", rel.changelogUrl)
+        assertEquals(1, rel.assets.size)
+        assertEquals("LSPosed-v2.2.3.zip", rel.assets.single().name)
+        assertEquals("https://github.com/LSPosed/LSPosed/releases/download/v2.2.3/LSPosed-v2.2.3.zip", rel.assets.single().downloadUrl)
+        assertEquals("sha256:beef", rel.assets.single().sha256)
+    }
+
+    @Test
+    fun parseCommunityStaticReleasesRejectsOldSchemaAndFailedSnapshots() {
+        assertEquals(
+            null,
+            parseCommunityStaticReleasesJson("""{"ok":true,"releases":[{"tag_name":"v1"}]}"""),
+        )
+        assertEquals(
+            null,
+            parseCommunityStaticReleasesJson("""{"ok":true,"schema":1,"releases":[]}"""),
+        )
+        assertEquals(
+            null,
+            parseCommunityStaticReleasesJson("""{"ok":false,"schema":2,"releases":[]}"""),
+        )
     }
 
     @Test

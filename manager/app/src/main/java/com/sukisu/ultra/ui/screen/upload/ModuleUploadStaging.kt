@@ -6,6 +6,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.sukisu.ultra.data.backup.StagingArea
+import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.util.ModuleProp
 import com.sukisu.ultra.ui.util.ModulePropInfo
@@ -174,6 +175,7 @@ object ModuleUploadStaging {
             staged.delete()
             return Result.Failed
         }
+        val inferredRepo = GitHubRepoAddress.fromUpdateJson(meta.updateJson).orEmpty()
         return Result.Ok(
             UploadZip(
                 path = staged.absolutePath,
@@ -186,6 +188,11 @@ object ModuleUploadStaging {
                 description = meta.description,
                 sha256 = sha,
                 sizeBytes = staged.length(),
+                // 模块的更新地址（module.prop 的 updateJson）能看出 GitHub 仓库时预填源码仓库，
+                // 并记下来源标记：索引里已登记仓库时能认出这是可被覆盖的自动值，界面据此显示核对提示。
+                repoUrl = inferredRepo,
+                updateJson = meta.updateJson,
+                repoFromUpdate = inferredRepo,
             )
         )
     }
@@ -217,4 +224,35 @@ object ModuleUploadStaging {
         author = zip.author,
         description = zip.description,
     )
+}
+
+/**
+ * 「从 GitHub 仓库获取」（repo-import）远程包的标记。
+ *
+ * 与本地 SAF 挑入的 [UploadZip] 不同：这枚 zip 由 modules-repo 的 GitHub Actions
+ * 在服务端下载、校验、归档，**本机没有任何文件**。因此：
+ * - [UploadZip.remote] 非空的条目，所有读盘 / 落盘 / 删除 / 分片路径都必须先判空，
+ *   绝不能对它调用 `File(path)` 上的读删操作；
+ * - 草稿（[ModuleUploadDraft]）不持久化远程项，进程重启后丢弃，重新获取即可；
+ * - [ticket] 是 Worker 签发的 32 位 hex 票据，同时是 status.json 分支名与提交凭据。
+ *
+ * [sha256] / [size] 来自 ready 状态文件（Actions 实算），只用于展示与本地判据，
+ * 真正的校验在 Worker submit 时从 status.json 复核，客户端声明值不被信任。
+ */
+data class RemoteZip(
+    val ticket: String,
+    val repoUrl: String,
+    val sha256: String,
+    val size: Long,
+) {
+    companion object {
+        /**
+         * 远程项在 [UploadZip.path] 里使用的合成身份键前缀（不是文件路径）。
+         * 用唯一键而不是空串：图标墙 / 选中态 / 表单更新都按 path 索引，
+         * 空串会让「追加第二枚远程包」时两个条目撞键。
+         */
+        const val PATH_PREFIX = "remote:"
+
+        fun pathKey(ticket: String): String = PATH_PREFIX + ticket
+    }
 }

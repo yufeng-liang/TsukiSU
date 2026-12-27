@@ -4,6 +4,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.ModuleContributionRules
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.ResponseBody.Companion.toResponseBody
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
@@ -92,6 +93,56 @@ class ModuleContributionTest {
         assertEquals(CheckStatus.UNKNOWN, statusOf(500, """{"status":"new"}"""))
         assertEquals(CheckStatus.UNKNOWN, statusOf(404, """{"status":"new"}"""))
         assertEquals(CheckStatus.UNKNOWN, statusOf(302, """{"status":"new"}"""))
+    }
+
+    // ── checkBatch（POST /check）results 解析与回落匹配 ─────────────────────
+
+    private fun batchResults(body: String, requested: Map<String, Long>) =
+        ModuleContribution.parseCheckResults(JSONObject(body), requested)
+
+    @Test
+    fun `batch results read snake_case version_code and matching row wins over last write`() {
+        // Worker POST /check 回 snake_case `version_code`；同一 id 出现两条（请求版本在前、
+        // 旧版本在后）时，与请求 vc 匹配的那条必须落位，不能被后写的旧版本答案静默覆盖。
+        val parsed = batchResults(
+            """{"results":[
+              {"id":"alpha","version_code":120,"status":"version_update",
+               "update_eligible":false,"reason":"not owner"},
+              {"id":"alpha","version_code":110,"status":"recorded",
+               "update_eligible":true}
+            ]}""",
+            mapOf("alpha" to 120L),
+        )
+        val answer = parsed.getValue("alpha")
+        assertEquals(CheckStatus.VERSION_UPDATE, answer.status)
+        assertEquals(UpdateEligibility.NOT_MINE, answer.eligibility)
+        assertEquals("not owner", answer.reason)
+    }
+
+    @Test
+    fun `batch results fall back to camelCase versionCode and string numbers`() {
+        val parsed = batchResults(
+            """{"results":[
+              {"id":"beta","versionCode":"77","status":"new","update_eligible":null},
+              {"id":"gamma","version_code":88,"status":"recorded"}
+            ]}""",
+            mapOf("beta" to 77L, "gamma" to 88L),
+        )
+        assertEquals(CheckStatus.NEW, parsed.getValue("beta").status)
+        // 显式 null 与缺键都算「没答案」，不能被 optBoolean 误判成 NOT_MINE。
+        assertEquals(UpdateEligibility.UNKNOWN, parsed.getValue("beta").eligibility)
+        assertEquals(CheckStatus.RECORDED, parsed.getValue("gamma").status)
+    }
+
+    @Test
+    fun `batch results missing array is empty and blank id skipped unknown status degrades`() {
+        assertTrue(batchResults("""{}""", mapOf("alpha" to 1L)).isEmpty())
+        val parsed = batchResults(
+            """{"results":[{"id":"  ","status":"new"},{"id":"alpha","status":"weird"}]}""",
+            mapOf("alpha" to 1L),
+        )
+        assertEquals(1, parsed.size)
+        assertEquals(CheckStatus.UNKNOWN, parsed.getValue("alpha").status)
     }
 
     // ── submitModule 的解析 ─────────────────────────────────────────────────
@@ -484,6 +535,28 @@ class ModuleContributionTest {
         override fun resumeWith(result: Result<Any?>) = Unit
     }
 
+    // ── repo-import status.json 解析 ───────────────────────────────────────
+
+    @Test
+    fun `repo import done status reads pr from nested result`() {
+        val status = ModuleContribution.parseRepoImportStatusBody(
+            """{"state":"done","ticket":"0123456789abcdef0123456789abcdef","result":{"pr":"https://github.com/SukiSU-Community/modules-repo/pull/42"}}"""
+        )
+        assertEquals("done", status?.state)
+        assertEquals("https://github.com/SukiSU-Community/modules-repo/pull/42", status?.pr)
+    }
+
+    @Test
+    fun `repo import status keeps top level pr fallback and rejects missing state`() {
+        assertEquals(
+            "https://github.com/o/r/pull/7",
+            ModuleContribution.parseRepoImportStatusBody(
+                """{"state":"done","pr":"https://github.com/o/r/pull/7"}"""
+            )?.pr,
+        )
+        assertNull(ModuleContribution.parseRepoImportStatusBody("""{"result":{"pr":"x"}}"""))
+    }
+
     // ── submitModule 的本地「文件变了」对比 ─────────────────────────────────
 
     @Test
@@ -520,6 +593,37 @@ class ModuleContributionTest {
         assertFalse(result.ok)
         assertEquals(text(R.string.module_upload_zip_missing), result.message)
         assertNotEquals(text(R.string.module_upload_zip_changed), result.message)
+    }
+
+    @Test
+    fun `repo import raw status url uses unique encoded path variants that decode to the same file`() {
+        val ticket = "0123456789abcdef0123456789abcdef"
+        val canonical = "https://raw.githubusercontent.com/SukiSU-Community/modules-repo/import-$ticket/status.json"
+        val urls = (1L..200L).map { ModuleContribution.repoImportStatusRawUrl(ticket, it) }
+        assertEquals("200 次轮询应得到 200 个不同路径变体", 200, urls.toSet().size)
+        urls.forEach { url ->
+            assertFalse("不应依赖会被 Fastly 忽略的查询串: $url", url.contains('?'))
+            assertTrue("变体应包含 percent-encoding: $url", url.contains('%'))
+            assertEquals(canonical, java.net.URLDecoder.decode(url, "UTF-8"))
+        }
+        // 完整变体空间互不重复（4092 个）。
+        val all = (1L..4092L).map { ModuleContribution.repoImportStatusRawUrl(ticket, it) }
+        assertEquals(4092, all.toSet().size)
+        // 越界/负数也归一到合法变体。
+        assertEquals(
+            ModuleContribution.repoImportStatusRawUrl(ticket, 1L),
+            ModuleContribution.repoImportStatusRawUrl(ticket, 1L + 4092L),
+        )
+        assertEquals(
+            ModuleContribution.repoImportStatusRawUrl(ticket, 4092L),
+            ModuleContribution.repoImportStatusRawUrl(ticket, 0L),
+        )
+    }
+
+    @Test
+    fun `next repo import status variant stays distinct across short polling window`() {
+        val variants = (1..180).map { ModuleContribution.nextRepoImportStatusVariant() }
+        assertEquals(180, variants.toSet().size)
     }
 
     /** 反射调用私有的 suspend [ModuleContribution.submitModule]（本文件既有的测试手法）。 */

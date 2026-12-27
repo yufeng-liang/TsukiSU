@@ -45,8 +45,13 @@ object RepoIndexCache {
     /** 磁盘快照保留 7 天，过期视为没有缓存。 */
     private const val TTL_MS = 7L * 24 * 60 * 60 * 1000
 
-    /** 快照结构版本；旧版本解析不出就整份丢弃。 */
-    private const val SCHEMA_VERSION = 1
+    /**
+     * 快照结构版本；旧版本解析不出就整份丢弃。
+     *
+     * v2：模块新增 `updateJson`（投稿时从更新地址推断源码仓库的兜底线索），
+     * 旧快照没有该键，升版本让旧缓存直接重拉而不是带着空字段继续用。
+     */
+    private const val SCHEMA_VERSION = 2
 
     private const val KEY_SCHEMA = "schemaVersion"
     private const val KEY_SAVED_AT = "savedAt"
@@ -136,6 +141,7 @@ object RepoIndexCache {
         json.put("authorCoolapkUrl", m.authorCoolapkUrl)
         json.put("authorGithubUrl", m.authorGithubUrl)
         json.put("repoUrl", m.repoUrl)
+        json.put("updateJson", m.updateJson)
         json.put("repoVerified", m.repoVerified)
         json.put("verified", m.verified)
         json.put("repoCheckedAt", m.repoCheckedAt)
@@ -330,6 +336,7 @@ object RepoIndexCache {
             authorCoolapkUrl = j.optString("authorCoolapkUrl", ""),
             authorGithubUrl = j.optString("authorGithubUrl", ""),
             repoUrl = j.optString("repoUrl", ""),
+            updateJson = j.optString("updateJson", ""),
             repoVerified = j.optBoolean("repoVerified", false),
             verified = j.optBoolean("verified", false),
             repoCheckedAt = j.optLong("repoCheckedAt", 0L),

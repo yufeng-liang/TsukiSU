@@ -18,11 +18,14 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Card
@@ -34,6 +37,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchColors
 import androidx.compose.material3.SwitchDefaults
@@ -55,11 +59,13 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.graphics.Shape
@@ -67,12 +73,14 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -88,7 +96,11 @@ import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.basic.ToolbarPosition
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Next
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.MiuixPopupUtils.Companion.MiuixPopupHost
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
@@ -590,6 +602,115 @@ internal fun rememberAiConfirmDialog(
     return handle
 }
 
+/** 首页与帮助页 AI 入口共用的箭头（MIUIX）。iconOnly=true 时只画 Logo Blend 箭头（帮助页动态卡片用）。 */
+@Composable
+fun AiCardArrowMiuix(
+    modifier: Modifier = Modifier,
+    iconOnly: Boolean = false,
+    logoBlendModifier: Modifier = Modifier,
+) {
+    if (iconOnly) {
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = stringResource(R.string.ai_open_chat),
+            tint = MiuixTheme.colorScheme.onBackground,
+            modifier = modifier
+                .size(28.dp)
+                .then(logoBlendModifier),
+        )
+        return
+    }
+    Box(
+        modifier = modifier
+            .size(38.dp)
+            .clip(CircleShape)
+            .background(MiuixTheme.colorScheme.primary),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = stringResource(R.string.ai_open_chat),
+            tint = MiuixTheme.colorScheme.onPrimary,
+            modifier = Modifier.size(28.dp),
+        )
+    }
+}
+
+/** 首页与帮助页 AI 入口共用的箭头（Material 3）。iconOnly=true 时只画 Logo Blend 箭头。 */
+@Composable
+fun AiCardArrowMaterial(
+    modifier: Modifier = Modifier,
+    iconOnly: Boolean = false,
+    logoBlendModifier: Modifier = Modifier,
+) {
+    if (iconOnly) {
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = stringResource(R.string.ai_open_chat),
+            tint = MaterialTheme.colorScheme.onBackground,
+            modifier = modifier
+                .size(28.dp)
+                .then(logoBlendModifier),
+        )
+        return
+    }
+    Surface(
+        modifier = modifier,
+        shape = CircleShape,
+        color = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.ChevronRight,
+            contentDescription = stringResource(R.string.ai_open_chat),
+            modifier = Modifier
+                .padding(5.dp)
+                .size(28.dp),
+        )
+    }
+}
+
+/**
+ * 首页 AI 入口行尾箭头（MIUIX）：与设置页 ArrowPreference 行尾完全一致——
+ * `Next` 符号 Light 权重、10×16dp 视觉尺寸、`onSurfaceVariantActions` 着色并支持 RTL 翻转。
+ * 整卡可点，箭头本身不单独承载点击或语义描述。
+ */
+@Composable
+fun AiPreferenceArrowMiuix(modifier: Modifier = Modifier) {
+    val actionColor = MiuixTheme.colorScheme.onSurfaceVariantActions
+    val tintFilter = remember(actionColor) { ColorFilter.tint(actionColor) }
+    val layoutDirection = LocalLayoutDirection.current
+    val flipModifier = if (layoutDirection == LayoutDirection.Rtl) {
+        Modifier.graphicsLayer { scaleX = -1f }
+    } else {
+        Modifier
+    }
+    Image(
+        modifier = modifier
+            .size(width = 10.dp, height = 16.dp)
+            .wrapContentSize(unbounded = true)
+            .size(width = 12.dp, height = 32.dp)
+            .then(flipModifier),
+        painter = rememberSymbolPainter(MiuixIcons.Symbol.Next, weight = SymbolWeights.Light),
+        contentDescription = null,
+        colorFilter = tintFilter,
+    )
+}
+
+/**
+ * 首页 AI 入口行尾箭头（Material 3）：与设置页「关于」等 SegmentedListItem 行尾一致——
+ * 默认 24dp 的自动镜像 KeyboardArrowRight，颜色取当前内容色（LocalContentColor）。
+ */
+@Composable
+fun AiPreferenceArrowMaterial(modifier: Modifier = Modifier) {
+    Icon(
+        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+        contentDescription = null,
+        tint = LocalContentColor.current,
+        modifier = modifier.size(24.dp),
+    )
+}
+
 /**
  * AI 助手品牌标识：固定蓝紫渐变圆底 + 白色四角星。
  *
@@ -601,20 +722,41 @@ internal fun rememberAiConfirmDialog(
 fun AiAvatarImage(
     modifier: Modifier = Modifier,
     size: Dp = 24.dp,
+    ambient: Boolean = false,
+    ambientActive: Boolean = true,
 ) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(CircleShape)
-            .background(Brush.linearGradient(AiBrandGradient)),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_ai_assistant_logo),
-            contentDescription = null,
-            modifier = Modifier.fillMaxSize(0.82f),
-            tint = AiBrandStarColor,
-        )
+    if (ambient) {
+        // 首页 / 帮助页的动态入口：MIUIX OS3 动态背景，5 秒后停帧；星星本身也采样背景做 Logo Blend。
+        AiAmbientAvatar(
+            modifier = modifier,
+            size = size,
+            active = ambientActive,
+        ) { logoBlendModifier ->
+            Icon(
+                painter = painterResource(R.drawable.ic_ai_assistant_logo),
+                contentDescription = null,
+                modifier = Modifier
+                    .fillMaxSize(0.82f)
+                    .then(logoBlendModifier),
+                tint = AiBrandStarColor,
+            )
+        }
+    } else {
+        // 聊天历史头像保持静态品牌渐变，避免列表里常驻动态着色器。
+        Box(
+            modifier = modifier
+                .size(size)
+                .clip(CircleShape)
+                .background(Brush.linearGradient(AiBrandGradient)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_ai_assistant_logo),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(0.82f),
+                tint = AiBrandStarColor,
+            )
+        }
     }
 }
 

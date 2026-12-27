@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.res.stringResource
 import com.sukisu.ultra.R
+import java.util.Locale
 
 /**
  * 设置搜索索引里的一行。
@@ -18,8 +19,8 @@ import com.sukisu.ultra.R
  *
  * @param id       稳定标识，只用于列表 key 与埋点，别和 [anchor] 混用
  * @param titleRes 行标题，复用设置页上真正展示的字符串，避免索引与界面对不上
- * @param groupRes 所属一级页的标题，搜索结果按它分组
- * @param page     点击后进入哪张一级页，取值与 [SettingsSection.pageFor] 保持一致
+ * @param groupRes 所属二级设置页的标题，搜索结果按它分组
+ * @param page     点击后进入哪张二级页，取值与 [SettingsSection.pageFor] 保持一致
  * @param anchor   交给目标页滚动并高亮的锚点，取值来自 [SettingsSection]
  * @param summaryRes 一句话说明（可被搜索）；null 表示该项不提供摘要命中
  * @param aliases  中文俗名 / 俗称，以及常见英文叫法，用于别名命中
@@ -37,31 +38,88 @@ data class SettingsSearchEntry(
     val titleEn: String = "",
 )
 
-/** 命中分数：标题 3，分组 / 别名 / 英文 2，摘要 1；无命中返回 0。 */
-private fun scoreEntry(
-    title: String,
-    group: String,
-    summary: String?,
-    aliases: List<String>,
-    titleEn: String,
-    query: String,
-): Int {
-    var score = 0
-    if (title.contains(query, ignoreCase = true)) score += 3
-    if (group.contains(query, ignoreCase = true)) score += 2
-    for (alias in aliases) {
-        if (alias.contains(query, ignoreCase = true)) score += 2
-    }
-    if (titleEn.contains(query, ignoreCase = true)) score += 2
-    if (summary != null && summary.contains(query, ignoreCase = true)) score += 1
-    return score
-}
+/** 各字段基础权重：标题最高，别名/英文次之，摘要最低；分组只作排序加权，不单独决定命中。 */
+private const val TITLE_WEIGHT = 3
+private const val ALIAS_WEIGHT = 2
+private const val EN_WEIGHT = 2
+private const val SUMMARY_WEIGHT = 1
+private const val GROUP_WEIGHT = 1
+
+/** 已解析成纯文本的索引条目：Composable 负责把资源 ID 转成字符串，打分逻辑保持纯 Kotlin 便于单测。 */
+internal data class ResolvedEntry(
+    val entry: SettingsSearchEntry,
+    val title: String,
+    val group: String,
+    val summary: String?,
+)
 
 /** 内部打分结果：分数高的排前，同分保持索引原始顺序。 */
 private data class ScoredEntry(val entry: SettingsSearchEntry, val score: Int)
 
+private fun normalizeQuery(raw: String): String =
+    raw.trim().lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+
+private fun normalizeField(raw: String): String =
+    raw.lowercase(Locale.ROOT).filter { it.isLetterOrDigit() }
+
+/** 命中层级：3 精确，2 包含，1 子序列兜底（低权重容错），0 未命中。 */
+private fun matchTier(field: String, q: String): Int {
+    if (field.isEmpty() || q.isEmpty()) return 0
+    if (field == q) return 3
+    if (field.contains(q)) return 2
+    if (isSubsequence(q, field)) return 1
+    return 0
+}
+
+/** 单个字段按命中层级折算基础权重：子序列只给一半分，避免弱容错挤掉精确/包含命中。 */
+private fun scoreField(field: String, q: String, base: Int): Int = when (matchTier(normalizeField(field), q)) {
+    3 -> base + 1
+    2 -> base
+    1 -> (base * 0.5f).toInt().coerceAtLeast(1)
+    else -> 0
+}
+
+private fun scoreResolved(re: ResolvedEntry, q: String): Int {
+    var own = scoreField(re.title, q, TITLE_WEIGHT)
+    for (alias in re.entry.aliases) own += scoreField(alias, q, ALIAS_WEIGHT)
+    own += scoreField(re.entry.titleEn, q, EN_WEIGHT)
+    if (re.summary != null) own += scoreField(re.summary, q, SUMMARY_WEIGHT)
+    // 分组标题命中不单独纳入结果：条目自身标题/别名/英文/摘要都没命中时，分组再像也不保留。
+    if (own == 0) return 0
+    val groupBonus = if (matchTier(normalizeField(re.group), q) > 0) GROUP_WEIGHT else 0
+    return own + groupBonus
+}
+
+private fun isSubsequence(needle: String, haystack: String): Boolean {
+    if (needle.isEmpty()) return true
+    var matched = 0
+    for (ch in haystack) {
+        if (matched < needle.length && needle[matched] == ch) matched++
+        if (matched == needle.length) return true
+    }
+    return false
+}
+
+/** 纯打分/排序入口，供 Composable 与 JVM 单测共用。 */
+internal fun matchResolved(resolved: List<ResolvedEntry>, query: String): List<SettingsSearchEntry> {
+    val q = normalizeQuery(query)
+    if (q.isEmpty()) return resolved.map { it.entry }
+    val originalOrder = resolved.withIndex().associate { it.value.entry.id to it.index }
+    val scored = resolved.map { re -> ScoredEntry(re.entry, scoreResolved(re, q)) }
+        .filter { it.score > 0 }
+    return scored
+        .sortedWith(
+            compareByDescending<ScoredEntry> { it.score }
+                .thenBy { originalOrder[it.entry.id] ?: Int.MAX_VALUE },
+        )
+        .map { it.entry }
+}
+
 /**
- * 全量设置项索引，按一级页顺序排列：外观与语言 → 模块与扩展 → Root 与安全 → 诊断与维护。
+ * 全量二级设置项索引，按页面顺序排列：模块与扩展 → Root 与安全 → 诊断与帮助 → 关于。
+ *
+ * 设置一级页上的项（界面风格、语言、主题、备份、模块上传、关于入口）在一级页一眼就能看到，
+ * 不再收录；这里只列必须进二级页才能找到的设置。
  *
  * 两个硬约束，改索引时必须同时满足：
  * 1. [SettingsSearchEntry.anchor] 必须出现在 [SettingsSection.ALL] 里，否则 AI 助手拿它跳转时
@@ -72,61 +130,7 @@ private data class ScoredEntry(val entry: SettingsSearchEntry, val score: Int)
 object SettingsSearchIndex {
 
     val entries: List<SettingsSearchEntry> = listOf(
-        // ── 外观与语言 ──────────────────────────────────────────────────────────
-        // 主题商店入口已隐藏；「备份与恢复」从诊断与维护提级到这一组
-        SettingsSearchEntry(
-            id = "backup",
-            titleRes = R.string.backup_title,
-            groupRes = R.string.settings_section_appearance,
-            page = SettingsPage.APPEARANCE,
-            anchor = SettingsSection.BACKUP,
-            summaryRes = R.string.backup_entry_summary,
-            aliases = listOf("备份", "恢复", "backup", "restore", "snapshot"),
-            titleEn = "Backup & restore",
-        ),
-        SettingsSearchEntry(
-            id = "ui_mode",
-            titleRes = R.string.settings_ui_mode,
-            groupRes = R.string.settings_section_appearance,
-            page = SettingsPage.APPEARANCE,
-            anchor = SettingsSection.UI_MODE,
-            summaryRes = R.string.settings_ui_mode_summary,
-            aliases = listOf("界面风格", "皮肤", "miuix", "material", "ui skin"),
-            titleEn = "UI Style",
-        ),
-        SettingsSearchEntry(
-            id = "language",
-            titleRes = R.string.settings_language,
-            groupRes = R.string.settings_section_appearance,
-            page = SettingsPage.APPEARANCE,
-            anchor = SettingsSection.LANGUAGE,
-            summaryRes = R.string.settings_language_summary,
-            aliases = listOf("语言", "locale", "i18n", "translation"),
-            titleEn = "Language",
-        ),
-        SettingsSearchEntry(
-            id = "theme",
-            titleRes = R.string.settings_theme,
-            groupRes = R.string.settings_section_appearance,
-            page = SettingsPage.APPEARANCE,
-            anchor = SettingsSection.THEME,
-            summaryRes = R.string.settings_theme_summary,
-            aliases = listOf("主题", "配色", "颜色", "palette", "color scheme"),
-            titleEn = "Theme",
-        ),
-
         // ── 模块与扩展 ──────────────────────────────────────────────────────────
-        SettingsSearchEntry(
-            id = "module_upload",
-            titleRes = R.string.module_upload_entry_title,
-            // 这一行已经搬到一级页，分组标签不能再写「模块与扩展」，否则搜到的人会被指去页外
-            groupRes = R.string.settings,
-            page = SettingsPage.APPEARANCE,
-            anchor = SettingsSection.MODULE_UPLOAD,
-            summaryRes = R.string.module_upload_entry_summary,
-            aliases = listOf("模块上传", "上传模块", "upload module", "publish"),
-            titleEn = "Module upload",
-        ),
         SettingsSearchEntry(
             id = "module_share",
             titleRes = R.string.module_upload_after_install_title,
@@ -186,18 +190,6 @@ object SettingsSearchIndex {
             summaryRes = R.string.settings_auto_delete_module_zip_summary,
             aliases = listOf("删除模块压缩包", "zip cleanup", "install cleanup"),
             titleEn = "Delete module zip after install",
-        ),
-        // 这一行已经搬进「关于」页：page 必须跟 SettingsSection.pageFor 一致（ABOUT），
-        // 否则搜索页会把人送到维护页那个已经不存在的锚点上
-        SettingsSearchEntry(
-            id = "auto_delete_update_apk",
-            titleRes = R.string.settings_auto_delete_update_apk,
-            groupRes = R.string.settings_group_maintenance,
-            page = SettingsPage.ABOUT,
-            anchor = SettingsSection.AUTO_DELETE_UPDATE_APK,
-            summaryRes = R.string.settings_auto_delete_update_apk_summary,
-            aliases = listOf("保留安装包", "安装包清理", "apk cleanup", "installer"),
-            titleEn = "Don't keep the installer after updating",
         ),
 
         // ── Root 与安全 ─────────────────────────────────────────────────────────
@@ -302,25 +294,17 @@ object SettingsSearchIndex {
             titleEn = "Soft restart instead of reboot",
         ),
         SettingsSearchEntry(
-            id = "builtin_zygisk",
-            titleRes = R.string.settings_builtin_zygisk,
+            id = "zygisk_next",
+            titleRes = R.string.settings_zygisk_next,
             groupRes = R.string.settings_group_root_security,
             page = SettingsPage.ROOT_SECURITY,
-            anchor = SettingsSection.BUILTIN_ZYGISK,
-            summaryRes = R.string.settings_builtin_zygisk_summary,
-            aliases = listOf("zygisk", "内置 zygisk", "zygote inject"),
-            titleEn = "Built-in Zygisk",
-        ),
-        // 仪表盘行只在内置 Zygisk 打开时才渲染；索引照样保留，因为搜索要解决的是「找得到」，不是「此刻可见」。
-        SettingsSearchEntry(
-            id = "builtin_zygisk_dashboard",
-            titleRes = R.string.settings_builtin_zygisk_dashboard,
-            groupRes = R.string.settings_group_root_security,
-            page = SettingsPage.ROOT_SECURITY,
-            anchor = SettingsSection.BUILTIN_ZYGISK_DASHBOARD,
-            summaryRes = R.string.settings_builtin_zygisk_dashboard_summary,
-            aliases = listOf("zygisk 面板", "zygisk dashboard", "zygisk manager"),
-            titleEn = "BuiltZygisk Dashboard",
+            anchor = SettingsSection.ZYGISK_NEXT,
+            summaryRes = R.string.settings_zygisk_next_summary,
+            aliases = listOf(
+                "zygisk", "zygisk next", "rezygisk", "neozygisk",
+                "安装 zygisk", "下载 zygisk", "zygote inject",
+            ),
+            titleEn = "Zygisk Next",
         ),
         SettingsSearchEntry(
             id = "package_rename",
@@ -383,59 +367,65 @@ object SettingsSearchIndex {
             titleEn = "Uninstall",
         ),
         SettingsSearchEntry(
-            id = "about",
-            titleRes = R.string.about,
-            // 同上：关于是一级页末尾的独立卡片
-            groupRes = R.string.settings,
-            page = SettingsPage.APPEARANCE,
-            anchor = SettingsSection.ABOUT,
-            aliases = listOf("关于", "版本", "about", "version", "info"),
-            titleEn = "About",
+            id = "app_help",
+            titleRes = R.string.app_help_title,
+            groupRes = R.string.settings_group_maintenance,
+            page = SettingsPage.MAINTENANCE,
+            anchor = SettingsSection.HELP,
+            summaryRes = R.string.app_help_summary,
+            aliases = listOf("帮助", "教程", "使用说明", "术语", "名词", "help", "guide", "manual", "glossary"),
+            titleEn = "App help",
+        ),
+        // ── 关于 ────────────────────────────────────────────────────────────────
+        SettingsSearchEntry(
+            id = "check_update",
+            titleRes = R.string.settings_check_update,
+            groupRes = R.string.about,
+            page = SettingsPage.ABOUT,
+            anchor = SettingsSection.CHECK_UPDATE,
+            summaryRes = R.string.settings_check_update_summary,
+            aliases = listOf("更新检查", "升级", "update", "check update", "ota"),
+            titleEn = "Check for updates",
+        ),
+        SettingsSearchEntry(
+            id = "module_check_update",
+            titleRes = R.string.settings_module_check_update,
+            groupRes = R.string.about,
+            page = SettingsPage.ABOUT,
+            anchor = SettingsSection.MODULE_CHECK_UPDATE,
+            summaryRes = R.string.settings_check_update_summary,
+            aliases = listOf("模块更新", "更新模块", "module update", "update modules"),
+            titleEn = "Check for module updates",
+        ),
+        SettingsSearchEntry(
+            id = "auto_delete_update_apk",
+            titleRes = R.string.settings_auto_delete_update_apk,
+            groupRes = R.string.about,
+            page = SettingsPage.ABOUT,
+            anchor = SettingsSection.AUTO_DELETE_UPDATE_APK,
+            summaryRes = R.string.settings_auto_delete_update_apk_summary,
+            aliases = listOf("保留安装包", "安装包清理", "apk cleanup", "installer"),
+            titleEn = "Don't keep the installer after updating",
         ),
     )
 
     /**
-     * 按锚点查回索引项。外部传进来的可能是别名、带空格或大写写法，
-     * 先用 [SettingsSection.normalize] 归一化再比对，查不到返回 null 交给调用方兜底。
-     */
-    fun entryForAnchor(anchor: String): SettingsSearchEntry? {
-        val id = SettingsSection.normalize(anchor)
-        return entries.firstOrNull { it.anchor == id }
-    }
-
-    /**
-     * 按关键字过滤并排序：命中标题 / 分组 / 别名 / 英文 / 摘要中任一项即保留，
-     * 命中分数高的排前，同分保持索引原始顺序。
+     * 按关键字过滤并排序：命中标题 / 别名 / 英文 / 摘要中任一项即保留，
+     * 分组标题命中只作低权重排序加权；命中分数高的排前，同分保持索引原始顺序。
      *
-     * 这里用 for 循环而不是 filter/map，是因为 stringResource 只能在 @Composable 作用域里
-     * 调用，普通集合 lambda 里拿不到资源字符串。索引规模只有几十项，逐帧重算的代价可接受。
+     * stringResource 只能在 @Composable 作用域里调用，这里先把资源字符串解析成
+     * [ResolvedEntry]，打分排序走纯 Kotlin 的 [matchResolved]，便于单测覆盖。
      */
     @Composable
     fun match(entries: List<SettingsSearchEntry>, query: String): List<SettingsSearchEntry> {
-        val q = query.trim()
-        if (q.isEmpty()) return entries
-        val originalOrder = entries.withIndex().associate { it.value.id to it.index }
-        val scored = entries.map { entry ->
-            val title = stringResource(entry.titleRes)
-            val group = stringResource(entry.groupRes)
-            val summary = entry.summaryRes?.let { stringResource(it) }
-            ScoredEntry(
+        val resolved = entries.map { entry ->
+            ResolvedEntry(
                 entry = entry,
-                score = scoreEntry(
-                    title = title,
-                    group = group,
-                    summary = summary,
-                    aliases = entry.aliases,
-                    titleEn = entry.titleEn,
-                    query = q,
-                ),
+                title = stringResource(entry.titleRes),
+                group = stringResource(entry.groupRes),
+                summary = entry.summaryRes?.let { stringResource(it) },
             )
-        }.filter { it.score > 0 }
-        return scored
-            .sortedWith(
-                compareByDescending<ScoredEntry> { it.score }
-                    .thenBy { originalOrder[it.entry.id] ?: Int.MAX_VALUE },
-            )
-            .map { it.entry }
+        }
+        return matchResolved(resolved, query)
     }
 }

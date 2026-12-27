@@ -24,7 +24,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.screen.susfs.util.AppInfoCache
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -297,14 +297,14 @@ fun AddPathDialogMiuix(
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    GlassTextFieldOrFallback(
+                    AppFloatingTextField(
                         glass = true,
                         value = newPath,
                         onValueChange = { newPath = it },
                         label = stringResource(labelRes),
-                        useLabelAsPlaceholder = true,
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = !isLoading
+                        enabled = !isLoading,
+                        singleLine = true
                     )
 
                     Row(
@@ -443,12 +443,11 @@ fun AddKstatStaticallyDialogMiuix(
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    GlassTextFieldOrFallback(
+                    AppFloatingTextField(
                         glass = true,
                         value = newKstatPath,
                         onValueChange = { newKstatPath = it },
                         label = stringResource(R.string.file_or_directory_path_label),
-                        useLabelAsPlaceholder = true,
                         modifier = Modifier.fillMaxWidth(),
                         enabled = !isLoading,
                         singleLine = true
@@ -579,12 +578,11 @@ private fun KstatNumberFieldMiuix(
     enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    GlassTextFieldOrFallback(
+    AppFloatingTextField(
         glass = true,
         value = value,
         onValueChange = onValueChange,
         label = label,
-        useLabelAsPlaceholder = true,
         modifier = modifier,
         enabled = enabled,
         singleLine = true,

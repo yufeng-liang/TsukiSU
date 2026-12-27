@@ -162,19 +162,24 @@ fun HomePager(
         },
     )
 
-    when (LocalUiMode.current) {
-        UiMode.Miuix -> HomePagerMiuix(
-            state = state,
-            actions = actions,
-            bottomInnerPadding = bottomInnerPadding,
-            isCurrentPage = isCurrentPage,
-        )
+    val pageVisible = com.sukisu.ultra.ai.LocalAiAmbientVisible.current && isCurrentPage
+    androidx.compose.runtime.CompositionLocalProvider(
+        com.sukisu.ultra.ai.LocalAiAmbientVisible provides pageVisible,
+    ) {
+        when (LocalUiMode.current) {
+            UiMode.Miuix -> HomePagerMiuix(
+                state = state,
+                actions = actions,
+                bottomInnerPadding = bottomInnerPadding,
+                isCurrentPage = isCurrentPage,
+            )
 
-        UiMode.Material -> HomePagerMaterial(
-            state = state,
-            actions = actions,
-            bottomInnerPadding = bottomInnerPadding,
-        )
+            UiMode.Material -> HomePagerMaterial(
+                state = state,
+                actions = actions,
+                bottomInnerPadding = bottomInnerPadding,
+            )
+        }
     }
 }
 

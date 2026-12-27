@@ -21,6 +21,8 @@ import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.ContributionText
 import com.sukisu.ultra.ui.util.SubmitResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
@@ -45,6 +47,16 @@ class ModuleContributionController internal constructor(
 
     private val statuses = mutableStateOf<Map<String, CheckStatus>>(emptyMap())
     private val inFlight = mutableSetOf<String>()
+
+    /**
+     * 待查询的模块：同一帧里列表可见行会连续调用 [ensureChecked]，
+     * 先在 [CHECK_BATCH_WINDOW_MS] 窗口内攒起来，再合并成一次
+     * [ModuleContributionEntry.checkBatch] 调用（Task H 起本地静态快照判定优先，
+     * 合并主要为了共用一次索引/ownership 快照加载；只有静态答不了的枚才回落 POST /check，
+     * 每批最多 8 枚），避免一行一个请求把网络与 Worker 额度打爆。
+     */
+    private val pendingChecks = LinkedHashMap<String, Module>()
+    private var checkFlushJob: Job? = null
 
     /** 开关状态。为 false 时所有入口一起消失。 */
     var enabled by mutableStateOf(readEnabled(settings))
@@ -96,19 +108,40 @@ class ModuleContributionController internal constructor(
      * 也不受 composition 生命周期约束。
      *
      * 只在 [enabled] 为真时发起；结果只落在内存里，状态刷新就重来——
-     * 缓存持久化会让"这个模块已经被收录了"这件事在用户重启 App 之前一直生效，
-     * 而索引是随时在变的。
+     * 底层判定优先读 data/pub 静态快照在本地完成（Task H，见
+     * [com.sukisu.ultra.ui.util.ModulePubData]），静态索引不可用或归属需要 Worker 对账时
+     * 才回落 POST /check；同时复用 [com.sukisu.ultra.ui.screen.upload.ModuleUploadCheckCache]
+     * 的 30 分钟磁盘缓存，所以进程重启或从上传页回来时同一模块+版本不会重复再问一次。
+     * 这里的 120ms 攒批窗口保留：把同一屏的多个模块合并成一次本地快照读取/一批回落请求。
      */
     internal fun ensureChecked(module: Module) {
         if (!gateOpen) return
         val key = statusKey(module)
         if (statuses.value.containsKey(key) || !inFlight.add(key)) return
-        scope.launch {
-            val status = ModuleContributionEntry.check(module)
-            if (status != null) {
-                statuses.value = statuses.value + (key to status)
+        pendingChecks[key] = module
+        if (checkFlushJob?.isActive == true) return
+        checkFlushJob = scope.launch {
+            // 稍等一个很短的窗口，让同一屏的其余模块也排进来。
+            delay(CHECK_BATCH_WINDOW_MS)
+            while (pendingChecks.isNotEmpty()) {
+                val batch = pendingChecks.values.toList()
+                pendingChecks.clear()
+                try {
+                    val results = ModuleContributionEntry.checkBatch(batch)
+                    if (results.isNotEmpty()) {
+                        val next = statuses.value.toMutableMap()
+                        for ((k, status) in results) {
+                            if (status != null) next[k] = status
+                        }
+                        statuses.value = next
+                    }
+                } finally {
+                    // 没问出来的（null/失败）也从 inFlight 放行，下次重组还能重试。
+                    for (m in batch) inFlight.remove(statusKey(m))
+                }
+                // 请求期间新入队的模块继续在同一个任务里处理；空队列直接结束。
+                if (pendingChecks.isNotEmpty()) delay(CHECK_BATCH_WINDOW_MS)
             }
-            inFlight.remove(key)
         }
     }
 
@@ -136,7 +169,10 @@ class ModuleContributionController internal constructor(
         if (!enabled) return
         scope.launch {
             val zip = ModuleContributionEntry.stageZip(module) ?: return@launch
-            val meta = ModuleContributionEntry.readProp(zip)
+            val prop = ModuleContributionEntry.readProp(zip)
+            // 包内 module.prop 没写 updateJson 时用管理器读到的模块信息兜底，尽量别漏掉更新地址。
+            val meta = prop?.takeIf { it.updateJson.isNotBlank() || module.updateJson.isBlank() }
+                ?: prop?.copy(updateJson = module.updateJson)
             dialog.open(zip, meta)
         }
     }
@@ -146,6 +182,9 @@ class ModuleContributionController internal constructor(
     private fun statusKey(module: Module): String = "${module.id}:${module.versionCode}"
 
     private companion object {
+        /** 合并收录查询的攒批窗口：同一屏的 `LaunchedEffect` 几乎同时触发，120ms 足够收齐。 */
+        const val CHECK_BATCH_WINDOW_MS = 120L
+
         /** 读开关本身也可能炸（SharedPreferences 拿不到时）；炸了按"关"处理，宁可不打扰。
          *  投稿功能风险未解决全量下线期间（[ModuleContributionPrefs.SUSPENDED]），无论开关存什么一律按关。 */
         fun readEnabled(settings: SettingsRepository): Boolean =

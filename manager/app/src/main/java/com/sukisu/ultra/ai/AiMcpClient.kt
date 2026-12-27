@@ -10,9 +10,10 @@ import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -553,11 +554,9 @@ object AiMcpClient {
             val request = buildRequest(server, currentUrl, currentSession, payload, attachCustom)
             val requestHadSession = currentSession?.id != null
             val call = http.newCall(request)
-            // 协程取消时同步取消 OkHttp 调用，避免阻塞的 execute() 拖住取消流程。
-            val job = currentCoroutineContext()[Job]
-            val handle = job?.invokeOnCompletion { cause ->
-                if (cause is CancellationException) call.cancel()
-            }
+            // 协程取消时立刻取消 OkHttp 调用：invokeOnCompletion 要等阻塞的 execute() 返回才回调，
+            // 取消时根本等不到，服务器挂住的长请求会把已取消的协程继续拖住。
+            val cancelWatcher = CoroutineScope(currentCoroutineContext()).cancelCallOnCancel(call)
             try {
                 call.execute().use { response ->
                     if (response.code in REDIRECT_CODES) {
@@ -624,8 +623,12 @@ object AiMcpClient {
                     }
                     return RpcResponse(body, response.header(SESSION_HEADER))
                 }
+            } catch (error: IOException) {
+                // call.cancel() 触发的 IOException 属于取消，转成 CancellationException 让上层收手。
+                currentCoroutineContext().ensureActive()
+                throw error
             } finally {
-                handle?.dispose()
+                cancelWatcher.cancel()
             }
         }
     }

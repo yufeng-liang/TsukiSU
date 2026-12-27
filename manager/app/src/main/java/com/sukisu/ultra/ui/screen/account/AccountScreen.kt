@@ -40,7 +40,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -74,6 +73,7 @@ import com.sukisu.ultra.ui.component.material.ExpressiveDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 
@@ -371,17 +371,17 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
             }
 
             if (!register) {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = login,
                     onValueChange = { login = it },
-                    label = { Text(stringResource(R.string.account_login_field)) },
+                    label = stringResource(R.string.account_login_field),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = password,
                     onValueChange = { password = it },
-                    label = { Text(stringResource(R.string.account_password)) },
+                    label = stringResource(R.string.account_password),
                     singleLine = true,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
@@ -458,24 +458,24 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                     Text(stringResource(R.string.account_device_login))
                 }
             } else {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = username,
                     onValueChange = { username = it },
-                    label = { Text(stringResource(R.string.account_username)) },
+                    label = stringResource(R.string.account_username),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = displayName,
                     onValueChange = { displayName = it },
-                    label = { Text(stringResource(R.string.account_author_display)) },
+                    label = stringResource(R.string.account_author_display),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = email,
                     onValueChange = { email = it },
-                    label = { Text(stringResource(R.string.account_email)) },
+                    label = stringResource(R.string.account_email),
                     singleLine = true,
                     isError = emailError != null,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
@@ -484,10 +484,10 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                 emailError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = registerPassword,
                     onValueChange = { registerPassword = it },
-                    label = { Text(stringResource(R.string.account_password_min)) },
+                    label = stringResource(R.string.account_password_min),
                     singleLine = true,
                     isError = passwordShortMsg != null,
                     visualTransformation = if (showRegisterPassword) VisualTransformation.None else PasswordVisualTransformation(),
@@ -508,10 +508,10 @@ private fun AuthCard(state: AccountUiState, viewModel: AccountViewModel) {
                 passwordShortMsg?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = registerPasswordConfirm,
                     onValueChange = { registerPasswordConfirm = it },
-                    label = { Text(stringResource(R.string.account_confirm_password)) },
+                    label = stringResource(R.string.account_confirm_password),
                     singleLine = true,
                     isError = passwordMismatchMsg != null,
                     visualTransformation = if (showRegisterPassword) VisualTransformation.None else PasswordVisualTransformation(),
@@ -717,10 +717,10 @@ private fun ForgotPasswordDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = input,
                     onValueChange = { input = it },
-                    label = { Text(stringResource(R.string.account_forgot_field)) },
+                    label = stringResource(R.string.account_forgot_field),
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )

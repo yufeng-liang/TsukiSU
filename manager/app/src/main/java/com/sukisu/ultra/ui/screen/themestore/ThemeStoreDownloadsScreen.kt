@@ -417,6 +417,8 @@ private fun DownloadCard(
     Card(
         modifier = modifier
             .fillMaxWidth()
+            // Card 自带的形状裁剪在 combinedClickable 内层，水波纹要先裁成大圆角才不会露出方角。
+            .clip(MaterialTheme.shapes.large)
             .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = LocalIndication.current,

@@ -2,6 +2,8 @@ package com.sukisu.ultra.ui.component.profile
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -59,5 +61,13 @@ fun AppProfileConfigMaterial(
                 )
             }
         )
+        if (!enabled) {
+            Text(
+                text = stringResource(R.string.profile_umount_modules_custom_hint),
+                modifier = Modifier.padding(start = 28.dp, end = 28.dp, top = 2.dp, bottom = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
     }
 }

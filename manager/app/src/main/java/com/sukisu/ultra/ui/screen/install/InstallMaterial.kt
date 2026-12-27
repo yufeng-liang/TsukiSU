@@ -32,7 +32,6 @@ import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -53,6 +52,7 @@ import com.sukisu.ultra.getKernelVersion
 import com.sukisu.ultra.ui.kernelFlash.KpmPatchOption
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
 import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
 import com.sukisu.ultra.ui.component.material.SegmentedCheckboxItem
@@ -350,13 +350,13 @@ internal fun InstallScreenMaterial(
                     )
                 }
                 item(visible = uiState.advancedOptionsShown && uiState.blockModulesEnabled) {
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 16.dp, vertical = 8.dp),
                         value = uiState.blockModules,
                         onValueChange = actions.onBlockModulesChange,
-                        label = { Text(stringResource(id = R.string.install_block_modules_list)) },
+                        label = stringResource(id = R.string.install_block_modules_list),
                         supportingText = {
                             Text(
                                 stringResource(

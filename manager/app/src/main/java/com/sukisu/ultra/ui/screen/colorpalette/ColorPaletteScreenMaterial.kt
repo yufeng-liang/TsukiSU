@@ -103,7 +103,6 @@ import androidx.compose.material3.ButtonGroupDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -168,6 +167,7 @@ import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.screen.appicon.BuiltinAppIconPreview
 import com.sukisu.ultra.ui.screen.settings.ThemePackageOptions
 import com.sukisu.ultra.ui.screen.settings.ThemePackageOptionsSaver
@@ -192,6 +192,7 @@ import com.sukisu.ultra.ui.util.oneShotDialogSource
 import com.sukisu.ultra.ui.util.ThemePackageStorage
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
 import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.util.syncAfterListScroll
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @SuppressLint("AutoboxingStateCreation", "ConfigurationScreenWidthHeight")
@@ -310,6 +311,9 @@ fun ColorPaletteScreenMaterial(
         if (categorySelectionSeen) {
             // Short screens keep the preview and the category box inside the list.
             listState.scrollToItem(if (pinnedHeader) 0 else 2)
+            // 切分类会程序化滚回列表顶部，顶栏不会收到嵌套滚动增量：手动对齐一次，
+            // 否则刚在下面调完色切分类，顶部还停着收起态的小标题。
+            scrollBehavior.syncAfterListScroll(listState)
         } else {
             categorySelectionSeen = true
         }
@@ -2193,12 +2197,12 @@ fun ColorPaletteScreenMaterial(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     Spacer(Modifier.height(12.dp))
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = homeTitleDraft,
                         onValueChange = { homeTitleDraft = it },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true,
-                        label = { Text(stringResource(R.string.settings_home_title)) },
+                        label = stringResource(R.string.settings_home_title),
                     )
                 }
             },

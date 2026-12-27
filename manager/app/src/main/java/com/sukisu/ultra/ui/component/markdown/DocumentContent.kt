@@ -174,6 +174,7 @@ internal fun NativeDocumentContent(
     baseUrl: String?,
     modifier: Modifier = Modifier,
     isMarkdown: Boolean = false,
+    imageOrigin: String? = baseUrl,
     pendingContent: @Composable () -> Unit,
 ) {
     val document = rememberNativeDocument(content, isMarkdown, lazy = false)
@@ -181,12 +182,17 @@ internal fun NativeDocumentContent(
         Box(modifier) { pendingContent() }
         return
     }
-    NativeDocumentContent(document, baseUrl, modifier)
+    NativeDocumentContent(document, baseUrl, modifier, imageOrigin)
 }
 
 @Composable
-internal fun NativeDocumentContent(document: NativeDocument, baseUrl: String?, modifier: Modifier = Modifier) {
-    val renderer = rememberDocumentRenderer(document, baseUrl)
+internal fun NativeDocumentContent(
+    document: NativeDocument,
+    baseUrl: String?,
+    modifier: Modifier = Modifier,
+    imageOrigin: String? = baseUrl,
+) {
+    val renderer = rememberDocumentRenderer(document, baseUrl, imageOrigin)
     BoxWithConstraints(modifier.fillMaxWidth()) {
         CompositionLocalProvider(LocalDocumentWidth provides maxWidth) {
             SelectionContainer {
@@ -209,6 +215,8 @@ internal class DocumentRequest(val destination: DocumentDestination, val complet
 
 internal class DocumentRenderer(
     val baseUrl: String?,
+    /** 需要限制图片同源时填来源 URL（注册表 HTML）；null 表示允许 README 里的外部 HTTPS 图片。 */
+    val imageOrigin: String?,
     val palette: DocumentPalette,
     val codeSyntax: DocumentCodeSyntax,
     val imageSelections: DocumentImageSelections,
@@ -257,6 +265,7 @@ internal data class DocumentPalette(
 private fun rememberDocumentRenderer(
     document: NativeDocument?,
     baseUrl: String?,
+    imageOrigin: String? = baseUrl,
     reveal: suspend (DocumentDestination) -> Unit = {},
 ): DocumentRenderer {
     val uriHandler = LocalUriHandler.current
@@ -265,10 +274,10 @@ private fun rememberDocumentRenderer(
     val latestReveal by rememberUpdatedState(reveal)
     val codeSyntax = remember(document) { DocumentCodeSyntax() }
     val imageSelections = remember(document) { DocumentImageSelections() }
-    return remember(document, baseUrl, palette, uriHandler) {
+    return remember(document, baseUrl, imageOrigin, palette, uriHandler) {
         var request by mutableStateOf<DocumentRequest?>(null)
         var navigation: Job? = null
-        DocumentRenderer(baseUrl, palette, codeSyntax, imageSelections, follow = follow@{ target ->
+        DocumentRenderer(baseUrl, imageOrigin, palette, codeSyntax, imageSelections, follow = follow@{ target ->
             val uri = target.toDocumentUri(baseUrl) ?: return@follow
             val fragment = uri.fragment
             if (fragment != null && (target.startsWith('#') || baseUrl?.let { RegistryUrls.isInPageAnchor(uri.toString(), it) } == true)) {
@@ -457,6 +466,7 @@ private fun DocumentFloatBlock(
             val image = rememberDocumentImage(
                 floated.image,
                 renderer.baseUrl,
+                renderer.imageOrigin,
                 renderer.imageSelections,
                 width.toDp(),
                 documentWidth,

@@ -3,9 +3,6 @@ package com.sukisu.ultra.ui.screen.settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.ui.viewmodel.sharedSettingsViewModel
 import com.sukisu.ultra.ui.LocalUiMode
@@ -23,9 +20,8 @@ fun MaintenanceScreen(navigator: Navigator) {
     LaunchedEffect(Unit) { viewModel.refresh() }
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val actions = rememberSettingsScreenActions(navigator)
-    // 从设置搜索或 AI 助手带锚点进来时取一次；消费后置空，避免重组时重复滚动。
-    var highlightAnchor by remember { mutableStateOf(SettingsHighlight.consume(SettingsPage.MAINTENANCE)) }
-    val onHighlightConsumed = { highlightAnchor = null }
+    // 从设置搜索或 AI 助手带锚点进来/切回本页时自动接收新请求；高亮结束后清掉，避免残留。
+    val (highlightAnchor, onHighlightConsumed) = rememberSettingsHighlight(SettingsPage.MAINTENANCE)
     SettingsAnchorRegistry {
         when (LocalUiMode.current) {
             UiMode.Miuix -> MaintenanceMiuix(

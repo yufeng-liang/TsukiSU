@@ -108,14 +108,18 @@ private const val COOLAPK_POST_MOBILE_UA =
     "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) " +
         "Chrome/126.0.0.0 Mobile Safari/537.36"
 
-/** 把帖子里的正文配图交给全屏看图时补的请求头，和 WebView 抓图时的身份保持一致。 */
+/**
+ * 把帖子里的正文配图交给全屏看图时补的请求头。
+ *
+ * 对齐网页端 `coolapk-image-worker.js` 的直连策略：酷安图床的 EdgeOne WAF 会把带
+ * `Referer` / 浏览器默认图片 `Accept` 的请求判成盗链返回 567（VPN 出口下更容易触发）。
+ * 因此这里只保留浏览器 UA，显式把 Accept 设为通配符（星号斜杠星号），并且**不发送 Referer**。
+ * 不要加 Cache-Control: no-cache：加了之后 Coil/OkHttp 每次看图都被迫重新联网校验；
+ * 错误拦截页（567）由 KernelSUApplication 的网络拦截器标成 no-store，不污染正常缓存。
+ */
 private val COOLAPK_IMAGE_HEADERS = mapOf(
     "User-Agent" to COOLAPK_POST_MOBILE_UA,
-    "Referer" to COOLAPK_POST_BASE_URL,
-    // 不要加 Cache-Control: no-cache。加了之后 Coil/OkHttp 每次看图都被迫重新联网校验，
-    // 明明正文小图已经下载过，全屏大图（内存缓存 key 的尺寸不同）仍要再请求一次；
-    // VPN 出口被酷安图床拦截时连已经缓存好的小图/表情都会一起加载失败。
-    // 错误拦截页（567）改由 KernelSUApplication 的网络拦截器标成 no-store，不污染正常缓存。
+    "Accept" to "*/*",
 )
 
 private val COOLAPK_IMAGE_SUFFIX_REGEX = Regex("""\.(?:xs|s|m|b|t)\.jpg$""", RegexOption.IGNORE_CASE)

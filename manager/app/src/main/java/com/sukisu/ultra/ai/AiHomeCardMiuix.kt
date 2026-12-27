@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.Composable
@@ -35,8 +34,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.navigation3.Route
@@ -46,12 +48,13 @@ import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
+import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
-import top.yukonga.miuix.kmp.basic.TextField
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleSurface
@@ -65,6 +68,7 @@ fun AiHomeCardMiuix(onOpenChat: () -> Unit) {
     val state by model.uiState.collectAsStateWithLifecycle()
     val config = state.config
     val haptics = rememberAiHaptics()
+    val ambientActive = rememberAmbientResumedActive()
 
     val status = when {
         !config.enabled -> stringResource(R.string.ai_status_disabled)
@@ -104,7 +108,7 @@ fun AiHomeCardMiuix(onOpenChat: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                AiAvatarImage(size = 42.dp)
+                AiAvatarImage(size = 42.dp, ambient = true, ambientActive = ambientActive)
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.ai_assistant_title),
@@ -127,21 +131,8 @@ fun AiHomeCardMiuix(onOpenChat: () -> Unit) {
                         strokeWidth = 2.dp,
                     )
                 } else {
-                    // 整行按钮太占地方，右侧小圆箭头表示「进入」，点击整卡即可。
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(CircleShape)
-                            .background(colorScheme.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.ChevronRight,
-                            contentDescription = stringResource(R.string.ai_open_chat),
-                            tint = colorScheme.onPrimary,
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
+                    // 与设置页 ArrowPreference 行尾一致的箭头，点击整卡即可进入。
+                    AiPreferenceArrowMiuix()
                 }
             }
 
@@ -466,21 +457,32 @@ internal fun AiConfigEditorMiuix(
         val effortSupported = AiSettings.activeModel(draft)?.supportedReasoningModes()
             ?: AiThinkingMode.entries.toList()
         val alwaysOnEffort = setOf(AiThinkingMode.AUTO, AiThinkingMode.OFF)
-        FlowRow(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            AiThinkingMode.entries.forEach { mode ->
-                val enabled = mode in alwaysOnEffort || mode in effortSupported
-                MiuixFormatChip(
-                    selected = draft.thinkingMode == mode,
-                    enabled = enabled,
-                    text = stringResource(mode.labelRes()),
-                    onClick = {
-                        if (enabled) onDraftChange(draft.copy(thinkingMode = mode))
-                    },
+        AiChoiceCapsule(
+            options = AiThinkingMode.entries.map { mode ->
+                AiCapsuleOption(
+                    value = mode,
+                    label = stringResource(mode.labelRes()),
+                    enabled = mode in alwaysOnEffort || mode in effortSupported,
                 )
-            }
+            },
+            selected = draft.thinkingMode,
+            onSelect = { onDraftChange(draft.copy(thinkingMode = it)) },
+            trackColor = MiuixTheme.colorScheme.surfaceContainerHighest,
+            selectedIndicatorColor = MiuixTheme.colorScheme.primary,
+        ) { option, isSelected ->
+            Text(
+                text = option.label,
+                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                color = when {
+                    !option.enabled -> colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f)
+                    isSelected -> MiuixTheme.colorScheme.onPrimary
+                    else -> MiuixTheme.colorScheme.onSurfaceVariantSummary
+                },
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
         Text(
             text = stringResource(R.string.ai_thinking_summary),
@@ -541,11 +543,12 @@ internal fun AiConfigEditorMiuix(
                 style = MiuixTheme.textStyles.footnote1,
                 color = colorScheme.error,
             )
-            TextField(
+            AppFloatingTextField(
                 value = draft.advancedOptionsJson,
                 onValueChange = { onDraftChange(draft.copy(advancedOptionsJson = it)) },
                 label = stringResource(R.string.ai_advanced_options),
-                useLabelAsPlaceholder = true,
+                singleLine = false,
+                minLines = 4,
                 maxLines = 10,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -632,11 +635,11 @@ internal fun AiConfigEditorMiuix(
         val promptHint = stringResource(R.string.ai_system_prompt_hint)
         val clearLabel = stringResource(R.string.ai_system_prompt_clear)
         Box(modifier = Modifier.fillMaxWidth()) {
-            TextField(
+            AppFloatingTextField(
                 value = draft.systemPrompt,
                 onValueChange = { onDraftChange(draft.copy(systemPrompt = it)) },
                 label = stringResource(R.string.ai_system_prompt),
-                useLabelAsPlaceholder = true,
+                singleLine = false,
                 minLines = 2,
                 maxLines = 6,
                 trailingIcon = {
@@ -737,97 +740,7 @@ internal fun AiConfigEditorMiuix(
             )
         }
         }
-        AiSettingsCardMiuix(
-            modifier = focusReadScope,
-            highlighted = highlight == AiSettingsTarget.ReadScope,
-        ) {
-        Text(
-            text = stringResource(R.string.ai_scope_section),
-            style = MiuixTheme.textStyles.title4,
-        )
-        Text(
-            text = stringResource(R.string.ai_scope_summary),
-            style = MiuixTheme.textStyles.footnote1,
-            color = colorScheme.onSurfaceVariantSummary,
-        )
-        // 开关列表与顺序全部来自能力登记表，新增能力不用再改这里。
-        AiCapabilityRegistry.section(AiCapabilitySection.SCOPE).forEach { spec ->
-            AiCapabilityToggleRowMiuix(
-                spec = spec,
-                draft = draft,
-                onDraftChange = onDraftChange,
-                requestRisk = ::requestRisk,
-            )
-        }
-
-        }
-        AiSettingsCardMiuix {
-        Text(
-            text = stringResource(R.string.ai_superuser_section),
-            style = MiuixTheme.textStyles.title4,
-        )
-        Text(
-            text = stringResource(R.string.ai_superuser_section_summary),
-            style = MiuixTheme.textStyles.footnote1,
-            color = colorScheme.onSurfaceVariantSummary,
-        )
-        AiCapabilityRegistry.section(AiCapabilitySection.SUPERUSER).forEach { spec ->
-            AiCapabilityToggleRowMiuix(
-                spec = spec,
-                draft = draft,
-                onDraftChange = onDraftChange,
-                requestRisk = ::requestRisk,
-            )
-        }
-
-        }
-        AiSettingsCardMiuix(
-            modifier = focusWriteScope,
-            highlighted = highlight == AiSettingsTarget.WriteScope,
-        ) {
-        Text(
-            text = stringResource(R.string.ai_write_section),
-            style = MiuixTheme.textStyles.title4,
-        )
-        AiCapabilityRegistry.section(AiCapabilitySection.WRITE).forEach { spec ->
-            AiCapabilityToggleRowMiuix(
-                spec = spec,
-                draft = draft,
-                onDraftChange = onDraftChange,
-                requestRisk = ::requestRisk,
-            )
-            // 主题写入与扩展写入各有特性子集，开关打开后就地展开。
-            when (spec.capability) {
-                AiCapability.THEME -> if (draft.allowThemeWrite) {
-                    AiThemeFeatureChipsMiuix(
-                        selected = draft.themeWriteFeatures,
-                        onToggle = { feature, enabled ->
-                            val updated = draft.themeWriteFeatures.toMutableSet()
-                            if (enabled) updated += feature.id else updated -= feature.id
-                            onDraftChange(draft.copy(themeWriteFeatures = updated))
-                        },
-                    )
-                }
-                AiCapability.EXTENSIONS -> if (draft.allowExtensionWrite) {
-                    AiExtensionFeatureChipsMiuix(
-                        selected = draft.extensionWriteFeatures,
-                        onToggle = { feature, enabled ->
-                            val updated = draft.extensionWriteFeatures.toMutableSet()
-                            if (enabled) updated += feature.id else updated -= feature.id
-                            onDraftChange(draft.copy(extensionWriteFeatures = updated))
-                        },
-                    )
-                }
-                else -> Unit
-            }
-        }
-        AiToggleRowMiuix(
-            title = stringResource(R.string.ai_confirm_actions),
-            summary = stringResource(R.string.ai_confirm_actions_summary),
-            checked = draft.requireConfirmation,
-            onCheckedChange = { onDraftChange(draft.copy(requireConfirmation = it)) },
-        )
-        }
+        // 行为偏好：放在权限控制之前
         AiSettingsCardMiuix(
             modifier = focusBehavior,
             highlighted = highlight == AiSettingsTarget.Behavior,
@@ -912,23 +825,125 @@ internal fun AiConfigEditorMiuix(
                     color = colorScheme.onSurfaceVariantSummary,
                 )
             }
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MiuixFormatChip(
-                    selected = draft.chatScrollMode == AiChatScrollMode.PIN_MESSAGE,
-                    text = stringResource(R.string.ai_chat_scroll_mode_pin),
-                    onClick = {
-                        onDraftChange(draft.copy(chatScrollMode = AiChatScrollMode.PIN_MESSAGE))
+            AiChoiceCapsule(
+                options = listOf(
+                    AiCapsuleOption(AiChatScrollMode.PIN_MESSAGE, stringResource(R.string.ai_chat_scroll_mode_pin)),
+                    AiCapsuleOption(AiChatScrollMode.FOLLOW_REPLY, stringResource(R.string.ai_chat_scroll_mode_follow)),
+                ),
+                selected = draft.chatScrollMode,
+                onSelect = { onDraftChange(draft.copy(chatScrollMode = it)) },
+                trackColor = MiuixTheme.colorScheme.surfaceContainerHighest,
+                selectedIndicatorColor = MiuixTheme.colorScheme.primary,
+            ) { option, isSelected ->
+                Text(
+                    text = option.label,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) {
+                        MiuixTheme.colorScheme.onPrimary
+                    } else {
+                        MiuixTheme.colorScheme.onSurfaceVariantSummary
                     },
-                )
-                MiuixFormatChip(
-                    selected = draft.chatScrollMode == AiChatScrollMode.FOLLOW_REPLY,
-                    text = stringResource(R.string.ai_chat_scroll_mode_follow),
-                    onClick = {
-                        onDraftChange(draft.copy(chatScrollMode = AiChatScrollMode.FOLLOW_REPLY))
-                    },
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
         }
+        }
+
+        // 权限控制：访问范围的开关直接挂在卡片标题下，超级用户控制、写入权限各自成节，
+        // 子分组之间用分隔线区分。
+        AiSettingsCardMiuix(
+            modifier = focusReadScope,
+            highlighted = highlight == AiSettingsTarget.ReadScope ||
+                highlight == AiSettingsTarget.WriteScope,
+        ) {
+            // 卡片级标题：与 Material 主题及同页「行为偏好」卡片口径一致。
+            Text(
+                text = stringResource(R.string.ai_permissions_section),
+                style = MiuixTheme.textStyles.title4,
+            )
+            // 开关列表与顺序全部来自能力登记表，新增能力不用再改这里。
+            AiCapabilityRegistry.section(AiCapabilitySection.SCOPE).forEach { spec ->
+                AiCapabilityToggleRowMiuix(
+                    spec = spec,
+                    draft = draft,
+                    onDraftChange = onDraftChange,
+                    requestRisk = ::requestRisk,
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 2.dp),
+                thickness = 0.5.dp,
+                color = colorScheme.outline.copy(alpha = 0.5f),
+            )
+
+            PermissionSubsectionHeaderMiuix(
+                title = stringResource(R.string.ai_superuser_section),
+            )
+            AiCapabilityRegistry.section(AiCapabilitySection.SUPERUSER).forEach { spec ->
+                AiCapabilityToggleRowMiuix(
+                    spec = spec,
+                    draft = draft,
+                    onDraftChange = onDraftChange,
+                    requestRisk = ::requestRisk,
+                )
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(vertical = 2.dp),
+                thickness = 0.5.dp,
+                color = colorScheme.outline.copy(alpha = 0.5f),
+            )
+
+            Column(
+                modifier = focusWriteScope,
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                PermissionSubsectionHeaderMiuix(
+                    title = stringResource(R.string.ai_write_section),
+                )
+                AiCapabilityRegistry.section(AiCapabilitySection.WRITE).forEach { spec ->
+                    AiCapabilityToggleRowMiuix(
+                        spec = spec,
+                        draft = draft,
+                        onDraftChange = onDraftChange,
+                        requestRisk = ::requestRisk,
+                    )
+                    // 主题写入与扩展写入各有特性子集，开关打开后就地展开。
+                    when (spec.capability) {
+                        AiCapability.THEME -> if (draft.allowThemeWrite) {
+                            AiThemeFeatureChipsMiuix(
+                                selected = draft.themeWriteFeatures,
+                                onToggle = { feature, enabled ->
+                                    val updated = draft.themeWriteFeatures.toMutableSet()
+                                    if (enabled) updated += feature.id else updated -= feature.id
+                                    onDraftChange(draft.copy(themeWriteFeatures = updated))
+                                },
+                            )
+                        }
+                        AiCapability.EXTENSIONS -> if (draft.allowExtensionWrite) {
+                            AiExtensionFeatureChipsMiuix(
+                                selected = draft.extensionWriteFeatures,
+                                onToggle = { feature, enabled ->
+                                    val updated = draft.extensionWriteFeatures.toMutableSet()
+                                    if (enabled) updated += feature.id else updated -= feature.id
+                                    onDraftChange(draft.copy(extensionWriteFeatures = updated))
+                                },
+                            )
+                        }
+                        else -> Unit
+                    }
+                }
+                AiToggleRowMiuix(
+                    title = stringResource(R.string.ai_confirm_actions),
+                    summary = stringResource(R.string.ai_confirm_actions_summary),
+                    checked = draft.requireConfirmation,
+                    onCheckedChange = { onDraftChange(draft.copy(requireConfirmation = it)) },
+                )
+            }
         }
     }
 
@@ -1065,6 +1080,19 @@ internal fun AiConfigEditorMiuix(
         )
     }
     // 联网搜索与 MCP 由设置页以独立分组卡片承载（见 AiSettingsScreen）。
+}
+
+/** 权限控制大卡内部的小标题，比分组标题低一级，避免看起来像又开了一张卡。 */
+@Composable
+private fun PermissionSubsectionHeaderMiuix(
+    title: String,
+) {
+    Text(
+        text = title,
+        style = MiuixTheme.textStyles.body1,
+        fontWeight = FontWeight.SemiBold,
+        color = colorScheme.onBackground,
+    )
 }
 
 @Composable

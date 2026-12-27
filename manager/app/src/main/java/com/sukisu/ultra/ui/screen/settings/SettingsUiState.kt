@@ -103,10 +103,6 @@ data class SettingsUiState(
     val moduleContributionEnabled: Boolean = false,
 
     // Soft Reboot
-    // 内置 Zygisk（读写 ksud 状态）
-    val builtinZygisk: Boolean = false,
-    /** null，或仍需软重启的原因（pending）。 */
-    val builtinZygiskProblem: String? = null,
     val useSoftReboot: Boolean = false,
 
     val customBackgroundUri: String = "",
@@ -306,8 +302,6 @@ data class SettingsScreenActions(
     val onSetAutoJailbreak: (Boolean) -> Unit = {},
     val onSetModuleContributionEnabled: (Boolean) -> Unit = {},
     val onSetUseSoftReboot: (Boolean) -> Unit = {},
-    val onSetBuiltinZygisk: (Boolean) -> Unit = {},
-    val onDismissBuiltinZygiskFailure: () -> Unit = {},
     val onOpenModuleUpload: () -> Unit = {},
     val onOpenAbout: () -> Unit = {},
     val onOpenTools: () -> Unit = {},
@@ -315,13 +309,13 @@ data class SettingsScreenActions(
     val onOpenBackup: () -> Unit = {},
     val onOpenPackageRename: () -> Unit = {},
     val onOpenExtensions: () -> Unit = {},
-    val onOpenBuiltinZygisk: () -> Unit = {},
     val onSetProxyMode: (String) -> Unit = {},
     val onSetProxyPinnedId: (String) -> Unit = {},
     val onTestProxies: () -> Unit = {},
     /** 进入页面时自动测速；内部带 3 分钟缓存，不会重复请求。 */
     val onEnsureProxyTested: () -> Unit = {},
     val onOpenProxySettings: () -> Unit = {},
+    val onOpenAppHelp: () -> Unit = {},
     /** 一级页「模块与扩展」分组的入口。 */
     val onOpenModuleSettings: () -> Unit = {},
     /** 一级页「Root 与安全」分组的入口。 */

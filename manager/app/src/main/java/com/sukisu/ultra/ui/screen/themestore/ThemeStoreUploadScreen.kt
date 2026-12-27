@@ -49,11 +49,11 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon as MaterialIcon
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton
 import com.sukisu.ultra.ui.component.material.TopAppBar as MaterialTopAppBar
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -858,30 +858,27 @@ internal fun ThemeStoreUploadScreen(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                    OutlinedTextField(
+                    AppFloatingTextField(
                         value = authorApplyNote,
                         onValueChange = {
                             authorApplyNote = it.take(500)
                             authorApplyError = null
                         },
-                        label = {
-                            MaterialText(stringResource(R.string.theme_store_upload_author_apply_note))
-                        },
-                        placeholder = {
-                            MaterialText(
-                                stringResource(
-                                    R.string.theme_store_upload_author_apply_note_hint,
-                                    minimum,
-                                ),
-                            )
-                        },
+                        label = stringResource(R.string.theme_store_upload_author_apply_note),
+                        singleLine = false,
                         minLines = 3,
                         maxLines = 6,
                         isError = authorApplyError != null,
-                        supportingText = if (authorApplyError != null) {
-                            { MaterialText(authorApplyError.orEmpty()) }
-                        } else {
-                            null
+                        // 共享组件不支持 placeholder；原占位提示（含最少字数）移到
+                        // supportingText，出错时优先显示错误，保留全部信息。
+                        supportingText = {
+                            MaterialText(
+                                authorApplyError
+                                    ?: stringResource(
+                                        R.string.theme_store_upload_author_apply_note_hint,
+                                        minimum,
+                                    ),
+                            )
                         },
                         enabled = !submitting,
                         modifier = Modifier.fillMaxWidth(),
@@ -940,15 +937,16 @@ private fun UploadTextField(
     minLines: Int = 1,
     keyboardType: KeyboardType = KeyboardType.Text,
 ) {
-    OutlinedTextField(
+    AppFloatingTextField(
         value = value,
         onValueChange = onValueChange,
-        label = { MaterialText(label) },
+        label = label,
         modifier = modifier.fillMaxWidth(),
         enabled = enabled,
         singleLine = singleLine,
         minLines = minLines,
-        shape = MaterialTheme.shapes.large,
+        // 原多行字段未限制 maxLines；这里给一个较大的内部滚动上限，避免无限增高。
+        maxLines = if (singleLine) 1 else 12,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         textStyle = MaterialTheme.typography.bodyLarge,
     )

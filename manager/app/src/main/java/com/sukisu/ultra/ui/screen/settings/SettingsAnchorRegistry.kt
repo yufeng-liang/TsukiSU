@@ -1,11 +1,17 @@
 package com.sukisu.ultra.ui.screen.settings
 
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
+import com.sukisu.ultra.ui.util.awaitProgrammaticScroll
+import com.sukisu.ultra.ui.util.syncAfterListScroll
+import com.sukisu.ultra.ui.util.syncAfterScrollOffset
 
 /**
  * 本页「已组合出来的锚点」登记表（Material 二级页用）。
@@ -34,13 +40,52 @@ internal fun SettingsAnchorFallback(
     LaunchedEffect(highlightAnchor) {
         val anchor = highlightAnchor ?: return@LaunchedEffect
         // 行在组合的 apply 阶段才登记，这里让出一帧再查才看得到它们；
-        // 最多等 10 帧，容忍首帧 uiState 还没到齐（builtinZygisk 之类条件行晚一帧出现）
+        // 最多等 10 帧，容忍首帧 uiState 还没到齐（依赖内核状态的条件行晚一帧出现）
         var waited = 0
         while (anchor !in registered && waited < 10) {
             withFrameNanos { }
             waited++
         }
         if (anchor !in registered) onHighlightConsumed()
+    }
+}
+
+/**
+ * Material 二级页的顶栏同步：`bringIntoView` 滚动结束后，按页面真实偏移把大标题顶栏对齐。
+ *
+ * 目标行可能晚几帧才随 uiState 组合出来（锚点已到但行还没挂上），所以不能只等固定帧数。
+ * 下一帧先按当前位置同步一次（滚动已提前完成时立刻生效），再等程序化滚动启动并落定后
+ * 按最终位置对齐；目标本来就在视野里、没有发生滚动时，等待超时兜底后再次同步一次。
+ */
+@Composable
+internal fun MaterialSettingsScrollSync(
+    highlightAnchor: String?,
+    scrollBehavior: TopAppBarScrollBehavior,
+    scrollState: ScrollState,
+) {
+    LaunchedEffect(highlightAnchor) {
+        if (highlightAnchor == null) return@LaunchedEffect
+        withFrameNanos { }
+        scrollBehavior.syncAfterScrollOffset(scrollState)
+        awaitProgrammaticScroll { scrollState.isScrollInProgress }
+        scrollBehavior.syncAfterScrollOffset(scrollState)
+    }
+}
+
+/** 一级 Material 设置页（LazyColumn）的顶栏同步，语义同 [MaterialSettingsScrollSync]。 */
+@Composable
+internal fun MaterialSettingsScrollSync(
+    highlightNonce: Int,
+    highlightedAnchor: String?,
+    scrollBehavior: TopAppBarScrollBehavior,
+    listState: LazyListState,
+) {
+    LaunchedEffect(highlightNonce) {
+        if (highlightedAnchor == null) return@LaunchedEffect
+        withFrameNanos { }
+        scrollBehavior.syncAfterListScroll(listState)
+        awaitProgrammaticScroll { listState.isScrollInProgress }
+        scrollBehavior.syncAfterListScroll(listState)
     }
 }
 

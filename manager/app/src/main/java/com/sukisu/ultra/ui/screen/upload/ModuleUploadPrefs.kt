@@ -8,6 +8,7 @@ import com.sukisu.ultra.data.backup.CredentialCipher
 import com.sukisu.ultra.data.backup.KeystoreKeyProvider
 import com.sukisu.ultra.data.backup.sha256Hex
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.util.BatchLimits
 import com.sukisu.ultra.ui.util.MineModule
 import com.sukisu.ultra.ui.util.ProgressItem
 import com.sukisu.ultra.ui.util.UploadSession
@@ -68,6 +69,28 @@ object ModuleUploadPrefs {
 
     const val KEY_LAST_UID = "module_upload_last_uid"
 
+    // ---- 省额度用的短时缓存 ----
+    //
+    // 这些都是「问过了、短时间内再问一遍答案也一样」的非凭据数据：放着不动只是让用户
+    // 多等一次网络、多烧一次 Worker 配额。全部存 `settings`（会被云备份带走也无所谓，
+    // 里面没有令牌、没有隐私），并且都带 TTL，过期后自动重新请求。
+
+    private const val KEY_LIMITS_MAX_MODULES = "module_upload_limits_max_modules"
+    private const val KEY_LIMITS_MAX_BYTES = "module_upload_limits_max_bytes"
+    private const val KEY_LIMITS_MAX_TOTAL_BYTES = "module_upload_limits_max_total_bytes"
+    private const val KEY_LIMITS_AT = "module_upload_limits_at"
+
+    /** 批量上限缓存 24 小时：上限由服务端部署决定，一天问一次足够。 */
+    private const val LIMITS_TTL_MS = 24 * 60 * 60 * 1000L
+
+    private const val KEY_UID_LOOKUP_UID = "module_upload_uid_lookup_uid"
+    private const val KEY_UID_LOOKUP_NICK = "module_upload_uid_lookup_nick"
+    private const val KEY_UID_LOOKUP_AVATAR = "module_upload_uid_lookup_avatar"
+    private const val KEY_UID_LOOKUP_AT = "module_upload_uid_lookup_at"
+
+    /** UID 反查缓存 24 小时：昵称/头像很少改，且缓存只放行「核实成功」的结果。 */
+    private const val UID_LOOKUP_TTL_MS = 24 * 60 * 60 * 1000L
+
     // ---- 已到终点的收录进度（已收录 / 未通过收录）----
     //
     // 终态记录的时间线不会再变（已合并 PR 的 createdAt/mergedAt、索引里的 publishedAt
@@ -104,6 +127,10 @@ object ModuleUploadPrefs {
     // 评论级令牌的等级（0..1 = 只够点赞评论，≥2 = 可投稿，-1 = 旧盘没有这个键）。
     // 独立一个键而不是塞进 token：旧盘没有它，读到 -1 就按旧逻辑走，不做迁移。
     const val KEY_SESSION_LEVEL = "module_upload_session_level"
+
+    // 最近一次向服务端核验这张令牌的时刻（`/session/check` 成功或新签发时写入）。
+    // 只用于短路「十分钟内刚验过」的重复核验，不是凭据；与令牌同文件（一起被备份规则排除）。
+    const val KEY_SESSION_CHECKED_AT = "module_upload_session_checked_at"
 
     // ---- 身份验证串（哈希承诺，九十天内复用）----
     //
@@ -159,6 +186,63 @@ object ModuleUploadPrefs {
         val cleaned = sanitizeUid(uid)
         if (cleaned.isEmpty()) return
         runCatching { prefs()?.edit { putString(KEY_LAST_UID, cleaned) } }
+    }
+
+    /** 从盘上读到的批量上限，带上当时请求的时刻，方便内存缓存沿用到同一到期点。 */
+    data class CachedLimits(val limits: BatchLimits, val at: Long)
+
+    /** 读 24 小时内的批量上限；没存过、存坏了或已过期都返回 null。 */
+    fun readLimits(now: Long = System.currentTimeMillis()): CachedLimits? = runCatching {
+        val p = prefs() ?: return null
+        val at = p.getLong(KEY_LIMITS_AT, 0L)
+        if (at <= 0L || now - at >= LIMITS_TTL_MS) return null
+        val limits = BatchLimits(
+            maxModules = p.getInt(KEY_LIMITS_MAX_MODULES, 0),
+            maxBytes = p.getLong(KEY_LIMITS_MAX_BYTES, 0L),
+            maxTotalBytes = p.getLong(KEY_LIMITS_MAX_TOTAL_BYTES, 0L),
+        )
+        // 与网页端同一条防线：任何一项不是正数都当没缓存，宁可重新问一次也不拿残缺上限放行。
+        if (!limits.usable) null else CachedLimits(limits, at)
+    }.getOrNull()
+
+    /** 写入批量上限（只存可用的完整值）。 */
+    fun writeLimits(limits: BatchLimits, now: Long = System.currentTimeMillis()) {
+        if (!limits.usable) return
+        runCatching {
+            prefs()?.edit {
+                putInt(KEY_LIMITS_MAX_MODULES, limits.maxModules)
+                putLong(KEY_LIMITS_MAX_BYTES, limits.maxBytes)
+                putLong(KEY_LIMITS_MAX_TOTAL_BYTES, limits.maxTotalBytes)
+                putLong(KEY_LIMITS_AT, now)
+            }
+        }
+    }
+
+    /** 读 24 小时内核实成功的酷安昵称与头像；只缓存「已核实」，查无此人不落盘。 */
+    fun readUidLookup(uid: String, now: Long = System.currentTimeMillis()): Pair<String, String>? = runCatching {
+        val cleaned = sanitizeUid(uid)
+        val p = prefs() ?: return null
+        if (cleaned.isEmpty() || p.getString(KEY_UID_LOOKUP_UID, null) != cleaned) return null
+        val at = p.getLong(KEY_UID_LOOKUP_AT, 0L)
+        if (at <= 0L || now - at >= UID_LOOKUP_TTL_MS) return null
+        val nickname = p.getString(KEY_UID_LOOKUP_NICK, null).orEmpty()
+        if (nickname.isBlank()) return null
+        nickname to p.getString(KEY_UID_LOOKUP_AVATAR, null).orEmpty()
+    }.getOrNull()
+
+    /** 记下这次核实成功的 UID 昵称与头像。 */
+    fun writeUidLookup(uid: String, nickname: String, avatar: String, now: Long = System.currentTimeMillis()) {
+        val cleaned = sanitizeUid(uid)
+        val safeNick = nickname.trim()
+        if (cleaned.isEmpty() || safeNick.isEmpty()) return
+        runCatching {
+            prefs()?.edit {
+                putString(KEY_UID_LOOKUP_UID, cleaned)
+                putString(KEY_UID_LOOKUP_NICK, safeNick)
+                putString(KEY_UID_LOOKUP_AVATAR, avatar.trim())
+                putLong(KEY_UID_LOOKUP_AT, now)
+            }
+        }
     }
 
     /** 读指定酷安 UID 本机缓存的终态进度（已收录 / 未通过收录）；没存过或存坏了返回空表。 */
@@ -270,10 +354,27 @@ object ModuleUploadPrefs {
                 putString(KEY_SESSION_AVATAR, session.avatar)
                 putLong(KEY_SESSION_EXPIRES_AT, session.expiresAt)
                 putInt(KEY_SESSION_LEVEL, session.level)
+                // 写令牌的路径要么刚由服务端签发、要么刚通过 /session/check：
+                // 都算「这一刻已核验」，下次进上传链路十分钟内不必再打一次 /session/check。
+                putLong(KEY_SESSION_CHECKED_AT, System.currentTimeMillis())
             }
         }
         bumpSessionVersion()
     }
+
+    /**
+     * 这张令牌最近一次通过服务端核验是哪一刻；盘上与传入 [token] 不是同一张时返回 0。
+     *
+     * 解不开信封（密钥没了）或盘上根本没有这张令牌，也返回 0：调用方会走一次正常核验。
+     */
+    fun sessionCheckedAt(token: String, now: Long = System.currentTimeMillis()): Long = runCatching {
+        val p = sessionPrefs() ?: return 0L
+        val stored = unseal(p.getString(KEY_SESSION_TOKEN, null).orEmpty())
+        if (stored.isEmpty() || stored != token) return 0L
+        val at = p.getLong(KEY_SESSION_CHECKED_AT, 0L)
+        if (at <= 0L || now - at < 0L) return 0L
+        at
+    }.getOrDefault(0L)
 
     /**
      * 「退出验证」：把本地这一份抹掉。服务端那张另外吊销（见 ViewModel）。
@@ -290,6 +391,7 @@ object ModuleUploadPrefs {
                 remove(KEY_SESSION_AVATAR)
                 remove(KEY_SESSION_EXPIRES_AT)
                 remove(KEY_SESSION_LEVEL)
+                remove(KEY_SESSION_CHECKED_AT)
             }
         }
         bumpSessionVersion()

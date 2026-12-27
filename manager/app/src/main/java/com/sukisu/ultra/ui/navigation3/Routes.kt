@@ -218,10 +218,19 @@ sealed interface Route : NavKey, Parcelable {
     @Serializable
     data object Backup : Route
 
-    /** 模块上传：列表（收录状态）与表单（整批提交）两屏在一条路由里，共用状态与 ViewModel。 */
+    /** 模块上传：列表（收录状态）与身份页在一条路由里，共用状态与 ViewModel。 */
     @Parcelize
     @Serializable
     data object ModuleUpload : Route
+
+    /**
+     * 上传表单（整批提交）：独立路由，从列表页进入时走 NavDisplay 的统一转场，
+     * 返回时才能有系统**预测性返回**（侧滑跟手露出下面的列表），不再被路由内 BackHandler 吞掉手势。
+     * 与列表页共用 activity 作用域的 [com.sukisu.ultra.ui.screen.upload.ModuleUploadViewModel]。
+     */
+    @Parcelize
+    @Serializable
+    data object ModuleUploadForm : Route
 
     /**
      * 上传记录（「我投过什么 / 收录到哪了」）：从列表顶栏头像进入的独立路由。
@@ -265,10 +274,6 @@ sealed interface Route : NavKey, Parcelable {
     
     @Parcelize
     @Serializable
-    data object BuiltinZygisk : Route
-
-    @Parcelize
-    @Serializable
     data object Extensions : Route
 
     
@@ -307,6 +312,10 @@ sealed interface Route : NavKey, Parcelable {
     @Parcelize
     @Serializable
     data object Maintenance : Route
+
+    @Parcelize
+    @Serializable
+    data class AppHelp(val entryId: String? = null) : Route
 
     @Parcelize
     @Serializable

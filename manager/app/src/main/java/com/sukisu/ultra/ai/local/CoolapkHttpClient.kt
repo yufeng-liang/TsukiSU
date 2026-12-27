@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai.local
 
 import android.content.Context
+import com.sukisu.ultra.ui.screen.modulerepo.coolapkImageHeadersFor
 import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import com.sukisu.ultra.ai.local.crypto.CoolapkAuth
 import com.sukisu.ultra.ai.local.crypto.LibauthBlob
@@ -148,12 +149,6 @@ internal class CoolapkHttpClient {
         )
 
         private val REDIRECT_CODES = setOf(301, 302, 303, 307, 308)
-
-        private const val IMAGE_REFERER = "https://www.coolapk.com/"
-
-        private const val IMAGE_USER_AGENT =
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
-                "(KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
 
         /** 与酷安 16.2.0 universal 包一致的 Dalvik UA，逐字照抄 Python 版 */
         private val APP_USER_AGENT: String =
@@ -413,12 +408,15 @@ internal class CoolapkHttpClient {
         var hops = 0
         while (true) {
             requireAllowedImageUrl(current)
-            val request = Request.Builder()
+            val requestBuilder = Request.Builder()
                 .url(current)
-                .header("User-Agent", IMAGE_USER_AGENT)
-                .header("Referer", IMAGE_REFERER)
                 .get()
-                .build()
+            // 与网页端 coolapk-image-worker.js 保持一致：Accept: */* 且不带 Referer，
+            // 避免酷安 EdgeOne WAF 把请求判成盗链并返回 567（VPN 出口下更明显）。
+            coolapkImageHeadersFor(current).forEach { (name, value) ->
+                requestBuilder.header(name, value)
+            }
+            val request = requestBuilder.build()
             // 图片下载走自己的闸门（IMAGE_CONCURRENCY），不占 GET 的 4 个许可；
             // 许可覆盖「建连 + 读完 body」，否则大图只锁住建连、流量照样并发
             imagePermits.acquire()

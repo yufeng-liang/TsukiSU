@@ -1,399 +1,303 @@
 package com.sukisu.ultra.ai
 
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.BaselineShift
 import androidx.compose.ui.text.style.TextDecoration
-import androidx.compose.ui.text.withLink
-import androidx.compose.ui.text.withStyle
-import org.commonmark.ext.autolink.AutolinkExtension
-import org.commonmark.ext.gfm.strikethrough.Strikethrough
-import org.commonmark.ext.gfm.strikethrough.StrikethroughExtension
-import org.commonmark.ext.gfm.tables.TableBlock
-import org.commonmark.ext.gfm.tables.TableBody
-import org.commonmark.ext.gfm.tables.TableCell
-import org.commonmark.ext.gfm.tables.TableHead
-import org.commonmark.ext.gfm.tables.TableRow
-import org.commonmark.ext.gfm.tables.TablesExtension
-import org.commonmark.node.BlockQuote
-import org.commonmark.node.BulletList
-import org.commonmark.node.Code
-import org.commonmark.node.Emphasis
-import org.commonmark.node.FencedCodeBlock
-import org.commonmark.node.HardLineBreak
-import org.commonmark.node.Heading
-import org.commonmark.node.HtmlBlock
-import org.commonmark.node.HtmlInline
-import org.commonmark.node.Image
-import org.commonmark.node.IndentedCodeBlock
-import org.commonmark.node.Link
-import org.commonmark.node.ListItem
-import org.commonmark.node.Node
-import org.commonmark.node.OrderedList
-import org.commonmark.node.Paragraph
-import org.commonmark.node.SoftLineBreak
-import org.commonmark.node.StrongEmphasis
-import org.commonmark.node.Text as MarkdownText
-import org.commonmark.node.ThematicBreak
-import org.commonmark.parser.Parser
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.TextUnitType
+import me.rerere.bettertext.markdown.MarkdownDocument
+import me.rerere.bettertext.markdown.MarkdownInline
+import me.rerere.bettertext.markdown.parseMarkdown
 
 /**
- * A small, native Compose Markdown model. Chat answers commonly contain headings,
- * lists, tables and fenced code; rendering them through a WebView per message is
- * far too heavy, so this parses the CommonMark AST once and lets each UI mode
- * draw the blocks with its own typography.
+ * 分享长图的 Markdown 适配层。
+ *
+ * 聊天页用 bettertext 的 Markdown 渲染（内联 HTML 样式与颜色、LaTeX 公式、任务列表、`<details>`、
+ * 表格对齐等），而分享长图是 Canvas 手绘、不能直接复用 Compose 组件。这里复用**同一个** bettertext
+ * 解析器 [parseMarkdown] 得到 AST，再把它解析成与聊天页同口径的纯 Kotlin 样式 / 片段，交给
+ * `AiShareImage` 画到画布上。不要另起一套 commonmark 解析，否则两边能渲染的语法会再次漂移。
  */
-sealed interface AiMarkdownBlock {
-    data class Paragraph(val text: AnnotatedString) : AiMarkdownBlock
-
-    data class Heading(val level: Int, val text: AnnotatedString) : AiMarkdownBlock
-
-    data class Code(val language: String, val code: String) : AiMarkdownBlock {
-        val executable: Boolean
-            get() = isExecutableLanguage(language)
-    }
-
-    data class ListBlock(
-        val ordered: Boolean,
-        val start: Int,
-        val items: List<AiListItem>,
-    ) : AiMarkdownBlock
-
-    data class Quote(val blocks: List<AiMarkdownBlock>) : AiMarkdownBlock
-
-    data class Table(
-        val header: List<AnnotatedString>,
-        val rows: List<List<AnnotatedString>>,
-    ) : AiMarkdownBlock
-
-    /** 独立成段的图片（分享长图渲染用）；文字段落中夹带的图片会按顺序拆成 Paragraph + Image。 */
-    data class Image(val url: String, val alt: String?) : AiMarkdownBlock
-
-    data object Divider : AiMarkdownBlock
-}
-
-data class AiListItem(val blocks: List<AiMarkdownBlock>)
-
-private val AI_HTML_IMG_SRC = Regex(
-    "(?is)<img\\b[^>]*?\\bsrc\\s*=\\s*(?:\"([^\"]+)\"|'([^']+)'|([^\\s>]+))[^>]*>",
+internal fun parseAiShareMarkdown(content: String): MarkdownDocument = parseMarkdown(
+    content = content,
+    softBreakAsLineBreak = true,
+    streaming = false,
 )
 
-private fun htmlImgSrc(match: MatchResult): String =
-    match.groupValues.drop(1).firstOrNull { it.isNotBlank() }?.trim().orEmpty().replace("&amp;", "&")
+/**
+ * bettertext 把 CSS 的 px 按 1px = 1sp 解析（见 bettertext `MarkdownCss.parseCssSize`）；
+ * 分享图正文 32px 对应聊天页正文约 16sp，所以 HTML 里写死的字号（如 `font-size:20px`、`<font size=5>`）
+ * 换算到分享图像素时统一乘这个比例。
+ */
+internal const val SHARE_SP_TO_PX = 2f
 
-private fun htmlFragmentImages(html: String): List<AiMarkdownBlock> {
-    val out = mutableListOf<AiMarkdownBlock>()
-    var last = 0
-    for (match in AI_HTML_IMG_SRC.findAll(html)) {
-        val before = html.substring(last, match.range.first).trim()
-        if (before.isNotEmpty()) out += AiMarkdownBlock.Paragraph(AnnotatedString(before))
-        val src = htmlImgSrc(match)
-        if (src.isNotEmpty()) out += AiMarkdownBlock.Image(url = src, alt = null)
-        last = match.range.last + 1
+internal enum class AiShareFontFamily { Sans, Serif, Monospace, Cursive }
+
+internal enum class AiShareBaseline { None, Subscript, Superscript }
+
+/** 一段文字最终生效的绘制样式（基础样式 + 块样式 + 内联 HTML 样式合并后的结果）。 */
+internal data class AiShareTextStyle(
+    val color: Int,
+    val background: Int? = null,
+    val sizePx: Float,
+    val bold: Boolean = false,
+    val italic: Boolean = false,
+    val fontFamily: AiShareFontFamily = AiShareFontFamily.Sans,
+    val underline: Boolean = false,
+    val strikeThrough: Boolean = false,
+    val baseline: AiShareBaseline = AiShareBaseline.None,
+)
+
+/** 内联内容解析后的最小片段：文字、公式或图片。 */
+internal sealed interface AiShareInlinePiece {
+    val style: AiShareTextStyle
+
+    data class Text(
+        val text: String,
+        override val style: AiShareTextStyle,
+    ) : AiShareInlinePiece
+
+    data class Formula(
+        val formula: String,
+        val display: Boolean,
+        override val style: AiShareTextStyle,
+    ) : AiShareInlinePiece
+
+    data class Image(
+        val image: MarkdownInline.Image,
+        val link: String?,
+        override val style: AiShareTextStyle,
+    ) : AiShareInlinePiece
+}
+
+internal sealed interface AiShareInlineSegment {
+    /** 可以排进同一个静态文本布局的连续文字 / 行内公式。 */
+    data class Runs(val pieces: List<AiShareInlinePiece>) : AiShareInlineSegment
+
+    /** 需要独占一行的图片或块级公式。 */
+    data class Block(val piece: AiShareInlinePiece) : AiShareInlineSegment
+}
+
+/**
+ * 把一段 [TextStyle] / [SpanStyle] 里的颜色、字号、粗斜体、字体、装饰线和上下标合并进当前样式。
+ * 颜色与背景色的「未指定」用 [Color.Unspecified] 表示；字号 em 相对当前字号缩放，sp 按 [spToPx] 换算。
+ */
+internal fun AiShareTextStyle.merge(
+    spToPx: Float,
+    color: Color = Color.Unspecified,
+    background: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontWeight: FontWeight? = null,
+    fontStyle: FontStyle? = null,
+    fontFamily: FontFamily? = null,
+    textDecoration: TextDecoration? = null,
+    baselineShift: BaselineShift? = null,
+): AiShareTextStyle {
+    var next = this
+    if (color != Color.Unspecified) next = next.copy(color = color.toArgb())
+    if (background != Color.Unspecified) next = next.copy(background = background.toArgb())
+    if (fontSize != TextUnit.Unspecified) {
+        next = when (fontSize.type) {
+            TextUnitType.Em -> next.copy(sizePx = next.sizePx * fontSize.value)
+            TextUnitType.Sp -> next.copy(sizePx = fontSize.value * spToPx)
+            else -> next
+        }
     }
-    val tail = html.substring(last).trim()
-    if (tail.isNotEmpty()) out += AiMarkdownBlock.Paragraph(AnnotatedString(tail))
+    if (fontWeight != null) {
+        // 分享图只有常规 / 粗体两个字重，与 StaticLayout 的 Typeface 口径一致：600 及以上按粗体。
+        next = next.copy(bold = fontWeight.weight >= 600)
+    }
+    if (fontStyle != null) next = next.copy(italic = fontStyle == FontStyle.Italic)
+    if (fontFamily != null) {
+        val mapped = when (fontFamily) {
+            FontFamily.Monospace -> AiShareFontFamily.Monospace
+            FontFamily.Serif -> AiShareFontFamily.Serif
+            FontFamily.Cursive -> AiShareFontFamily.Cursive
+            FontFamily.SansSerif -> AiShareFontFamily.Sans
+            else -> null
+        }
+        if (mapped != null) next = next.copy(fontFamily = mapped)
+    }
+    if (textDecoration != null) {
+        next = next.copy(
+            underline = textDecoration.contains(TextDecoration.Underline),
+            strikeThrough = textDecoration.contains(TextDecoration.LineThrough),
+        )
+    }
+    when (baselineShift) {
+        BaselineShift.Subscript -> next = next.copy(baseline = AiShareBaseline.Subscript)
+        BaselineShift.Superscript -> next = next.copy(baseline = AiShareBaseline.Superscript)
+        BaselineShift.None, null -> Unit
+    }
+    return next
+}
+
+/** 合并块级（HTML 块 / 表格单元格）文字样式。 */
+internal fun AiShareTextStyle.mergeTextStyle(style: TextStyle?, spToPx: Float): AiShareTextStyle {
+    if (style == null) return this
+    return merge(
+        spToPx = spToPx,
+        color = style.color,
+        background = style.background,
+        fontSize = style.fontSize,
+        fontWeight = style.fontWeight,
+        fontStyle = style.fontStyle,
+        fontFamily = style.fontFamily,
+        textDecoration = style.textDecoration,
+        baselineShift = style.baselineShift,
+    )
+}
+
+/** 合并内联 HTML 样式（bettertext 已把 `<span style>` / `<font>` / `<mark>` 等归一成 [SpanStyle]）。 */
+internal fun AiShareTextStyle.mergeSpanStyle(style: SpanStyle, spToPx: Float): AiShareTextStyle = merge(
+    spToPx = spToPx,
+    color = style.color,
+    background = style.background,
+    fontSize = style.fontSize,
+    fontWeight = style.fontWeight,
+    fontStyle = style.fontStyle,
+    fontFamily = style.fontFamily,
+    textDecoration = style.textDecoration,
+    baselineShift = style.baselineShift,
+)
+
+/**
+ * 把 bettertext 的内联节点按聊天页的样式口径展开成 [AiShareInlinePiece] 列表：
+ * - [MarkdownInline.Styled]：递归叠加上内联 HTML 样式；
+ * - [MarkdownInline.Code]：与聊天页 `theme.inlineCode` 一致（主色文字、等宽、0.9 倍字号、代码底色）；
+ * - [MarkdownInline.Link]：主色 + 下划线，并把链接地址带给图片；
+ * - 公式 / 图片保持原样，交给调用方决定行内排版还是独占一行。
+ */
+internal fun resolveAiShareInline(
+    content: List<MarkdownInline>,
+    base: AiShareTextStyle,
+    linkColor: Int,
+    codeColor: Int,
+    codeBackground: Int,
+    spToPx: Float = SHARE_SP_TO_PX,
+): List<AiShareInlinePiece> {
+    val out = ArrayList<AiShareInlinePiece>()
+    fun visit(nodes: List<MarkdownInline>, style: AiShareTextStyle, link: String?) {
+        for (node in nodes) {
+            when (node) {
+                is MarkdownInline.Text -> {
+                    if (node.text.isNotEmpty()) out += AiShareInlinePiece.Text(node.text, style)
+                }
+
+                is MarkdownInline.Styled -> visit(node.children, style.mergeSpanStyle(node.style, spToPx), link)
+
+                is MarkdownInline.Code -> out += AiShareInlinePiece.Text(
+                    node.code,
+                    style.copy(
+                        color = codeColor,
+                        background = codeBackground,
+                        fontFamily = AiShareFontFamily.Monospace,
+                        sizePx = style.sizePx * 0.9f,
+                    ),
+                )
+
+                is MarkdownInline.Link -> visit(
+                    node.children,
+                    style.copy(color = linkColor, underline = true),
+                    node.destination,
+                )
+
+                is MarkdownInline.Math -> out += AiShareInlinePiece.Formula(node.formula, node.display, style)
+
+                is MarkdownInline.Image -> out += AiShareInlinePiece.Image(node, link, style)
+            }
+        }
+    }
+    visit(content, base, null)
     return out
 }
 
-private val AI_MARKDOWN_EXTENSIONS = listOf(
-    TablesExtension.create(),
-    StrikethroughExtension.builder().requireTwoTildes(true).build(),
-    AutolinkExtension.create(),
-)
+/**
+ * 按排版方式把内联片段切段：图片、块级公式（`$$…$$`）以及宽到一行放不下的行内公式独占一行，
+ * 其余文字和行内公式留在同一段文本布局里。与聊天页 bettertext 的 `toSegments` 同一语义。
+ */
+internal fun groupAiShareInlineSegments(
+    pieces: List<AiShareInlinePiece>,
+    fitsInline: (AiShareInlinePiece.Formula) -> Boolean = { true },
+): List<AiShareInlineSegment> {
+    val segments = ArrayList<AiShareInlineSegment>()
+    val run = ArrayList<AiShareInlinePiece>()
+    fun flush() {
+        if (run.any { it !is AiShareInlinePiece.Text || it.text.isNotBlank() }) {
+            segments += AiShareInlineSegment.Runs(run.toList())
+        }
+        run.clear()
+    }
+    for (piece in pieces) {
+        when {
+            piece is AiShareInlinePiece.Image -> {
+                flush()
+                segments += AiShareInlineSegment.Block(piece)
+            }
 
-private val AI_MARKDOWN_PARSER: Parser by lazy {
-    Parser.builder().extensions(AI_MARKDOWN_EXTENSIONS).build()
+            piece is AiShareInlinePiece.Formula && (piece.display || !fitsInline(piece)) -> {
+                flush()
+                segments += AiShareInlineSegment.Block(piece)
+            }
+
+            else -> run += piece
+        }
+    }
+    flush()
+    return segments
 }
 
-fun parseAiMarkdown(
-    content: String,
-    linkColor: Color,
-    codeBackground: Color,
-): List<AiMarkdownBlock> {
-    if (content.isBlank()) return emptyList()
-    val renderer = AiMarkdownRenderer(linkColor, codeBackground)
-    return renderer.blocks(AI_MARKDOWN_PARSER.parse(content))
-}
-
-private class AiMarkdownRenderer(
-    linkColor: Color,
-    private val codeBackground: Color,
-) {
-    private val linkStyle = SpanStyle(
-        color = linkColor,
-        textDecoration = TextDecoration.Underline,
-    )
-
-    fun blocks(parent: Node): List<AiMarkdownBlock> {
-        val result = mutableListOf<AiMarkdownBlock>()
-        parent.forEachChild { child ->
-            if (child is Paragraph) {
-                result += paragraphBlocks(child)
-            } else if (child is HtmlBlock && AI_HTML_IMG_SRC.containsMatchIn(child.literal.orEmpty())) {
-                // 模型偶尔直接输出 <img src="..."> 而不是 Markdown 图片语法，解析成 Image 块，
-                // 让聊天消息和分享图共用同一套图片渲染 / 占位兜底。
-                result += htmlFragmentImages(child.literal.orEmpty())
-            } else {
-                blockOf(child)?.let(result::add)
-            }
-        }
-        return result
-    }
-
-    /**
-     * 段落里可能混着文字和图片：把文字片段收成 Paragraph，遇到图片就单独拆成 Image 块，
-     * 保持原来的先后顺序。纯文字段落的结果与以前完全一致（仍是单个 Paragraph）。
-     */
-    private fun paragraphBlocks(node: Paragraph): List<AiMarkdownBlock> {
-        val result = mutableListOf<AiMarkdownBlock>()
-        // 整个段落只用一个 builder，图片处按位置截取已追加的片段。
-        // 不能在图后重新赋值 builder：强调查/斜体/删除线/链接的递归调用仍持有旧 receiver，
-        // 图后文字会继续写进旧 builder 而丢失。
-        val builder = AnnotatedString.Builder()
-        var flushedUpTo = 0
-        fun flushText() {
-            if (builder.length > flushedUpTo) {
-                val text = builder.toAnnotatedString().subSequence(flushedUpTo, builder.length)
-                if (text.text.isNotBlank()) result += AiMarkdownBlock.Paragraph(text)
-                flushedUpTo = builder.length
-            }
-        }
-        node.forEachChild { child ->
-            val html = (child as? HtmlInline)?.literal.orEmpty()
-            if (html.isNotEmpty() && AI_HTML_IMG_SRC.containsMatchIn(html)) {
-                var last = 0
-                for (match in AI_HTML_IMG_SRC.findAll(html)) {
-                    val before = html.substring(last, match.range.first)
-                    if (before.isNotEmpty()) builder.append(before)
-                    flushText()
-                    val src = htmlImgSrc(match)
-                    if (src.isNotEmpty()) result += AiMarkdownBlock.Image(url = src, alt = null)
-                    last = match.range.last + 1
-                }
-                val tail = html.substring(last)
-                if (tail.isNotEmpty()) builder.append(tail)
-            } else {
-                builder.appendInline(child, SpanStyle(), onImage = { image ->
-                    flushText()
-                    val url = image.destination?.trim().orEmpty()
-                    if (url.isNotEmpty()) {
-                        result += AiMarkdownBlock.Image(url = url, alt = imageAltText(image))
-                    }
-                })
-            }
-        }
-        flushText()
-        return result
-    }
-
-    private fun imageAltText(node: Image): String? {
-        val out = StringBuilder()
-        fun visit(parent: Node) {
-            parent.forEachChild { child ->
-                when (child) {
-                    is MarkdownText -> out.append(child.literal.orEmpty())
-                    is Code -> out.append(child.literal.orEmpty())
-                    else -> visit(child)
-                }
-            }
-        }
-        visit(node)
-        return out.toString().trim().ifEmpty { null }
-    }
-
-    private fun blockOf(node: Node): AiMarkdownBlock? = when (node) {
-        is Heading -> {
-            val text = inline(node)
-            if (text.isBlank()) null else AiMarkdownBlock.Heading(node.level, text)
-        }
-
-        is Paragraph -> {
-            // 段落块由 blocks() 统一走 paragraphBlocks 拆分；这里只作兜底。
-            val text = inline(node)
-            if (text.isBlank()) null else AiMarkdownBlock.Paragraph(text)
-        }
-
-        is FencedCodeBlock -> {
-            val info = node.info.orEmpty().trim()
-            val language = info
-                .substringBefore(' ')
-                .substringBefore('\t')
-                .removePrefix("{")
-                .removePrefix(".")
-                .removeSuffix("}")
-            AiMarkdownBlock.Code(language, node.literal.orEmpty().trimEnd())
-        }
-
-        is IndentedCodeBlock -> AiMarkdownBlock.Code("", node.literal.orEmpty().trimEnd())
-
-        is BulletList -> listBlock(node, ordered = false, start = 1)
-
-        is OrderedList -> listBlock(
-            node,
-            ordered = true,
-            start = node.markerStartNumber ?: 1,
-        )
-
-        is BlockQuote -> {
-            val children = blocks(node)
-            if (children.isEmpty()) null else AiMarkdownBlock.Quote(children)
-        }
-
-        is ThematicBreak -> AiMarkdownBlock.Divider
-
-        is TableBlock -> table(node)
-
-        is HtmlBlock -> {
-            val text = node.literal.orEmpty().trim()
-            if (text.isEmpty()) null else AiMarkdownBlock.Paragraph(AnnotatedString(text))
-        }
-
+/** HTML 块样式里的 `line-height`：无单位 / em 直接作行距倍数，sp 按正文字号换算成倍数。 */
+internal fun resolveAiShareLineHeight(lineHeight: TextUnit, fontSizePx: Float): Float? {
+    if (lineHeight == TextUnit.Unspecified) return null
+    return when (lineHeight.type) {
+        TextUnitType.Em -> lineHeight.value.takeIf { it > 0f }
+        TextUnitType.Sp -> (lineHeight.value * SHARE_SP_TO_PX / fontSizePx.coerceAtLeast(1f)).takeIf { it > 0f }
         else -> null
     }
-
-    private fun listBlock(node: Node, ordered: Boolean, start: Int): AiMarkdownBlock {
-        val items = mutableListOf<AiListItem>()
-        node.forEachChild { child ->
-            if (child is ListItem) {
-                items += AiListItem(blocks(child))
-            }
-        }
-        return AiMarkdownBlock.ListBlock(ordered, start, items)
-    }
-
-    private fun table(node: Node): AiMarkdownBlock.Table? {
-        var header = emptyList<AnnotatedString>()
-        val rows = mutableListOf<List<AnnotatedString>>()
-        node.forEachChild { part ->
-            when (part) {
-                is TableHead -> {
-                    part.forEachChild { row ->
-                        if (row is TableRow) header = tableCells(row)
-                    }
-                }
-
-                is TableBody -> {
-                    part.forEachChild { row ->
-                        if (row is TableRow) rows += tableCells(row)
-                    }
-                }
-            }
-        }
-        if (header.isEmpty() && rows.isEmpty()) return null
-        return AiMarkdownBlock.Table(header, rows)
-    }
-
-    private fun tableCells(row: TableRow): List<AnnotatedString> {
-        val cells = mutableListOf<AnnotatedString>()
-        row.forEachChild { child ->
-            if (child is TableCell) cells += inline(child)
-        }
-        return cells
-    }
-
-    private fun inline(parent: Node): AnnotatedString = buildAnnotatedString {
-        appendInlineChildren(parent, SpanStyle())
-    }
-
-    private fun AnnotatedString.Builder.appendInlineChildren(
-        parent: Node,
-        style: SpanStyle,
-        onImage: ((Image) -> Unit)? = null,
-    ) {
-        parent.forEachChild { child ->
-            appendInline(child, style, onImage)
-        }
-    }
-
-    private fun AnnotatedString.Builder.appendInline(
-        node: Node,
-        style: SpanStyle,
-        onImage: ((Image) -> Unit)? = null,
-    ) {
-        when (node) {
-            is MarkdownText -> withStyle(style) { append(node.literal.orEmpty()) }
-
-            is Code -> withStyle(
-                style.merge(
-                    SpanStyle(
-                        fontFamily = FontFamily.Monospace,
-                        background = codeBackground,
-                    )
-                )
-            ) {
-                append(node.literal.orEmpty())
-            }
-
-            is Emphasis -> withStyle(style.merge(SpanStyle(fontStyle = FontStyle.Italic))) {
-                appendInlineChildren(node, style.merge(SpanStyle(fontStyle = FontStyle.Italic)), onImage)
-            }
-
-            is StrongEmphasis -> withStyle(style.merge(SpanStyle(fontWeight = FontWeight.Bold))) {
-                appendInlineChildren(node, style.merge(SpanStyle(fontWeight = FontWeight.Bold)), onImage)
-            }
-
-            is Strikethrough -> withStyle(
-                style.merge(SpanStyle(textDecoration = TextDecoration.LineThrough))
-            ) {
-                appendInlineChildren(
-                    node,
-                    style.merge(SpanStyle(textDecoration = TextDecoration.LineThrough)),
-                    onImage,
-                )
-            }
-
-            is Link -> {
-                val destination = node.destination
-                if (destination.isNullOrBlank()) {
-                    appendInlineChildren(node, style, onImage)
-                } else if (isAllowedMarkdownLink(destination)) {
-                    withLink(LinkAnnotation.Url(destination)) {
-                        appendInlineChildren(node, style.merge(linkStyle), onImage)
-                    }
-                } else {
-                    // 非白名单 scheme（javascript:/data:/file: 等）不挂链接，按纯文本展示。
-                    appendInlineChildren(node, style, onImage)
-                }
-            }
-
-            is Image -> {
-                val destination = node.destination
-                if (destination.isNullOrBlank()) {
-                    appendInlineChildren(node, style, onImage)
-                } else if (onImage != null) {
-                    // 段落级图片：交给调用方拆成独立 Image 块，不往文字里塞链接。
-                    onImage(node)
-                } else if (isAllowedMarkdownLink(destination)) {
-                    // 行内上下文（标题、表格单元格）仍保留原来的 alt 链接兜底文字。
-                    withLink(LinkAnnotation.Url(destination)) {
-                        appendInlineChildren(node, style.merge(linkStyle))
-                    }
-                } else {
-                    appendInlineChildren(node, style)
-                }
-            }
-
-            is SoftLineBreak -> append("\n")
-
-            is HardLineBreak -> append("\n")
-
-            is HtmlInline -> withStyle(style) { append(node.literal.orEmpty()) }
-
-            else -> appendInlineChildren(node, style, onImage)
-        }
-    }
 }
 
-private inline fun Node.forEachChild(action: (Node) -> Unit) {
-    var child = firstChild
-    while (child != null) {
-        action(child)
-        child = child.next
+/** 块级公式的换行结果（宽度与高度都是 em 单位）。 */
+internal data class AiShareLatexLine(
+    val start: Int,
+    val end: Int,
+    val width: Float,
+    val ascent: Float,
+    val descent: Float,
+)
+
+/**
+ * 把公式的不可拆块按宽度贪心折行：遇到 `\\` 强制换行，否则只在二元运算符 / 关系符之后断开，
+ * 与聊天页 bettertext `Latex` 的折行口径一致。
+ */
+internal fun layoutAiShareLatexLines(layout: me.rerere.bettertext.latex.LatexLayout, maxWidthEm: Float): List<AiShareLatexLine> {
+    val lines = ArrayList<AiShareLatexLine>()
+    var start = 0
+    var width = 0f
+    var ascent = 0f
+    var descent = 0f
+    fun flush(end: Int) {
+        if (end > start) lines += AiShareLatexLine(start, end, width, ascent, descent)
+        start = end
+        width = 0f
+        ascent = 0f
+        descent = 0f
     }
+    for (index in 0 until layout.chunkCount) {
+        val chunkWidth = layout.chunkWidth(index)
+        val forceBreak = layout.isLineBreakBefore(index)
+        if (index > start && (forceBreak || (maxWidthEm.isFinite() && width + chunkWidth > maxWidthEm))) {
+            flush(index)
+        }
+        width += chunkWidth
+        ascent = maxOf(ascent, layout.chunkHeight(index))
+        descent = maxOf(descent, layout.chunkDepth(index))
+    }
+    flush(layout.chunkCount)
+    return lines
 }

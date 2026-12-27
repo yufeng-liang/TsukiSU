@@ -21,6 +21,13 @@ data class ModulePropInfo(
     val versionCode: Long,
     val author: String,
     val description: String,
+    /**
+     * module.prop 里的 `updateJson`（管理器模块页显示的「更新地址」），没写就是空串。
+     *
+     * 只用于投稿表单预填源码仓库（见 [com.sukisu.ultra.data.model.GitHubRepoAddress.fromUpdateJson]），
+     * 不参与索引条目的必填字段。
+     */
+    val updateJson: String = "",
 )
 
 /**
@@ -37,7 +44,7 @@ object ModuleProp {
     /** module.prop 是几行文本；读再多也不会多出字段，只可能是恶意构造。 */
     private const val MAX_PROP_BYTES = 64 * 1024
 
-    private val KEYS = setOf("id", "name", "version", "versionCode", "author", "description")
+    private val KEYS = setOf("id", "name", "version", "versionCode", "author", "description", "updateJson")
 
     /**
      * 三种安装器在 zip 里的位置，精确匹配（不带尾随斜杠的意义在于：`customize.sh/` 这种
@@ -94,6 +101,7 @@ object ModuleProp {
             versionCode = values["versionCode"]?.toLongOrNull() ?: 0L,
             author = values["author"].orEmpty(),
             description = values["description"].orEmpty(),
+            updateJson = values["updateJson"].orEmpty(),
         )
     }
 

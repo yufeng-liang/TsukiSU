@@ -45,7 +45,6 @@ object SettingsSection {
     const val TOOLS = "tools"
     const val DEFAULT_UMOUNT_MODULES = "default_umount_modules"
     const val AUTO_DELETE_MODULE_ZIP = "auto_delete_module_zip"
-    const val AUTO_DELETE_UPDATE_APK = "auto_delete_update_apk"
 
     // Root 与安全页
     const val TEMPORARY_ROOT = "temporary_root"
@@ -61,29 +60,35 @@ object SettingsSection {
     const val ADB_ROOT = "adb_root"
     const val SHELL_SU_ADB_ONLY = "shell_su_adb_only"
     const val SOFT_REBOOT = "soft_reboot"
-    const val BUILTIN_ZYGISK = "builtin_zygisk"
-    const val BUILTIN_ZYGISK_DASHBOARD = "builtin_zygisk_dashboard"
+    const val ZYGISK_NEXT = "zygisk_next"
     const val PACKAGE_RENAME = "package_rename"
     const val AUTO_JAILBREAK = "auto_jailbreak"
 
     // 诊断与维护页
     const val GITHUB_PROXY = "github_proxy"
+    const val HELP = "help"
     const val BACKUP = "backup"
     const val SEND_LOG = "send_log"
     const val WEB_DEBUGGING = "web_debugging"
     const val UNINSTALL = "uninstall"
     const val ABOUT = "about"
 
+    // 关于页：更新相关开关
+    const val AUTO_DELETE_UPDATE_APK = "auto_delete_update_apk"
+    const val CHECK_UPDATE = "check_update"
+    const val MODULE_CHECK_UPDATE = "module_check_update"
+
     val ALL: Set<String> = setOf(
         GENERAL, UI_MODE, LANGUAGE, THEME, THEME_STORE,
         APPEARANCE, MODULE_SETTINGS_ENTRY, ROOT_SECURITY_ENTRY, MAINTENANCE_ENTRY,
         MODULE_UPLOAD, MODULE_SHARE, PROFILE_TEMPLATES, EXTENSIONS, TOOLS,
-        DEFAULT_UMOUNT_MODULES, AUTO_DELETE_MODULE_ZIP, AUTO_DELETE_UPDATE_APK,
+        DEFAULT_UMOUNT_MODULES, AUTO_DELETE_MODULE_ZIP,
         TEMPORARY_ROOT, SECURITY,
         SU_COMPAT, KERNEL_UMOUNT, SELINUX_HIDE, AVC_SPOOF, MOUNT_HIDE, SULOG,
         ADB_ROOT, SHELL_SU_ADB_ONLY, SOFT_REBOOT,
-        BUILTIN_ZYGISK, BUILTIN_ZYGISK_DASHBOARD, PACKAGE_RENAME, AUTO_JAILBREAK,
-        GITHUB_PROXY, BACKUP, SEND_LOG, WEB_DEBUGGING, UNINSTALL, ABOUT,
+        ZYGISK_NEXT, PACKAGE_RENAME, AUTO_JAILBREAK,
+        GITHUB_PROXY, HELP, BACKUP, SEND_LOG, WEB_DEBUGGING, UNINSTALL, ABOUT,
+        AUTO_DELETE_UPDATE_APK, CHECK_UPDATE, MODULE_CHECK_UPDATE,
     )
 
     /**
@@ -101,12 +106,12 @@ object SettingsSection {
         DEFAULT_UMOUNT_MODULES, AUTO_DELETE_MODULE_ZIP,
         -> SettingsPage.MODULE
         // 安装后删除安装包已搬进「关于」页，只有 About 页能高亮它
-        AUTO_DELETE_UPDATE_APK -> SettingsPage.ABOUT
+        AUTO_DELETE_UPDATE_APK, CHECK_UPDATE, MODULE_CHECK_UPDATE -> SettingsPage.ABOUT
         TEMPORARY_ROOT, SECURITY, SU_COMPAT, KERNEL_UMOUNT, SELINUX_HIDE,
         AVC_SPOOF, MOUNT_HIDE, SULOG, ADB_ROOT, SHELL_SU_ADB_ONLY, SOFT_REBOOT,
-        BUILTIN_ZYGISK, BUILTIN_ZYGISK_DASHBOARD, PACKAGE_RENAME, AUTO_JAILBREAK,
+        ZYGISK_NEXT, PACKAGE_RENAME, AUTO_JAILBREAK,
         -> SettingsPage.ROOT_SECURITY
-        GITHUB_PROXY, SEND_LOG, WEB_DEBUGGING, UNINSTALL,
+        GITHUB_PROXY, HELP, SEND_LOG, WEB_DEBUGGING, UNINSTALL,
         -> SettingsPage.MAINTENANCE
         else -> SettingsPage.APPEARANCE
     }
@@ -126,13 +131,14 @@ object SettingsSection {
         TOOLS -> TOOLS
         TEMPORARY_ROOT -> TEMPORARY_ROOT
         SU_COMPAT, KERNEL_UMOUNT, SELINUX_HIDE, AVC_SPOOF, MOUNT_HIDE, SULOG,
-        ADB_ROOT, SHELL_SU_ADB_ONLY, SOFT_REBOOT, BUILTIN_ZYGISK,
-        BUILTIN_ZYGISK_DASHBOARD,
+        ADB_ROOT, SHELL_SU_ADB_ONLY, SOFT_REBOOT,
         -> SECURITY
+        ZYGISK_NEXT -> ZYGISK_NEXT
         DEFAULT_UMOUNT_MODULES, AUTO_DELETE_MODULE_ZIP, AUTO_DELETE_UPDATE_APK,
         WEB_DEBUGGING, AUTO_JAILBREAK, MODULE_SHARE,
         -> MODULE_SETTINGS_ENTRY
         GITHUB_PROXY, SEND_LOG -> GITHUB_PROXY
+        HELP -> HELP
         UNINSTALL -> UNINSTALL
         else -> APPEARANCE
     }

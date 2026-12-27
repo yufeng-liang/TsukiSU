@@ -24,7 +24,12 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import kotlinx.coroutines.Dispatchers
@@ -190,3 +195,29 @@ internal val AiComposerEstimatedHeight = 120.dp
 
 /** 输入框上方待发附件区最大高度：附件多或小窗时内部滚动，避免把快捷条/输入框顶出可视区。 */
 internal val AiPendingAttachmentsMaxHeight = 200.dp
+
+/**
+ * 预判 AI 输入框正文在“单行形态”的可用宽度下能否放进一行。
+ *
+ * 输入框单行和多行两种形态的右侧内边距不同（单行要给全屏图标让位，文字可用宽度更窄）。
+ * 如果用 BasicTextField 排版回调里的 lineCount 反推内边距，就会形成测量反馈环：
+ * 单行窄宽度 → 文字换行 → 判定多行 → 加宽 → 又能单行放下 → 判定单行 → 再换行……
+ * 单词刚好卡在换行边界时，整块输入框会逐帧来回跳（闪烁）。
+ * 这里按固定的单行宽度独立测量一次，结果只取决于文本、样式和可用宽度，不再依赖实际排版结果。
+ */
+@Composable
+internal fun rememberAiInputFitsSingleLine(
+    text: String,
+    style: TextStyle,
+    singleLineTextWidthPx: Int,
+): Boolean {
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    return remember(text, style, singleLineTextWidthPx, density) {
+        singleLineTextWidthPx <= 0 || measurer.measure(
+            text = AnnotatedString(text),
+            style = style,
+            constraints = Constraints(maxWidth = singleLineTextWidthPx),
+        ).lineCount <= 1
+    }
+}

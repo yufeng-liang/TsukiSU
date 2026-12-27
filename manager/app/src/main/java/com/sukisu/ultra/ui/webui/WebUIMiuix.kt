@@ -21,8 +21,8 @@ import com.sukisu.ultra.R
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
@@ -107,13 +107,16 @@ fun HandleWebUIEventMiuix(
                 onDismissRequest = { webUIState.onPromptResult(null) },
                 content = {
                     Column {
-                        Text(event.message)
-                        Spacer(Modifier.height(12.dp))
-                        GlassTextFieldOrFallback(
+                        // 与 Material 皮肤对齐：prompt 文案作为浮动标签，不再在输入框上方重复展示。
+                        AppFloatingTextField(
                             glass = true,
                             value = promptText.value,
                             onValueChange = { promptText.value = it },
-                            modifier = Modifier.padding(bottom = 16.dp)
+                            label = event.message,
+                            singleLine = true,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 16.dp)
                         )
                         Row(
                             modifier = Modifier.fillMaxWidth(),

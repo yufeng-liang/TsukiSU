@@ -36,7 +36,6 @@ import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -57,6 +56,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
@@ -183,14 +183,13 @@ private fun CpuSpoofParamsSection(s: CpuSpoofState, a: CpuSpoofActions) {
             expanded = presetExpanded,
             onExpandedChange = { if (enabled) presetExpanded = it },
         ) {
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = presetLabels.getOrElse(presetList.indexOfFirst { it.id == selectedPreset }) { "" },
                 onValueChange = {},
                 readOnly = true,
                 enabled = enabled,
-                label = { Text(stringResource(R.string.spoof_cpu_midr_preset_label)) },
+                label = stringResource(R.string.spoof_cpu_midr_preset_label),
                 trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = presetExpanded) },
-                shape = MaterialTheme.shapes.large,
                 modifier = Modifier
                     .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                     .fillMaxWidth(),
@@ -212,16 +211,15 @@ private fun CpuSpoofParamsSection(s: CpuSpoofState, a: CpuSpoofActions) {
             }
         }
 
-        OutlinedTextField(
+        AppFloatingTextField(
             value = midr,
             onValueChange = {
                 midr = it
                 selectedPreset = "custom"
             },
-            label = { Text(stringResource(R.string.spoof_cpu_field_midr)) },
+            label = stringResource(R.string.spoof_cpu_field_midr),
             singleLine = true,
             enabled = enabled,
-            shape = MaterialTheme.shapes.large,
             modifier = Modifier.fillMaxWidth(),
         )
 
@@ -311,31 +309,28 @@ private fun CpuSpoofParamsSection(s: CpuSpoofState, a: CpuSpoofActions) {
             exit = shrinkVertically() + fadeOut(),
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = bogomips,
                     onValueChange = { bogomips = it },
-                    label = { Text(stringResource(R.string.spoof_cpu_field_bogomips)) },
+                    label = stringResource(R.string.spoof_cpu_field_bogomips),
                     singleLine = true,
                     enabled = enabled,
-                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = hwcap,
                     onValueChange = { hwcap = it },
-                    label = { Text(stringResource(R.string.spoof_cpu_field_hwcap)) },
+                    label = stringResource(R.string.spoof_cpu_field_hwcap),
                     singleLine = true,
                     enabled = enabled,
-                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
+                AppFloatingTextField(
                     value = hwcap2,
                     onValueChange = { hwcap2 = it },
-                    label = { Text(stringResource(R.string.spoof_cpu_field_hwcap2)) },
+                    label = stringResource(R.string.spoof_cpu_field_hwcap2),
                     singleLine = true,
                     enabled = enabled,
-                    shape = MaterialTheme.shapes.large,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

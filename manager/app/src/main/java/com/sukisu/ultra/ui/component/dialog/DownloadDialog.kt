@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -27,8 +26,8 @@ import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.material.ExpressiveDialog
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.TextButton
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.LocalGlassBackdrop
-import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
@@ -59,10 +58,10 @@ private fun DownloadDialogMaterial(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.download_dialog_title)) },
         text = {
-            OutlinedTextField(
+            AppFloatingTextField(
                 value = url,
                 onValueChange = { url = it },
-                placeholder = { Text(stringResource(R.string.download_dialog_msg)) },
+                label = stringResource(R.string.download_dialog_msg),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 modifier = Modifier.fillMaxWidth()
@@ -99,11 +98,13 @@ private fun DownloadDialogMiuix(
         onDismissRequest = onDismiss,
         content = {
             Column(modifier = Modifier.fillMaxWidth()) {
-                GlassTextFieldOrFallback(
+                AppFloatingTextField(
                     glass = true,
                     value = url,
                     onValueChange = { url = it },
                     label = stringResource(R.string.download_dialog_msg),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(

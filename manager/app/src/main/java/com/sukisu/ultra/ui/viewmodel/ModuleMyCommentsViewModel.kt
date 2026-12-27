@@ -47,12 +47,19 @@ class ModuleMyCommentsViewModel : ViewModel() {
     /** 在飞的那一次请求：会话变了要立刻掐掉，不能等它自己回来再把旧列表写回界面。 */
     private var fetchJob: Job? = null
 
+    /**
+     * 页面首帧的 `LaunchedEffect` 也会调 [recheckSession]；init 里已经发起过首载，
+     * 这一次跳过即可，否则会先发一次 `/my-comments` 再被强制刷新取消、白打一次请求。
+     * 之后再次进入页面（回到评论区/验证页返回）的调用仍照常强制刷新。
+     */
+    private var firstRecheck = true
+
     init {
         refresh()
         // 会话在别处变了（登出、换令牌）：重读一次 —— 没有会话就落「需要验证」态并清空
         // 列表，而不是留着一张上一个身份的评论列表还能点删除。
         viewModelScope.launch {
-            ModuleUploadPrefs.sessionVersion.drop(1).collect { recheckSession() }
+            ModuleUploadPrefs.sessionVersion.drop(1).collect { refresh(force = true) }
         }
     }
 
@@ -63,6 +70,10 @@ class ModuleMyCommentsViewModel : ViewModel() {
      * ViewModel 自己知道用户刚去上传页验证完、或者刚登出。
      */
     fun recheckSession() {
+        if (firstRecheck) {
+            firstRecheck = false
+            return
+        }
         refresh(force = true)
     }
 
