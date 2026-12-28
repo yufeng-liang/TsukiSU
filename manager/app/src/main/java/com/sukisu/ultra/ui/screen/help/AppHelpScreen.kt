@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.help
 
+import androidx.compose.animation.animateContentSize
+
 import androidx.activity.compose.LocalActivity
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -43,11 +45,17 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.HelpOutline
+import androidx.compose.material.icons.rounded.AdminPanelSettings
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.Build
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.MenuBook
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Search
-import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Security
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -165,13 +173,32 @@ import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
-/** 搜索空态里十类可搜索范围的语义图标。 */
-private fun helpScopeIcon(categoryId: String): ImageVector = when (categoryId) {
+/** Material 搜索空态里十类可搜索范围的语义图标。 */
+private fun helpScopeMaterialIcon(categoryId: String): ImageVector = when (categoryId) {
     "start" -> Icons.Rounded.Home
-    "superuser", "module", "security", "extensions", "appearance" -> Icons.Rounded.Settings
-    "ai" -> Icons.AutoMirrored.Rounded.HelpOutline
-    "maintenance", "glossary" -> Icons.Rounded.Info
+    "superuser" -> Icons.Rounded.AdminPanelSettings
+    "module" -> Icons.Rounded.Extension
+    "security" -> Icons.Rounded.Security
+    "extensions" -> Icons.Rounded.Tune
+    "appearance" -> Icons.Rounded.Palette
+    "ai" -> Icons.Rounded.AutoAwesome
+    "maintenance" -> Icons.Rounded.Build
+    "glossary" -> Icons.Rounded.MenuBook
     else -> Icons.AutoMirrored.Rounded.HelpOutline
+}
+
+/** MIUIX 搜索空态里十类可搜索范围的语义图标，使用 MIUIX 自带 symbol。 */
+private fun helpScopeSymbol(categoryId: String) = when (categoryId) {
+    "start" -> MiuixIcons.Symbol.Rocket
+    "superuser" -> MiuixIcons.Symbol.AccessControl
+    "module" -> MiuixIcons.Symbol.Widget
+    "security" -> MiuixIcons.Symbol.Security1
+    "extensions" -> MiuixIcons.Symbol.Tune
+    "appearance" -> MiuixIcons.Symbol.Theme
+    "ai" -> MiuixIcons.Symbol.Ai
+    "maintenance" -> MiuixIcons.Symbol.Maintenance
+    "glossary" -> MiuixIcons.Symbol.Book
+    else -> MiuixIcons.Symbol.Help
 }
 
 /** MIUIX 搜索展开后的初始空态：搜索图标 + 标题说明 + 可搜索范围分组卡片。 */
@@ -262,8 +289,8 @@ private fun HelpSearchScopeTagMiuix(
                 .background(colorScheme.primary.copy(alpha = 0.12f)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                imageVector = helpScopeIcon(categoryId),
+            MiuixIcon(
+                painter = rememberSymbolPainter(helpScopeSymbol(categoryId)),
                 contentDescription = null,
                 tint = colorScheme.primary,
                 modifier = Modifier.size(16.dp),
@@ -378,7 +405,7 @@ private fun HelpSearchScopeTagMaterial(
             contentAlignment = Alignment.Center,
         ) {
             Icon(
-                imageVector = helpScopeIcon(categoryId),
+                imageVector = helpScopeMaterialIcon(categoryId),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.size(16.dp),
@@ -643,7 +670,7 @@ private fun HelpCollapsibleBody(
         return
     }
     val linkLabel = if (expanded) collapseLabel else expandLabel
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth().animateContentSize()) {
         val fullWidthPx = with(density) { maxWidth.roundToPx() }.coerceAtLeast(1)
         val gapPx = with(density) { HelpInlineLinkGap.roundToPx() }
         val safetyPx = with(density) { 1.dp.roundToPx() }
@@ -1657,12 +1684,20 @@ private fun AppHelpMaterial(
                 state = listState,
                 modifier = Modifier
                     .fillMaxSize()
+                    // 搜索展开后内容区域从搜索框下方开始，避免滚动时内容钻到搜索框/状态栏上方；
+                    // 非搜索态仍保留顶部 contentPadding，让列表内容滚动到透明大标题栏下方。
+                    .then(
+                        if (searching) {
+                            Modifier.padding(top = paddingValues.calculateTopPadding())
+                        } else {
+                            Modifier
+                        }
+                    )
                     .padding(horizontal = 16.dp)
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .imePadding(),
-                // 顶部让出顶栏/搜索区高度；内容仍能滚到顶栏下方供搜索框模糊采样。
                 contentPadding = PaddingValues(
-                    top = paddingValues.calculateTopPadding() + 8.dp,
+                    top = if (searching) 8.dp else paddingValues.calculateTopPadding() + 8.dp,
                     bottom = paddingValues.calculateBottomPadding() + 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

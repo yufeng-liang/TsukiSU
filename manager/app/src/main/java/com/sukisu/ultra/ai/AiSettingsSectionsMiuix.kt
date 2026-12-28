@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 
 import android.widget.Toast
 import com.sukisu.ultra.ai.local.LocalMcpServer
@@ -780,17 +781,7 @@ internal fun McpAuthFieldsMiuix(
             },
             modifier = Modifier.fillMaxWidth(),
         )
-        if (showExtra) {
-            AiGlassTextFieldOrFallback(
-                glass = glass,
-                value = extraHeaders,
-                onValueChange = onExtraHeadersChange,
-                label = stringResource(R.string.ai_mcp_extra_headers),
-                useLabelAsPlaceholder = true,
-                maxLines = 2,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        } else {
+        if (!showExtra) {
             // 次要入口用轻量文字，别做成和「保存」同尺寸的块状按钮。
             Text(
                 text = "+ " + stringResource(R.string.ai_mcp_extra_headers),
@@ -803,6 +794,17 @@ internal fun McpAuthFieldsMiuix(
                         showExtra = true
                     }
                     .padding(vertical = 4.dp, horizontal = 2.dp),
+            )
+        }
+        RevealAnimatedVisibility(visible = showExtra) {
+            AiGlassTextFieldOrFallback(
+                glass = glass,
+                value = extraHeaders,
+                onValueChange = onExtraHeadersChange,
+                label = stringResource(R.string.ai_mcp_extra_headers),
+                useLabelAsPlaceholder = true,
+                maxLines = 2,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

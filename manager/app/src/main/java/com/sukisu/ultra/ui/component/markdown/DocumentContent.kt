@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.markdown
 
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -575,7 +577,12 @@ private fun DocumentDetails(element: Element, renderer: DocumentRenderer, style:
                 DocumentText(summary.childNodes(), renderer, summary.documentStyle(style), Modifier.weight(1f).then(documentAnchor(summary, renderer)))
             }
         }
-        if (expanded) DocumentBlocks(blocks, renderer, style, Modifier.padding(start = 16.dp))
+        RevealAnimatedVisibility(
+            visible = expanded,
+            modifier = Modifier.padding(start = 16.dp),
+        ) {
+            DocumentBlocks(blocks, renderer, style)
+        }
     }
 }
 

@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.animation.animateContentSize
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -286,7 +288,7 @@ private fun AiQuestionOptionChipMaterial(
         }
     } else {
         Row(
-            modifier = container,
+            modifier = container.animateContentSize(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -338,6 +340,7 @@ private fun AiQuestionCustomInputMaterial(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .then(if (expanded) Modifier.heightIn(min = 96.dp, max = 152.dp) else Modifier.height(44.dp)),
     ) {
         Row(

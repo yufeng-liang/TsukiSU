@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.scriptrun
 
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
+
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -283,7 +285,7 @@ private fun SourceSectionMiuix(prepared: PreparedScript) {
                 )
             }
         )
-        if (expanded) {
+        RevealAnimatedVisibility(visible = expanded) {
             val source = rememberShellHighlight(
                 prepared.actionSource,
                 ShellHighlightColors.forBackground(colorScheme.surfaceContainer),

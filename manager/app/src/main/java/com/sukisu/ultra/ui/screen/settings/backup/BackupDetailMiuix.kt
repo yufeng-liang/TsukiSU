@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.settings.backup
 
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
+
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -243,7 +245,7 @@ fun BackupDetailMiuix(
                                     ExpandChevron(expanded = expanded)
                                 }
                             }
-                            if (expanded) {
+                            RevealAnimatedVisibility(visible = expanded) {
                                 rows.forEach { row ->
                                     SubEntryRowMiuix(
                                         title = entryTitle(row),

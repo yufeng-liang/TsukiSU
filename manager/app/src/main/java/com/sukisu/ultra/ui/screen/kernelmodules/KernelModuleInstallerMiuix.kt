@@ -372,7 +372,7 @@ internal fun KernelModuleInstallerMiuix(
                             if (state.unmanagedExpanded) {
                                 if (state.hiddenSystemUnmanaged > 0) {
                                     item(key = "unmanaged-system-toggle") {
-                                        AppCard(modifier = Modifier.fillMaxWidth()) {
+                                        AppCard(modifier = Modifier.fillMaxWidth().animateItem()) {
                                             SwitchPreference(
                                                 title = stringResource(
                                                     R.string.kmod_unmanaged_show_system,
@@ -397,7 +397,7 @@ internal fun KernelModuleInstallerMiuix(
                                             } else {
                                                 stringResource(R.string.kmod_unmanaged_only_system)
                                             },
-                                            modifier = Modifier.padding(horizontal = 16.dp),
+                                            modifier = Modifier.padding(horizontal = 16.dp).animateItem(),
                                             style = textStyles.body2,
                                             color = colorScheme.onSurfaceVariantSummary,
                                         )
@@ -407,16 +407,18 @@ internal fun KernelModuleInstallerMiuix(
                                     state.visibleUnmanaged,
                                     key = { "unmanaged-${it.module.name}" },
                                 ) { item ->
-                                    UnmanagedCardMiuix(
-                                        item = item,
-                                        graph = state.graph,
-                                        expanded = item.module.name in state.expandedUnmanaged,
-                                        busy = state.busy,
-                                        onToggle = {
-                                            actions.onToggleUnmanagedItem(item.module.name)
-                                        },
-                                        actions = actions,
-                                    )
+                                    Box(Modifier.animateItem()) {
+                                        UnmanagedCardMiuix(
+                                            item = item,
+                                            graph = state.graph,
+                                            expanded = item.module.name in state.expandedUnmanaged,
+                                            busy = state.busy,
+                                            onToggle = {
+                                                actions.onToggleUnmanagedItem(item.module.name)
+                                            },
+                                            actions = actions,
+                                        )
+                                    }
                                 }
                             }
                         }

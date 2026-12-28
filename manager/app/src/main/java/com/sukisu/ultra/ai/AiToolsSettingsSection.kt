@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ai
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
@@ -309,7 +310,8 @@ internal fun McpAuthFieldsMaterial(
                 style = MaterialTheme.typography.bodySmall,
             )
         }
-    } else {
+    }
+    RevealAnimatedVisibility(visible = headersExpanded) {
         AppFloatingTextField(
             value = extraHeaders,
             onValueChange = onExtraHeadersChange,
