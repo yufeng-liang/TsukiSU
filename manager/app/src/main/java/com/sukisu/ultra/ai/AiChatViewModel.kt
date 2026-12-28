@@ -310,6 +310,8 @@ data class AiChatUiState(
     val pendingApproval: AiPendingApproval? = null,
     /** A multiple-choice question waiting at the bottom of the chat. */
     val pendingQuestion: AiUserQuestion? = null,
+    /** 正停在对话权限卡片上等待用户打开的能力；非空时这一轮会暂停计时，打开开关后自动重试工具调用。 */
+    val pendingCapability: AiCapability? = null,
     /** ask_user 面板提交后、协程收尾前为 true；用于禁用提交按钮并显示「提交中」。 */
     val questionSubmitting: Boolean = false,
     val error: String? = null,
@@ -630,7 +632,9 @@ class AiChatViewModel : ViewModel() {
     private val seenStarterTitles = mutableSetOf<String>()
     private var filePickerDeferred: CompletableDeferred<Uri?>? = null
     private var rootGrantedForRequest = false
-    private var rootRequestDeferred: CompletableDeferred<Boolean>? = null
+    /** 正停在权限卡片上等待的能力，以及等待用户打开它的挂起点（打开→true，暂不开启/超时/停止→false）。 */
+    private var pendingCapability: AiCapability? = null
+    private var capabilityRequestDeferred: CompletableDeferred<Boolean>? = null
     /** 宿主刷入状态的订阅；只建一次，跟着 ViewModel 活。 */
     private var flashSubscription: AutoCloseable? = null
 
@@ -1106,6 +1110,8 @@ class AiChatViewModel : ViewModel() {
                 },
             )
         }
+        // 等待权限卡片期间用户去设置页打开了对应能力：回来（ON_RESUME 会调这里）时直接放行并重试。
+        maybeGrantPendingCapability(config)
     }
 
     /**
@@ -1272,6 +1278,7 @@ class AiChatViewModel : ViewModel() {
                 },
             )
         }
+        maybeGrantPendingCapability(config)
     }
 
     /**
@@ -1362,6 +1369,8 @@ class AiChatViewModel : ViewModel() {
         val config = AiSettings.load()
         // 级联依赖（开常驻 root 同时开超级用户数据、开主题写入同时开主题读取等）写在登记表的 write 里。
         val updated = AiCapabilityRegistry.of(capability).write(config, enabled)
+        // saveConfig → updateConfig 里会调 maybeGrantPendingCapability：卡片上的开关就是这次申请的回答，
+        // 打开后立刻放行，停在卡片上的这次工具调用会自动重试，不需要用户再发「我打开了，继续」。
         saveConfig(updated)
         if (capability == AiCapability.ROOT && enabled) grantRootForRequest()
     }
@@ -1370,7 +1379,21 @@ class AiChatViewModel : ViewModel() {
     fun grantRootForRequest() {
         rootGrantedForRequest = true
         _uiState.update { it.copy(rootGrantedForRequest = true) }
-        rootRequestDeferred?.complete(true)
+        // 本轮正停在 root 权限卡片上等决定：点「仅本次允许」后立即放行并重试那次工具调用。
+        if (pendingCapability == AiCapability.ROOT) capabilityRequestDeferred?.complete(true)
+    }
+
+    /** 用户在权限卡片上点「暂不开启」：结束这次等待，把拒绝结果交回模型收尾。 */
+    fun declinePendingCapability() {
+        capabilityRequestDeferred?.complete(false)
+    }
+
+    /** 配置里已经打开了正在等待的能力（卡片开关 / 设置页 / suggest_setting）：立刻放行让工具调用自动重试。 */
+    private fun maybeGrantPendingCapability(config: AiConfig) {
+        val pending = pendingCapability ?: return
+        if (AiCapabilityRegistry.of(pending).read(config)) {
+            capabilityRequestDeferred?.complete(true)
+        }
     }
 
     fun onInputChange(value: String) {
@@ -2100,8 +2123,9 @@ class AiChatViewModel : ViewModel() {
         approvalDeferred = null
         questionDeferred?.cancel()
         questionDeferred = null
-        rootRequestDeferred?.cancel()
-        rootRequestDeferred = null
+        capabilityRequestDeferred?.cancel()
+        capabilityRequestDeferred = null
+        pendingCapability = null
         // 先补思考再补正文：同一条消息里 part 顺序必须按事件先后落进 parts，
         // 否则流结束时最后一批思考可能被写到正文后面。
         flushAssistantReasoning()
@@ -2112,6 +2136,7 @@ class AiChatViewModel : ViewModel() {
                 suggestionsLoading = false,
                 pendingApproval = null,
                 pendingQuestion = null,
+                pendingCapability = null,
                 questionSubmitting = false,
                 lastFailedRequest = null,
                 // 用户停止生成时队列还有内容：保留队列并暂停，等用户手动继续。
@@ -2344,6 +2369,10 @@ class AiChatViewModel : ViewModel() {
             }
             return
         }
+        // 正停在权限卡片上等用户决定时确实入队了新消息：视为放弃这次申请，结束等待让模型收尾，
+        // 新消息随后按队列顺序发出（不必一直等到权限等待超时）。
+        // 放在所有校验之后：空输入、图片不支持、队列已满都会提前返回，不能还没入队就把权限等待结掉。
+        if (pendingCapability != null) capabilityRequestDeferred?.complete(false)
         val queued = AiQueuedMessage(id = newId(), text = text, images = images, files = files)
         val sessionId = state.activeSessionId
         _uiState.update {
@@ -2545,9 +2574,10 @@ class AiChatViewModel : ViewModel() {
         autoApprovedGrants.clear()
         autoApprovedFingerprints.clear()
         rootGrantedForRequest = false
-        rootRequestDeferred?.cancel()
-        rootRequestDeferred = null
-        _uiState.update { it.copy(rootGrantedForRequest = false) }
+        capabilityRequestDeferred?.cancel()
+        capabilityRequestDeferred = null
+        pendingCapability = null
+        _uiState.update { it.copy(rootGrantedForRequest = false, pendingCapability = null) }
         suggestionJob?.cancel()
         val bubbleText = when {
             text.isNotEmpty() -> text
@@ -2616,6 +2646,7 @@ class AiChatViewModel : ViewModel() {
                                 isSending = false,
                                 pendingApproval = null,
                                 pendingQuestion = null,
+                                pendingCapability = null,
                                 questionSubmitting = false,
                                 messages = state.messages.map { it.copy(streaming = false) },
                                 queuePaused = when {
@@ -2897,7 +2928,7 @@ class AiChatViewModel : ViewModel() {
                 var imagePath: String? = null
                 // MCP 工具返回的图片：先攒在这里，等工具消息写进上下文后再补一条 user 消息。
                 var toolImages: List<AiImage> = emptyList()
-                var attempt = 0
+                var permissionWaits = 0
                 var resultText: String? = null
                 var toolStartedAt = 0L
                 var flashId: String? = null
@@ -2951,21 +2982,29 @@ class AiChatViewModel : ViewModel() {
                         throw cancelled
                     } catch (required: AiPermissionRequiredException) {
                         capability = required.capability
-                        // Root can be granted for the current request. Keep this
-                        // turn open until the user decides, then retry the exact
-                        // tool call instead of leaving a dead button behind.
-                        if (required.capability == AiCapability.ROOT &&
-                            attempt == 0 &&
-                            toolMessageId != null
+                        // 能力没开：先就地在工具消息上展示权限卡片，并让这一轮停在这里等用户决定。
+                        // 用户打开卡片上的开关（root 还可选「仅本次允许」）后立刻重试这次工具调用，
+                        // 不需要用户再说「我打开了，继续」；超时、点「暂不开启」或发新消息则把拒绝交回模型。
+                        // 只对「开关确实还关着」的能力等待，且每次工具调用最多等两次，避免级联依赖或异常把循环挂死。
+                        if (permissionWaits < MAX_CAPABILITY_WAITS &&
+                            toolMessageId != null &&
+                            !AiCapabilityRegistry.of(required.capability).read(toolConfig)
                         ) {
-                            attempt++
+                            permissionWaits++
                             updateToolMessagePermission(
                                 id = toolMessageId,
-                                content = "Root access is required for this request. " +
-                                    "Allow it for this request or enable it in settings.",
+                                capability = required.capability,
+                                content = if (required.capability == AiCapability.ROOT) {
+                                    "Root access is required for this request. " +
+                                        "Allow it for this request or enable it in settings."
+                                } else {
+                                    required.message ?: "Permission required for ${required.capability.modelLabel}."
+                                },
                             )
-                            if (requestRootForRequest(toolMessageId)) {
-                                updateToolMessage(toolMessageId, "Root access granted. Retrying the request…")
+                            if (requestCapabilityForRequest(required.capability, toolMessageId)) {
+                                // 等用户打开开关的时间不算进工具耗时：和审批通过后一样重置起点。
+                                markToolStart()
+                                updateToolMessage(toolMessageId, "Permission granted. Retrying the request…")
                                 capability = null
                                 navTarget = null
                                 navTitle = null
@@ -2975,8 +3014,13 @@ class AiChatViewModel : ViewModel() {
                                 continue
                             }
                             capability = null
-                            resultText = "Root access was not granted for this request. " +
-                                "Do not retry; explain which action needs root and how to enable it."
+                            resultText = if (required.capability == AiCapability.ROOT) {
+                                "Root access was not granted for this request. " +
+                                    "Do not retry; explain which action needs root and how to enable it."
+                            } else {
+                                "Permission for ${required.capability.modelLabel} was not granted for this request. " +
+                                    "Do not retry; explain which action needs it and how to enable it in the assistant settings."
+                            }
                             break
                         }
                         if (required.capability == AiCapability.ROOT) capability = null
@@ -3191,24 +3235,30 @@ class AiChatViewModel : ViewModel() {
     }
 
     /**
-     * Wait for the user to allow root for the current request. The chat turn
-     * stays open (the tool card remains visible) so the exact tool call can be
-     * retried after approval instead of ending with a dead button.
+     * 停在工具消息上的权限卡片等待用户决定：打开卡片开关（root 还可以点「仅本次允许」）→ true，
+     * 点「暂不开启」/ 发新消息 / 停止 / 超时 → false。等待期间这一轮保持打开、计时暂停；
+     * 一旦有结论就把卡片从消息上摘掉——已结束的等待不再留一个点了不会自动续跑的开关。
      */
-    private suspend fun requestRootForRequest(messageId: String?): Boolean {
+    private suspend fun requestCapabilityForRequest(capability: AiCapability, messageId: String?): Boolean {
         val deferred = CompletableDeferred<Boolean>()
-        rootRequestDeferred = deferred
+        pendingCapability = capability
+        capabilityRequestDeferred = deferred
+        _uiState.update { it.copy(pendingCapability = capability) }
         return try {
-            withTimeoutOrNull(ROOT_REQUEST_TIMEOUT_MS.milliseconds) { deferred.await() } ?: false
+            withTimeoutOrNull(CAPABILITY_REQUEST_TIMEOUT_MS.milliseconds) { deferred.await() } ?: false
         } finally {
-            if (rootRequestDeferred === deferred) rootRequestDeferred = null
+            if (capabilityRequestDeferred === deferred) {
+                pendingCapability = null
+                capabilityRequestDeferred = null
+                _uiState.update { it.copy(pendingCapability = null) }
+            }
             // Never leave a permission card behind once the wait is over or
             // cancelled; a card without a pending request has no action left.
             if (messageId != null) {
                 _uiState.update { state ->
                     state.copy(
                         messages = state.messages.map { message ->
-                            if (message.id == messageId && message.capability == AiCapability.ROOT) {
+                            if (message.id == messageId && message.capability == capability) {
                                 message.copy(capability = null)
                             } else {
                                 message
@@ -3355,15 +3405,15 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
-    /** Show the root permission card while the tool call is waiting for approval. */
-    private fun updateToolMessagePermission(id: String, content: String) {
+    /** Show the capability permission card while the tool call is waiting for the user to decide. */
+    private fun updateToolMessagePermission(id: String, capability: AiCapability, content: String) {
         _uiState.update { state ->
             state.copy(messages = state.messages.map { message ->
                 if (message.id == id) {
                     message.copy(
                         content = content,
                         streaming = true,
-                        capability = AiCapability.ROOT,
+                        capability = capability,
                         navigation = null,
                         navigationTitle = null,
                         imagePath = null,
@@ -3794,7 +3844,14 @@ class AiChatViewModel : ViewModel() {
         /** 欢迎页每批展示 4 张提问卡；模型一次生成 8 张，分两页消费。 */
         const val STARTER_CARDS_PER_PAGE = 4
         const val APPROVAL_TIMEOUT_MS = 10 * 60 * 1000L
-        const val ROOT_REQUEST_TIMEOUT_MS = 10 * 60 * 1000L
+        /** 权限卡片等待超时：与审批同口径，超时视为放弃并把拒绝结果交回模型。 */
+        const val CAPABILITY_REQUEST_TIMEOUT_MS = 10 * 60 * 1000L
+        /**
+         * 同一次工具调用最多为缺权限停几次：覆盖最长的级联依赖同时防死循环。
+         * 最深的一条链是「从模块源刷入」：MODULE_FLASH → MODULE_DATA → MODULES → ROOT 共 4 个开关；
+         * 且每次等待都要求该能力此刻确实还关着，用户不逐个打开就不会继续，不会无人值守空转。
+         */
+        const val MAX_CAPABILITY_WAITS = 4
         /** 提问卡等待超时：与审批 / root 申请同口径，超时视为放弃并让队列续跑。 */
         const val QUESTION_TIMEOUT_MS = 10 * 60 * 1000L
         /** 连续纯提问（ask_user）轮次软上限，超过即结束本轮。 */

@@ -100,6 +100,7 @@ fun AiHomeCardMaterial(onOpenChat: () -> Unit) {
         !config.enabled -> stringResource(R.string.ai_status_disabled)
         !config.isConfigured -> stringResource(R.string.ai_status_not_configured)
         state.pendingApproval != null -> stringResource(R.string.ai_status_waiting_approval)
+        state.pendingCapability != null -> stringResource(R.string.ai_status_waiting_approval)
         state.pendingQuestion != null -> stringResource(R.string.ai_status_waiting_choice)
         state.isSending -> stringResource(R.string.ai_status_working)
         state.messages.lastOrNull()?.role == AiMessageRole.ERROR ->

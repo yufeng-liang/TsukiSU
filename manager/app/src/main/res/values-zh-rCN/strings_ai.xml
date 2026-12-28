@@ -136,6 +136,8 @@
   <string name="ai_suggestions_loading">正在让 AI 推荐…</string>
   <string name="ai_capability_needed">AI 需要权限</string>
   <string name="ai_capability_hint">开启此选项后，助手才能执行刚才的操作。</string>
+  <string name="ai_capability_waiting_hint">打开开关后，助手会自动继续刚才的操作。</string>
+  <string name="ai_capability_decline">暂不开启</string>
   <string name="ai_capability_theme">允许修改主题</string>
   <string name="ai_capability_extensions">允许修改拓展功能</string>
   <string name="ai_capability_modules">允许安装模块</string>

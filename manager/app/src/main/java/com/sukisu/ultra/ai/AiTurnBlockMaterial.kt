@@ -8,6 +8,7 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -28,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.ExpandLess
@@ -36,6 +38,7 @@ import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.VpnKey
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -100,6 +103,8 @@ internal fun AiTurnBlockMaterial(
     onNavigate: (AiNavigationTarget) -> Unit,
     onCapabilityChange: (AiCapability, Boolean) -> Unit,
     onGrantRoot: () -> Unit,
+    /** 权限卡片上点「暂不开启」：结束本次等待，把拒绝结果交回模型。 */
+    onDeclineCapability: () -> Unit = {},
     onRunCode: (String) -> Unit,
     /** 宿主当前的刷入状态；只有 id 与本条工具消息的 flashId 相同才渲染卡片。 */
     flashState: AiModuleFlashState? = null,
@@ -188,6 +193,7 @@ internal fun AiTurnBlockMaterial(
                                             onNavigate = onNavigate,
                                             onCapabilityChange = onCapabilityToggle,
                                             onGrantRoot = onRootGrantRequest,
+                                            onDeclineCapability = onDeclineCapability,
                                             flashState = flashState,
                                             flashSoftReboot = flashSoftReboot,
                                             flashCleanedIds = flashCleanedIds,
@@ -247,6 +253,7 @@ internal fun AiTurnBlockMaterial(
                                                             onNavigate = onNavigate,
                                                             onCapabilityChange = onCapabilityToggle,
                                                             onGrantRoot = onRootGrantRequest,
+                                                            onDeclineCapability = onDeclineCapability,
                                                             flashState = flashState,
                                                             flashSoftReboot = flashSoftReboot,
                                                             flashCleanedIds = flashCleanedIds,
@@ -284,6 +291,7 @@ internal fun AiTurnBlockMaterial(
                                 onNavigate = onNavigate,
                                 onCapabilityChange = onCapabilityToggle,
                                 onGrantRoot = onRootGrantRequest,
+                                onDeclineCapability = onDeclineCapability,
                                 flashState = flashState,
                                 flashSoftReboot = flashSoftReboot,
                                 flashCleanedIds = flashCleanedIds,
@@ -1017,6 +1025,7 @@ private fun AiToolExtrasMaterial(
     onNavigate: (AiNavigationTarget) -> Unit,
     onCapabilityChange: (AiCapability, Boolean) -> Unit,
     onGrantRoot: () -> Unit,
+    onDeclineCapability: () -> Unit = {},
     /** 刷入状态与回调；由调用方从 ViewModel 传进来。 */
     flashState: AiModuleFlashState? = null,
     flashSoftReboot: Boolean = false,
@@ -1099,47 +1108,155 @@ private fun AiToolExtrasMaterial(
         }
     }
     message.capability?.let { capability ->
-        Surface(
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-            color = MaterialTheme.colorScheme.tertiaryContainer,
-            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        AiCapabilityRequestCardMaterial(
+            capability = capability,
+            enabled = config.capabilityEnabled(capability),
+            // 工具消息还在 streaming = 这一轮正停在卡片上等用户打开开关（等待状态才给「暂不开启」）。
+            waiting = message.streaming,
+            rootGrantedForRequest = rootGrantedForRequest,
+            onCapabilityChange = onCapabilityChange,
+            onGrantRoot = onGrantRoot,
+            onDecline = onDeclineCapability,
+        )
+    }
+}
+
+/**
+ * 对话里的能力权限卡片（Material）：与 Miuix 版同结构（图标徽标 + 标题/说明 + 整行可点的开关 +
+ * 等待时的「仅本次允许 / 暂不开启」），颜色走 MaterialTheme 的 tertiaryContainer，自动适配深浅色。
+ */
+@Composable
+private fun AiCapabilityRequestCardMaterial(
+    capability: AiCapability,
+    enabled: Boolean,
+    waiting: Boolean,
+    rootGrantedForRequest: Boolean,
+    onCapabilityChange: (AiCapability, Boolean) -> Unit,
+    onGrantRoot: () -> Unit,
+    onDecline: () -> Unit,
+) {
+    val haptics = rememberAiHaptics()
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth().padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.surface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VpnKey,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                }
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_capability_needed),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (waiting) R.string.ai_capability_waiting_hint else R.string.ai_capability_hint
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.72f),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .clickable {
+                        haptics.tap()
+                        onCapabilityChange(capability, !enabled)
+                    }
+                    .padding(start = 12.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.ai_capability_needed),
-                    style = MaterialTheme.typography.labelLarge,
+                    text = stringResource(capability.labelRes()),
+                    modifier = Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
                 )
-                Text(
-                    text = stringResource(R.string.ai_capability_hint),
-                    style = MaterialTheme.typography.bodySmall,
+                AiExpressiveSwitch(
+                    checked = enabled,
+                    onCheckedChange = { enabledNow -> onCapabilityChange(capability, enabledNow) },
                 )
+            }
+            if (capability == AiCapability.ROOT && rootGrantedForRequest) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CheckCircle,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary,
+                    )
+                    Text(
+                        text = stringResource(R.string.ai_root_granted_for_request),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            if (waiting && !enabled) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text(
-                        text = stringResource(capability.labelRes()),
-                        modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    AiExpressiveSwitch(
-                        checked = config.capabilityEnabled(capability),
-                        onCheckedChange = { enabled -> onCapabilityChange(capability, enabled) },
-                    )
-                }
-                if (capability == AiCapability.ROOT) {
-                    if (rootGrantedForRequest) {
-                        Text(
-                            text = stringResource(R.string.ai_root_granted_for_request),
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    } else if (!config.allowRootAccess) {
-                        TextButton(onClick = onGrantRoot) {
+                    if (capability == AiCapability.ROOT) {
+                        // 「仅本次允许」：不改长期设置，只为当前这次请求放行 root。
+                        TextButton(
+                            onClick = {
+                                haptics.tap()
+                                onGrantRoot()
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
                             Text(stringResource(R.string.ai_root_allow_once))
                         }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(if (capability == AiCapability.ROOT) 0.7f else 1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                haptics.tap()
+                                onDecline()
+                            }
+                            .padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.ai_capability_decline),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f),
+                        )
                     }
                 }
             }

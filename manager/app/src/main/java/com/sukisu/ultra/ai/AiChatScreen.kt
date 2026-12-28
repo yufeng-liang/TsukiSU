@@ -288,6 +288,7 @@ fun AiChatScreen(
         onDeny = tapped(model::denyPending),
         onOpenSettings = tapped(openSettings),
         onGrantRoot = tapped(model::grantRootForRequest),
+        onDeclineCapability = tapped(model::declinePendingCapability),
         onAnswerQuestion = tapped(model::answerQuestion),
         onRunCode = tapped { code ->
             pendingRunCommand = code
@@ -533,6 +534,8 @@ data class AiChatActions(
     /** 打开助手设置；带上目标分组时，设置页会滚到那一组并高亮。 */
     val onOpenSettings: (AiSettingsTarget?) -> Unit,
     val onGrantRoot: () -> Unit,
+    /** 权限卡片上点「暂不开启」：结束本次等待，把拒绝结果交回模型。 */
+    val onDeclineCapability: () -> Unit = {},
     val onAnswerQuestion: (AiQuestionAnswer?) -> Unit,
     val onRunCode: (String) -> Unit,
     val onDeleteMessage: (String) -> Unit,
