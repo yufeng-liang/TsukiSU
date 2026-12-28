@@ -262,45 +262,44 @@ private fun SourceSection(prepared: PreparedScript) {
     var expanded by rememberSaveable { mutableStateOf(false) }
     SegmentedColumn(
         modifier = Modifier.padding(horizontal = 16.dp),
-        content = buildList {
-            add {
-                SegmentedListItem(
-                    headlineContent = { Text(stringResource(R.string.script_source)) },
-                    supportingContent = if (prepared.actionSourceTruncated) {
-                        { Text(stringResource(R.string.script_source_truncated)) }
-                    } else {
-                        null
-                    },
-                    trailingContent = {
-                        Icon(
-                            imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                            contentDescription = stringResource(R.string.expand),
-                        )
-                    },
-                    onClick = { expanded = !expanded },
-                )
-            }
-            if (expanded) add {
-                SegmentedItemContainer {
-                    val source = rememberShellHighlight(
-                        prepared.actionSource,
-                        ShellHighlightColors.forBackground(MaterialTheme.colorScheme.surfaceBright),
+    ) {
+        item(key = "source-header") {
+            SegmentedListItem(
+                headlineContent = { Text(stringResource(R.string.script_source)) },
+                supportingContent = if (prepared.actionSourceTruncated) {
+                    { Text(stringResource(R.string.script_source_truncated)) }
+                } else {
+                    null
+                },
+                trailingContent = {
+                    Icon(
+                        imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                        contentDescription = stringResource(R.string.expand),
                     )
-                    SelectionContainer {
-                        Text(
-                            text = source,
-                            fontFamily = FontFamily.Monospace,
-                            style = MaterialTheme.typography.bodySmall,
-                            softWrap = false,
-                            modifier = Modifier
-                                .horizontalScroll(rememberScrollState())
-                                .padding(16.dp),
-                        )
-                    }
+                },
+                onClick = { expanded = !expanded },
+            )
+        }
+        item(key = "source-code", visible = expanded) {
+            SegmentedItemContainer {
+                val source = rememberShellHighlight(
+                    prepared.actionSource,
+                    ShellHighlightColors.forBackground(MaterialTheme.colorScheme.surfaceBright),
+                )
+                SelectionContainer {
+                    Text(
+                        text = source,
+                        fontFamily = FontFamily.Monospace,
+                        style = MaterialTheme.typography.bodySmall,
+                        softWrap = false,
+                        modifier = Modifier
+                            .horizontalScroll(rememberScrollState())
+                            .padding(16.dp),
+                    )
                 }
             }
         }
-    )
+    }
 }
 
 @Composable

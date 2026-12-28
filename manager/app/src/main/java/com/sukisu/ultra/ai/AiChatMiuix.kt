@@ -14,6 +14,7 @@ import androidx.compose.animation.AnimatedContent
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
@@ -564,14 +565,17 @@ fun AiChatMiuix(
                                 rootGrantedForRequest = state.rootGrantedForRequest,
                                 isLastAssistant = turn.finalAssistant?.id == lastAssistantId,
                                 contextWindow = contextWindow,
-                                // 等用户审批 / 回答提问时冻结思考与工具计时，几秒不动也不涨。
-                                paused = state.pendingApproval != null || state.pendingQuestion != null,
+                                // 等用户审批 / 回答提问 / 打开权限卡片上的开关时冻结思考与工具计时，几秒不动也不涨。
+                                paused = state.pendingApproval != null ||
+                                    state.pendingQuestion != null ||
+                                    state.pendingCapability != null,
                                 onRegenerate = actions.onRegenerate,
                                 onShareMessage = actions.onShareMessage,
                                 onShareImages = actions.onShareImages,
                                 onNavigate = actions.onNavigate,
                                 onCapabilityChange = actions.onSetCapability,
                                 onGrantRoot = actions.onGrantRoot,
+                                onDeclineCapability = actions.onDeclineCapability,
                                 onRunCode = actions.onRunCode,
                                 // 只把与本轮 flashId 匹配的刷入状态传下去：否则任何一轮在刷模块，
                                 // 整个列表的每一轮都会拿到新对象、被判成参数变化而全部重绘。
@@ -1091,9 +1095,15 @@ fun AiChatMiuix(
                 val keyboard = LocalSoftwareKeyboardController.current
                 // OverlayDialog 的 title 只接受字符串，无法内嵌徽章；这里自绘同等样式的
                 // 居中标题行，并在标题右侧用 Badge 显示会话数量。
-                if (searchExpanded) {
+                Box(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).animateContentSize()) {
+                RevealAnimatedVisibility(
+                    visible = searchExpanded,
+                    modifier = Modifier.align(Alignment.TopStart),
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AiGlassTextFieldOrFallback(
@@ -1140,9 +1150,15 @@ fun AiChatMiuix(
                         }
                     }
                     // 展开即聚焦，省掉一次「再点一下输入框」
-                    LaunchedEffect(Unit) { searchFocus.requestFocus() }
-                } else {
-                    Box(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                        LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                    }
+                RevealAnimatedVisibility(
+                    visible = !searchExpanded,
+                    modifier = Modifier.align(Alignment.TopStart),
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
                         IconButton(
                             onClick = {
                                 haptics.tap()
@@ -1207,6 +1223,7 @@ fun AiChatMiuix(
                         }
                     }
                 }
+            }
                 // 标题本地子串过滤：不建索引、不匹配正文，只在当前会话列表里筛标题。
                 val query = sessionQuery.trim()
                 val filteredSessions = state.sessions.filter {

@@ -137,6 +137,8 @@
   <string name="ai_suggestions_loading">Asking the assistant for ideas…</string>
   <string name="ai_capability_needed">AI needs permission</string>
   <string name="ai_capability_hint">Enable this option so the assistant can run the requested action.</string>
+  <string name="ai_capability_waiting_hint">Turn it on and the assistant will continue automatically.</string>
+  <string name="ai_capability_decline">Not now</string>
   <string name="ai_capability_theme">Allow theme changes</string>
   <string name="ai_capability_extensions">Allow extension changes</string>
   <string name="ai_capability_modules">Allow module installation</string>
@@ -409,6 +411,7 @@
   <string name="ai_mcp_tools_empty">No tools returned by this server.</string>
   <string name="ai_mcp_tool_images">%1$s returned %2$d pictures</string>
   <string name="ai_image_close">Close</string>
+  <string name="ai_image_loading_original">Loading full image…</string>
   <string name="ai_image_load_failed">Couldn\'t load original image</string>
   <string name="ai_image_retry">Tap to retry</string>
   <string name="ai_image_save_to_gallery">Save to gallery</string>

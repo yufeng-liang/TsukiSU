@@ -61,8 +61,11 @@ import kotlin.coroutines.resumeWithException
 private const val READ_IMAGE_MAX_ITEMS = 4
 // 与客户端 AiTools.MAX_TOOL_IMAGE_BASE64_CHARS（4MB base64 字符串）对齐：base64 膨胀约 4/3，原始字节卡 3MB 正好落在预算内，改动需两侧同步
 private const val READ_IMAGE_MAX_BYTES = 3L * 1024 * 1024
-// 单次读图原始字节总预算：3MB 原始字节 base64 后约 4MB，正好是客户端单次图片上限；4 张各 3MB 合计 12MB 会撑爆预算
-private const val READ_IMAGE_TOTAL_RAW_BYTES = 3L * 1024 * 1024
+// 单次读图总预算：直接按 base64 字符数累计，与客户端 AiTools.MAX_TOOL_IMAGE_TOTAL_BASE64_CHARS（4MB）完全一致。
+// 不能按原始字节 3MB 累计：base64 是每 3 字节向上取整成 4 字符，多张相加会多出几个字符，
+// 正好落在 3MB 原始字节边界的结果会在客户端被判成超总预算、丢掉最后一张；
+// 4 张各 3MB 合计 12MB 同样会撑爆预算。
+private const val READ_IMAGE_TOTAL_BASE64_CHARS = 4L * 1024 * 1024
 private const val MAX_TEXT_CHARS = 4000
 private const val MAX_PAGE_BYTES = 2 * 1024 * 1024
 private const val MAX_LINKS = 20
@@ -1144,7 +1147,7 @@ internal class CoolapkReadImageTool(private val client: CoolapkHttpClient) : Loc
     override val name: String = "coolapk_read_image"
 
     override val description: String =
-        "把酷安图片真正读进对话（模型自己打不开图片链接，只能靠这个工具看图）：支持 image.coolapk.com / avatar.coolapk.com / static.coolapk.com 的图片地址，可用逗号、空格或换行分隔多张，单次最多返回 4 张（与客户端图片预算对齐），单张与单次合计原始字节都按 3MB 预算。"
+        "把酷安图片真正读进对话（模型自己打不开图片链接，只能靠这个工具看图）：支持 image.coolapk.com / avatar.coolapk.com / static.coolapk.com 的图片地址，可用逗号、空格或换行分隔多张，单次最多返回 4 张（与客户端图片预算对齐），单张原始字节不超过 3MB、单次合计 base64 不超过 4MB。"
 
     override val inputSchemaJson: String = """
         {"type":"object","properties":{"url":{"type":"string","description":"酷安图片地址，多张用逗号、空格或换行分隔"}},"required":["url"]}
@@ -1161,8 +1164,8 @@ internal class CoolapkReadImageTool(private val client: CoolapkHttpClient) : Loc
         // 逐张处理：单张失败只记一条说明并跳过，已下到的图片照常返回给模型
         val images = ArrayList<LocalMcpImage>()
         val notes = ArrayList<String>()
-        // 原始字节累计：客户端按 base64 总量算预算，超了就停止，已读到的图片不丢
-        var totalRawBytes = 0L
+        // 已累计的 base64 字符数：客户端按 base64 总量算预算，超了就停止，已读到的图片不丢
+        var totalBase64Chars = 0L
         if (omitted > 0) {
             notes.add("注意：客户端单次最多接收 " + READ_IMAGE_MAX_ITEMS + " 张图片，已省略 " + omitted +
                 " 张（只处理前 " + READ_IMAGE_MAX_ITEMS + " 张）。")
@@ -1196,15 +1199,17 @@ internal class CoolapkReadImageTool(private val client: CoolapkHttpClient) : Loc
                 )
                 continue
             }
-            if (totalRawBytes + bytes.size > READ_IMAGE_TOTAL_RAW_BYTES) {
+            // base64（NO_WRAP）长度 = 每 3 字节向上取整成 4 字符，和客户端按字符串长度算的预算口径一致。
+            val encodedChars = 4L * ((bytes.size + 2L) / 3L)
+            if (totalBase64Chars + encodedChars > READ_IMAGE_TOTAL_BASE64_CHARS) {
                 notes.add(
-                    "已达本次总预算（原始 " + (READ_IMAGE_TOTAL_RAW_BYTES / 1024 / 1024) + "MB）：剩余 " +
+                    "已达本次总预算（base64 " + (READ_IMAGE_TOTAL_BASE64_CHARS / 1024 / 1024) + "MB）：剩余 " +
                         (accepted.size - index) + " 张未读，可指定 url 单独读。"
                 )
                 break
             }
-            totalRawBytes += bytes.size
             val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
+            totalBase64Chars += base64.length
             images.add(LocalMcpImage(mimeType = mime, base64 = base64))
             notes.add("已读取图片 " + position + "：" + url + "（" + kb + " KB，" + mime + "，base64 " + base64.length + " 字符）")
         }

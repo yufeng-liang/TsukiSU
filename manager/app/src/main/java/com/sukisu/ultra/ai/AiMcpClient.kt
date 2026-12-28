@@ -150,20 +150,31 @@ object AiMcpClient {
      */
     private const val READ_TIMEOUT_SECONDS = 90L
 
-    /** 单个 SSE 事件 data 的字节上限；超限说明服务器在灌垃圾，而不是在返回一条响应。 */
-    private const val MAX_SSE_EVENT_BYTES = 1024 * 1024
+    /**
+     * 单个 SSE 事件 data 的字节上限。
+     *
+     * 一次 tools/call 的完整 JSON-RPC 响应（连同 base64 图片）就是一条事件，所以上限必须覆盖
+     * AiTools 的工具图片预算（单张 base64 ≤ 4MB、单次合计 ≤ 4MB），再留一倍余量给文本与 JSON 结构；
+     * 1MB 会把任何真实照片判成超限。超过这个数才说明服务器在灌垃圾，而不是在返回一条响应。
+     */
+    private const val MAX_SSE_EVENT_BYTES = 8 * 1024 * 1024
 
-    /** 单次调用累计读取的 SSE 字节上限，挡住无限事件流。 */
-    private const val MAX_SSE_TOTAL_BYTES = 8 * 1024 * 1024
+    /** 单次调用累计读取的 SSE 字节上限，挡住无限事件流；必须大于单事件上限，给握手等其它事件留出空间。 */
+    private const val MAX_SSE_TOTAL_BYTES = 16 * 1024 * 1024
 
     /**
-     * 非 SSE 的整包 JSON 响应体字节上限（2 MB）。
+     * 非 SSE 的整包 JSON 响应体字节上限（8 MB）。
      *
      * 这条分支本来就要把整包读进内存再解析，所以按字节上限整包缓冲；读到上限还没结束就立刻断开，
      * 不让异常/恶意 server 靠一个超大响应把内存打爆。SSE 流式分支走 [readEventStream]，逐事件
      * 累计字节，不受这个整包上限约束。
+     *
+     * 上限必须覆盖 AiTools 的工具图片预算：本地酷安 MCP 服务器固定回 application/json，
+     * coolapk_read_image 会把最多 4 张图以 base64 塞进同一份响应（单张 ≤ 4MB、合计 ≤ 4MB），
+     * 再加上说明文本与 JSON 结构；2MB 的上限会让 base64 后 1.5～4MB 的真实手机照片直接报
+     * MCP_BODY_TOO_LARGE。8MB 在 4MB 图片预算外留了一倍余量。
      */
-    private const val MAX_JSON_BODY_BYTES = 2 * 1024 * 1024
+    private const val MAX_JSON_BODY_BYTES = 8 * 1024 * 1024
 
     /** tools/list 分页上限，防止服务器返回异常 cursor 造成死循环。 */
     private const val MAX_TOOL_PAGES = 20
@@ -344,7 +355,9 @@ object AiMcpClient {
             val text = blocks.filterIsInstance<AiMcpBlock.Text>().joinToString("\n") { it.text }
             if ((result["isError"] as? JsonPrimitive)?.booleanOrNull == true) {
                 // 工具自己返回的错误文案作为结果内容抛出；文案为空时用本地化兜底。
-                throw IllegalStateException(
+                // 用专门的子类标记：上层（mapAiErrorMessage）会把它当可读错误原样交给模型与用户，
+                // 而不是像未知异常那样只剩一句「未知错误」。
+                throw McpToolException(
                     text.ifBlank { aiContext.getString(R.string.ai_mcp_err_tool_failed) },
                 )
             }
@@ -924,4 +937,13 @@ object AiMcpClient {
             }
         }
     }
+
+    /**
+     * 工具自己以 `isError = true` 返回的可读错误文案（如读图全部被跳过时的原因）。
+     *
+     * 继承 [IllegalStateException] 保持旧调用方与单测的捕获口径；单独成类是为了让
+     * mapAiErrorMessage 能识别出「这是工具给的可读文案」，原样透给模型与用户，
+     * 而不是归进未知异常只剩一句「未知错误」。
+     */
+    internal class McpToolException(message: String) : IllegalStateException(message)
 }

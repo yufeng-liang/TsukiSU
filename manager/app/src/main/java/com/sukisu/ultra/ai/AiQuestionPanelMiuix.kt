@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai
 
+import androidx.compose.animation.animateContentSize
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -301,7 +303,8 @@ private fun AiQuestionOptionChipMiuix(
                 // 用 squircleSurface（填充 + 裁剪）而不是纯 squircleBackground：
                 // 选项区和右侧展开按钮的水波纹都要被裁进圆角矩形里。
                 .squircleSurface(color = background, cornerRadius = 10.dp)
-                .squircleBorder(width = 1.dp, color = borderColor, cornerRadius = 10.dp),
+                .squircleBorder(width = 1.dp, color = borderColor, cornerRadius = 10.dp)
+                .animateContentSize(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -361,13 +364,14 @@ private fun AiQuestionCustomInputMiuix(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .then(if (expanded) Modifier.heightIn(min = 96.dp, max = 152.dp) else Modifier.height(44.dp))
             .squircleSurface(color = colorScheme.surfaceContainerHighest, cornerRadius = 16.dp)
             .squircleBorder(
                 width = 1.dp,
                 color = colorScheme.outline.copy(alpha = 0.35f),
                 cornerRadius = 16.dp,
             )
+            .animateContentSize()
+            .then(if (expanded) Modifier.heightIn(min = 96.dp, max = 152.dp) else Modifier.height(44.dp))
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = if (expanded) Alignment.Top else Alignment.CenterVertically,
     ) {

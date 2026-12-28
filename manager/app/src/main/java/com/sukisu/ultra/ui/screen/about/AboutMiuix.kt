@@ -31,8 +31,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Code
-import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.SystemUpdateAlt
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -353,7 +351,9 @@ private fun AboutContent(
                 modifier = Modifier.padding(top = 12.dp, bottom = 8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text(
+                // graphicsLayer 放到外层 Box：若和 textureBlur 挂在同一个节点且排在其前面，
+                // 实测（Android 17 真机）Text 的 logo blend 不生效、仍按原色显示；拆开后与月牙图标一致。
+                Box(
                     modifier = Modifier
                         .graphicsLayer {
                             alpha = 1 - projectNameProgress
@@ -365,8 +365,10 @@ private fun AboutContent(
                             val y = coordinates.positionInWindow().y
                             val size = coordinates.size
                             projectNameY = y + size.height
-                        }
-                        .then(
+                        },
+                ) {
+                    Text(
+                        modifier = Modifier.then(
                             if (logoBlurEnabled) {
                                 Modifier.textureBlur(
                                     backdrop = backdrop,
@@ -378,11 +380,12 @@ private fun AboutContent(
                                 )
                             } else Modifier
                         ),
-                    text = state.appName,
-                    color = colorScheme.onBackground,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 35.sp,
-                )
+                        text = state.appName,
+                        color = colorScheme.onBackground,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 35.sp,
+                    )
+                }
                 ModuleEcoBadge(
                     modifier = Modifier
                         .padding(top = 4.dp)
@@ -489,7 +492,7 @@ private fun AboutContent(
                         summary = stringResource(R.string.settings_check_update_summary),
                         startAction = {
                             Icon(
-                                Icons.Rounded.SystemUpdate,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.SystemUpdate),
                                 modifier = Modifier.padding(end = 6.dp),
                                 contentDescription = stringResource(R.string.settings_check_update),
                                 tint = colorScheme.onBackground,
@@ -505,7 +508,7 @@ private fun AboutContent(
                             summary = stringResource(R.string.settings_check_update_summary),
                             startAction = {
                                 Icon(
-                                    Icons.Rounded.SystemUpdateAlt,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Update),
                                     modifier = Modifier.padding(end = 6.dp),
                                     contentDescription = stringResource(R.string.settings_module_check_update),
                                     tint = colorScheme.onBackground,

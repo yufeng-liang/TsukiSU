@@ -121,13 +121,16 @@ object AiTools {
     private const val MAX_TOOL_IMAGE_BASE64_CHARS = 4 * 1024 * 1024
 
     /**
-     * 单次工具结果里所有图片 base64 字符数的总预算（3MB）。
+     * 单次工具结果里所有图片 base64 字符数的总预算（4MB）。
      *
-     * 与 CoolapkMiscTools.READ_IMAGE_MAX_BYTES（3MB 原始字节）对齐：本地服务按原始字节裁图，
-     * base64 膨胀约 4/3 后仍落在 4MB 单张预算内，4 张图不会互相挤占；接别家服务器时，
-     * 这个总预算挡住「一次返回十几张图把整轮上下文撑爆」。超出按出现顺序跳过并写「已省略」。
+     * 与 CoolapkMiscTools.READ_IMAGE_MAX_BYTES（单张 3MB 原始字节）和
+     * READ_IMAGE_TOTAL_BASE64_CHARS（总预算 4MB base64 字符）对齐：本地服务按单张原始字节裁图，
+     * base64 膨胀约 4/3 后落在单张 4MB 预算内，并按 base64 字符数累计总预算，不会出现服务端已经截过图、客户端又因总预算不足丢掉
+     * 后几张的情况；接别家服务器时，这个总预算挡住「一次返回十几张图把整轮上下文撑爆」。
+     * 超出按出现顺序跳过并写「已省略」。必须不大于 AiMcpClient 的响应体上限（8MB），
+     * 否则合法结果会在传输层就被判成 MCP_BODY_TOO_LARGE。
      */
-    private const val MAX_TOOL_IMAGE_TOTAL_BASE64_CHARS = 3 * 1024 * 1024
+    private const val MAX_TOOL_IMAGE_TOTAL_BASE64_CHARS = 4 * 1024 * 1024
 
     /**
      * 工具图片进上下文前的一段提示。

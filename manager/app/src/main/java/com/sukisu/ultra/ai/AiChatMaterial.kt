@@ -18,6 +18,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.AnimatedContent
@@ -483,14 +484,17 @@ fun AiChatMaterial(
                                             rootGrantedForRequest = state.rootGrantedForRequest,
                                             isLastAssistant = turn.finalAssistant?.id == lastAssistantId,
                                             contextWindow = contextWindow,
-                                            // 等用户审批 / 回答提问时冻结思考与工具计时，几秒不动也不涨。
-                                            paused = state.pendingApproval != null || state.pendingQuestion != null,
+                                            // 等用户审批 / 回答提问 / 打开权限卡片上的开关时冻结思考与工具计时，几秒不动也不涨。
+                                            paused = state.pendingApproval != null ||
+                                                state.pendingQuestion != null ||
+                                                state.pendingCapability != null,
                                             onRegenerate = actions.onRegenerate,
                                             onShareMessage = actions.onShareMessage,
                                             onShareImages = actions.onShareImages,
                                             onNavigate = actions.onNavigate,
                                             onCapabilityChange = actions.onSetCapability,
                                             onGrantRoot = actions.onGrantRoot,
+                                            onDeclineCapability = actions.onDeclineCapability,
                                             onRunCode = actions.onRunCode,
                                             // 只把与本轮 flashId 匹配的刷入状态传下去：否则任何一轮在刷模块，
                                             // 整个列表的每一轮都会拿到新对象、被判成参数变化而全部重绘。
@@ -885,7 +889,13 @@ fun AiChatMaterial(
                 var searchExpanded by remember { mutableStateOf(false) }
                 val searchFocus = remember { FocusRequester() }
                 val keyboard = LocalSoftwareKeyboardController.current
-                if (searchExpanded) {
+                Box(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+                RevealAnimatedVisibility(
+                    visible = searchExpanded,
+                    modifier = Modifier.align(Alignment.TopStart),
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
                     Row(
                         modifier = Modifier.fillMaxWidth().offset(y = (-4).dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -922,8 +932,14 @@ fun AiChatMaterial(
                         }
                     }
                     // 展开即聚焦，省掉一次「再点一下输入框」
-                    LaunchedEffect(Unit) { searchFocus.requestFocus() }
-                } else {
+                        LaunchedEffect(Unit) { searchFocus.requestFocus() }
+                    }
+                RevealAnimatedVisibility(
+                    visible = !searchExpanded,
+                    modifier = Modifier.align(Alignment.TopStart),
+                    enter = fadeIn(),
+                    exit = fadeOut(),
+                ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -984,6 +1000,7 @@ fun AiChatMaterial(
                         }
                     }
                 }
+            }
                 // 标题本地子串过滤：不建索引、不匹配正文，只在当前会话列表里筛标题。
                 val query = sessionQuery.trim()
                 val filteredSessions = state.sessions.filter {

@@ -521,7 +521,7 @@ internal fun KernelModuleInstallerMaterial(
                         if (state.unmanagedExpanded) {
                             if (state.hiddenSystemUnmanaged > 0) {
                                 item(key = "unmanaged-system-toggle") {
-                                    Box(Modifier.padding(bottom = 2.dp)) {
+                                    Box(Modifier.padding(bottom = 2.dp).animateItem()) {
                                         SegmentedItem(index = 0, count = 1) {
                                             SegmentedSwitchItem(
                                                 title = stringResource(
@@ -542,7 +542,7 @@ internal fun KernelModuleInstallerMaterial(
                             }
                             if (state.visibleUnmanaged.isEmpty()) {
                                 item(key = "unmanaged-empty") {
-                                    Box(Modifier.padding(bottom = 12.dp)) {
+                                    Box(Modifier.padding(bottom = 12.dp).animateItem()) {
                                         SegmentedItem(index = 0, count = 1) {
                                             SegmentedListItem(
                                                 headlineContent = {
@@ -569,13 +569,15 @@ internal fun KernelModuleInstallerMaterial(
                                 key = { _, item -> "unmanaged-${item.module.name}" },
                             ) { index, unmanagedItem ->
                                 Box(
-                                    Modifier.padding(
-                                        bottom = if (index == state.visibleUnmanaged.lastIndex) {
-                                            12.dp
-                                        } else {
-                                            2.dp
-                                        },
-                                    ),
+                                    Modifier
+                                        .animateItem()
+                                        .padding(
+                                            bottom = if (index == state.visibleUnmanaged.lastIndex) {
+                                                12.dp
+                                            } else {
+                                                2.dp
+                                            },
+                                        ),
                                 ) {
                                     SegmentedItem(
                                         index = index,

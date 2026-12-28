@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.themestore
 
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
+
 import android.annotation.SuppressLint
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -726,7 +728,7 @@ private fun SourceCardMaterial(
                     )
                 }
             }
-            if (endpointsExpanded) {
+            RevealAnimatedVisibility(visible = endpointsExpanded) {
                 EndpointRowsMaterial(endpoints = endpoints)
             }
             Row(
