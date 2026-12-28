@@ -436,6 +436,29 @@ private fun UpdateProgressCard(state: HomeUiState) {
                     InfiniteProgressIndicator()
                 }
             }
+            if (progress.canInstallManually || progress.canDismiss) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (progress.canInstallManually) {
+                        TextButton(
+                            text = stringResource(R.string.install),
+                            onClick = { ManagerUpdateController.retryInstall() },
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                    }
+                    if (progress.canDismiss) {
+                        IconButton(onClick = { ManagerUpdateController.dismiss() }) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                contentDescription = stringResource(R.string.close),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

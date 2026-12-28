@@ -162,6 +162,7 @@ import com.sukisu.ultra.ui.screen.extensions.VersionSpoofScreen
 import com.sukisu.ultra.ui.screen.executemoduleaction.ExecuteModuleActionScreen
 import com.sukisu.ultra.ui.screen.flash.FlashScreen
 import com.sukisu.ultra.ui.screen.home.HomePager
+import com.sukisu.ultra.ui.screen.home.ManagerUpdateController
 import com.sukisu.ultra.ui.screen.home.UpdateProgressOverlay
 import com.sukisu.ultra.ui.screen.install.InstallScreen
 import com.sukisu.ultra.ui.screen.kernelmodules.KernelModuleInstallerScreen
@@ -1144,6 +1145,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intentChannel.trySend(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 从系统安装器返回（无论取消还是失败）时，把“等待确认”状态收敛成可重试失败态。
+        ManagerUpdateController.onAppResumed()
     }
 
     override fun onDestroy() {

@@ -44,19 +44,42 @@ class CiManagerUpdater(private val context: Context) {
         INSTALLING,
     }
 
+    enum class InstallOutcome {
+        /** root 静默安装成功。 */
+        INSTALLED,
+
+        /** 已提交系统安装器，等待用户确认。 */
+        SUBMITTED,
+
+        /** 已安装版本不低于目标版本，无需再次安装。 */
+        ALREADY_INSTALLED,
+    }
+
+    /** 缓存 APK 缺失/损坏/校验失败，不应继续保留“安装”重试入口。 */
+    class InvalidApkException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+    /** root 安装失败且没有“安装未知应用”权限，需要跳系统授权页。 */
+    class InstallPermissionRequiredException(message: String) : IOException(message)
+
     /**
      * [keepApk] false installs straight from the private cache copy and never
      * writes the APK to Downloads, so nothing is left behind after the update.
      *
-     * [onProgress] and [onStage] are invoked on the calling (IO) thread. Progress
-     * is throttled to a few updates per second; the final callback reports 100%.
+     * The downloaded APK is kept in the private cache even when installation fails
+     * or is handed off to the system installer, so [installDownloaded] can retry
+     * the installation without downloading again.
+     *
+     * [onProgress], [onApkReady] and [onStage] are invoked on the calling (IO)
+     * thread. Progress is throttled to a few updates per second; the final
+     * callback reports 100%.
      */
     fun updateAndInstall(
         update: LatestVersionInfo,
         keepApk: Boolean = true,
         onStage: (Stage) -> Unit = {},
         onProgress: (downloadedBytes: Long, totalBytes: Long, bytesPerSecond: Long) -> Unit = { _, _, _ -> },
-    ): Boolean {
+        onApkReady: (apkPath: String) -> Unit = {},
+    ): InstallOutcome {
         // 传进来的地址可能已经被上一跳套了代理前缀（下载链路会做候选展开）。前缀校验必须针对
         // 还原后的原始 GitHub 地址，否则被代理包过的地址永远通不过 startsWith，更新直接判成「地址无效」。
         // 还原不出来（代理列表加载失败/不是已知代理）时保留原样，交给下面的校验去拒绝。
@@ -65,48 +88,119 @@ class CiManagerUpdater(private val context: Context) {
         if (!isAllowedReleaseAsset(originalUrl)) {
             throw IOException(context.getString(R.string.ci_update_request_failed))
         }
-        val abi = Build.SUPPORTED_ABIS.firstOrNull()?.takeIf { it in SUPPORTED_ABIS }
-            ?: throw IOException(context.getString(R.string.ci_update_unsupported_arch))
+        val abi = supportedAbi()
+        val pending = pendingApkFile(context)
         val apk = File.createTempFile("manager-ci-", ".apk", context.cacheDir)
         try {
+            // 新一轮下载开始前先丢弃旧的待安装缓存，避免把上一版的 APK 当成本次结果。
+            pending.delete()
             // 候选通道都基于原始地址展开，所以把归一化后的地址连同 sha256 一起往下传。
             onStage(Stage.DOWNLOADING)
             download(update.copy(downloadUrl = originalUrl), apk, entries, onProgress)
             onStage(Stage.VERIFYING)
-            verifyApk(apk, abi, update.versionCode)
+            if (!verifyApk(apk, abi, update.versionCode)) {
+                throw IOException(context.getString(R.string.ci_update_not_newer))
+            }
+            if (!apk.renameTo(pending)) {
+                try {
+                    apk.inputStream().use { input -> pending.outputStream().use { input.copyTo(it) } }
+                } catch (e: Exception) {
+                    pending.delete()
+                    throw e
+                }
+            }
+            // 先告诉调用方缓存包已就绪，再尽力另存一份到 Downloads：归档失败不能阻断安装或丢掉重试入口。
+            onApkReady(pending.absolutePath)
             if (keepApk) {
-                // 文件名从原始地址取：别把代理域名带进 Downloads。
-                saveToDownloads(apk, originalUrl)
+                try {
+                    // 文件名从原始地址取：别把代理域名带进 Downloads。
+                    saveToDownloads(pending, originalUrl)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to keep a copy of the update APK in Downloads", e)
+                }
             }
             onStage(Stage.INSTALLING)
-            // 优先 root 静默安装：成功就结束；失败（无 root、pm 报错、命令异常）继续走系统安装器。
-            if (getRootShell().isRoot) {
-                val rootFailure = try {
-                    val result = withNewRootShell {
-                        if (!isRoot) throw IOException(context.getString(R.string.ci_update_install_failed))
-                        // Stream via stdin: system_server cannot open an app-private cache path on SELinux devices.
-                        newJob().add("cat ${apk.absolutePath.shellQuote()} | pm install -r -S ${apk.length()}").exec()
-                    }
-                    if (result.isSuccess) {
-                        return true
-                    }
-                    (result.err + result.out).joinToString("\n").ifBlank {
-                        context.getString(R.string.ci_update_install_failed)
-                    }
-                } catch (e: Exception) {
-                    e.message ?: e.javaClass.simpleName
-                }
-                Log.w(TAG, "Root silent install failed; falling back to system installer: $rootFailure")
-            }
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
-                throw IOException(context.getString(R.string.ci_update_install_permission))
-            }
-            submitInstall(apk)
-            return false
+            val outcome = installPrepared(pending)
+            if (outcome == InstallOutcome.INSTALLED) pending.delete()
+            return outcome
         } finally {
             apk.delete()
         }
     }
+
+    /**
+     * 不重新下载，直接安装上次已下载并校验过的缓存 APK（供更新横幅的「安装」按钮重试）。
+     * 安装前重新校验文件存在、sha256（有值时）、包名/版本号/ABI 和签名（release 构建）。
+     */
+    fun installDownloaded(
+        apkPath: String,
+        expectedVersionCode: Long,
+        expectedSha256: String = "",
+        onStage: (Stage) -> Unit = {},
+    ): InstallOutcome {
+        val apk = File(apkPath)
+        if (!apk.isFile || apk.length() <= 0L) {
+            apk.delete()
+            throw InvalidApkException(context.getString(R.string.ci_update_invalid_apk))
+        }
+        val expectedHash = expectedSha256Of(expectedSha256)
+        if (expectedHash != null) {
+            val actual = sha256Of(apk)
+            if (!MessageDigest.isEqual(actual.toByteArray(), expectedHash.toByteArray())) {
+                apk.delete()
+                throw InvalidApkException(context.getString(R.string.ci_update_invalid_apk))
+            }
+        } else {
+            Log.w(TAG, "Cached update APK has no sha256 digest; skipping hash re-check")
+        }
+        val abi = supportedAbi()
+        val isNewer = try {
+            verifyApk(apk, abi, expectedVersionCode)
+        } catch (e: InvalidApkException) {
+            apk.delete()
+            throw e
+        }
+        if (!isNewer) {
+            apk.delete()
+            return InstallOutcome.ALREADY_INSTALLED
+        }
+        onStage(Stage.INSTALLING)
+        val outcome = installPrepared(apk)
+        if (outcome == InstallOutcome.INSTALLED) apk.delete()
+        return outcome
+    }
+
+    /**
+     * 优先 root 静默安装：成功就结束；失败（无 root、pm 报错、命令异常）继续走系统安装器。
+     */
+    private fun installPrepared(apk: File): InstallOutcome {
+        if (getRootShell().isRoot) {
+            val rootFailure = try {
+                val result = withNewRootShell {
+                    if (!isRoot) throw IOException(context.getString(R.string.ci_update_install_failed))
+                    // Stream via stdin: system_server cannot open an app-private cache path on SELinux devices.
+                    newJob().add("cat ${apk.absolutePath.shellQuote()} | pm install -r -S ${apk.length()}").exec()
+                }
+                val output = (result.out + result.err).joinToString("\n")
+                if (result.isSuccess && !output.contains("Failure", ignoreCase = true)) {
+                    return InstallOutcome.INSTALLED
+                }
+                output.ifBlank { context.getString(R.string.ci_update_install_failed) }
+            } catch (e: Exception) {
+                e.message ?: e.javaClass.simpleName
+            }
+            Log.w(TAG, "Root silent install failed; falling back to system installer: $rootFailure")
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.packageManager.canRequestPackageInstalls()) {
+            throw InstallPermissionRequiredException(context.getString(R.string.ci_update_install_permission))
+        }
+        submitInstall(apk)
+        return InstallOutcome.SUBMITTED
+    }
+
+    private fun supportedAbi(): String =
+        Build.SUPPORTED_ABIS.firstOrNull()?.takeIf { it in SUPPORTED_ABIS }
+            ?: throw IOException(context.getString(R.string.ci_update_unsupported_arch))
 
     private fun saveToDownloads(apk: File, url: String) {
         val name = url.toUri().lastPathSegment
@@ -324,49 +418,49 @@ class CiManagerUpdater(private val context: Context) {
         }
     }
 
-    private fun verifyApk(apk: File, abi: String, expectedVersionCode: Long) {
+    /**
+     * 校验包名、目标版本号、ABI 与（release 构建的）签名。
+     * @return true 表示目标版本比已安装版本新；false 表示已安装版本不低于目标版本。
+     */
+    private fun verifyApk(apk: File, abi: String, expectedVersionCode: Long): Boolean {
         val candidate = archivePackageInfo(apk)
-            ?: throw IOException(context.getString(R.string.ci_update_invalid_apk))
+            ?: throw InvalidApkException(context.getString(R.string.ci_update_invalid_apk))
         if (candidate.packageName != context.packageName ||
-            candidate.longVersionCodeCompat() != expectedVersionCode ||
-            abi !in apkAbis(apk)) {
-            throw IOException(context.getString(R.string.ci_update_invalid_apk))
+            candidate.longVersionCodeCompat() != expectedVersionCode) {
+            throw InvalidApkException(context.getString(R.string.ci_update_invalid_apk))
+        }
+        val apkAbis = try {
+            apkAbis(apk)
+        } catch (e: Exception) {
+            throw InvalidApkException(context.getString(R.string.ci_update_invalid_apk), e)
+        }
+        if (abi !in apkAbis) {
+            throw InvalidApkException(context.getString(R.string.ci_update_invalid_apk))
         }
         val installed = try {
             context.packageManager.getPackageInfo(context.packageName, packageInfoFlags())
         } catch (e: Exception) {
-            throw IOException(context.getString(R.string.ci_update_invalid_apk), e)
+            throw InvalidApkException(context.getString(R.string.ci_update_invalid_apk), e)
         }
         if (candidate.longVersionCodeCompat() <= installed.longVersionCodeCompat()) {
-            throw IOException(context.getString(R.string.ci_update_not_newer))
+            return false
         }
-        if (!sameSignature(candidate, installed)) {
-            throw IOException(context.getString(R.string.ci_update_signature_mismatch))
+        // debug 包经常用来接收 release APK（签名必然不同），靠核心破解覆盖安装；
+        // release 构建仍校验签名，避免正式版用户失去同签名保护。
+        if (!BuildConfig.DEBUG && !sameSignature(candidate, installed)) {
+            throw InvalidApkException(context.getString(R.string.ci_update_signature_mismatch))
         }
+        return true
     }
+
+    private fun archivePackageInfo(apk: File): PackageInfo? =
+        context.packageManager.getPackageArchiveInfo(apk.absolutePath, packageInfoFlags())
 
     private fun packageInfoFlags(): Int = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
         PackageManager.GET_SIGNING_CERTIFICATES
     } else {
         @Suppress("DEPRECATION") PackageManager.GET_SIGNATURES
     }
-
-    private fun archivePackageInfo(apk: File): PackageInfo? =
-        context.packageManager.getPackageArchiveInfo(apk.absolutePath, packageInfoFlags())
-
-    private fun apkAbis(apk: File): Set<String> = ZipFile(apk).use { zip ->
-        val entries = zip.entries()
-        buildSet {
-            while (entries.hasMoreElements()) {
-                val parts = entries.nextElement().name.split('/')
-                if (parts.size >= 3 && parts[0] == "lib" && parts[1] in SUPPORTED_ABIS) add(parts[1])
-            }
-        }
-    }
-
-    @Suppress("DEPRECATION")
-    private fun PackageInfo.longVersionCodeCompat(): Long =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode else versionCode.toLong()
 
     @Suppress("DEPRECATION")
     private fun sameSignature(candidate: PackageInfo, installed: PackageInfo): Boolean {
@@ -387,15 +481,44 @@ class CiManagerUpdater(private val context: Context) {
         }
     }
 
+    private fun sha256Of(apk: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        apk.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    private fun apkAbis(apk: File): Set<String> = ZipFile(apk).use { zip ->
+        val entries = zip.entries()
+        buildSet {
+            while (entries.hasMoreElements()) {
+                val parts = entries.nextElement().name.split('/')
+                if (parts.size >= 3 && parts[0] == "lib" && parts[1] in SUPPORTED_ABIS) add(parts[1])
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun PackageInfo.longVersionCodeCompat(): Long =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) longVersionCode else versionCode.toLong()
+
     @SuppressLint("RequestInstallPackagesPolicy")
     private fun submitInstall(apk: File) {
         val installer = context.packageManager.packageInstaller
+        abandonActiveInstallSession(installer)
         val sessionId = installer.createSession(
             PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
                 setAppPackageName(context.packageName)
                 setSize(apk.length())
             }
         )
+        activeInstallSessionId = sessionId
         var committed = false
         try {
             installer.openSession(sessionId).use { session ->
@@ -420,7 +543,13 @@ class CiManagerUpdater(private val context: Context) {
                 committed = true
             }
         } finally {
-            if (!committed) installer.abandonSession(sessionId)
+            if (!committed) {
+                activeInstallSessionId = null
+                try {
+                    installer.abandonSession(sessionId)
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 
@@ -444,6 +573,50 @@ class CiManagerUpdater(private val context: Context) {
         private val SUPPORTED_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "riscv64")
 
         private const val TAG = "CiManagerUpdater"
+
+        @Volatile
+        private var activeInstallSessionId: Int? = null
+
+        internal fun clearActiveInstallSession() {
+            activeInstallSessionId = null
+        }
+
+        private fun abandonActiveInstallSession(installer: PackageInstaller) {
+            val previous = activeInstallSessionId ?: return
+            activeInstallSessionId = null
+            // 已经结束/提交过的 session 再 abandon 会抛异常，忽略即可。
+            try {
+                installer.abandonSession(previous)
+            } catch (_: Exception) {
+            }
+        }
+
+        /** 私有缓存里保留的待安装 APK，安装失败或转交系统安装器后可用于手动重试。 */
+        internal fun pendingApkFile(context: Context, ensureDirectory: Boolean = true): File {
+            val directory = File(context.cacheDir, "manager-update")
+            if (ensureDirectory && !directory.isDirectory && !directory.mkdirs()) {
+                throw IOException("Cannot create update cache directory")
+            }
+            return File(directory, "manager-update.apk")
+        }
+
+        internal fun deletePendingApk(context: Context) {
+            try {
+                pendingApkFile(context, ensureDirectory = false).delete()
+            } catch (_: Exception) {
+            }
+        }
+
+        /** 清理中断的下载临时文件与上次未完成安装留下的缓存 APK。 */
+        internal fun cleanupStaleCache(context: Context) {
+            deletePendingApk(context)
+            try {
+                context.cacheDir.listFiles { file ->
+                    file.isFile && file.name.startsWith("manager-ci-") && file.name.endsWith(".apk")
+                }?.forEach { it.delete() }
+            } catch (_: Exception) {
+            }
+        }
 
         /** GitHub digest 的算法前缀（`sha256:<hex>`），归一化时剥掉。 */
         private const val SHA256_PREFIX = "sha256:"

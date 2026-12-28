@@ -19,57 +19,52 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.miuix.AppCard
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
+import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 管理器自更新的全局进度源。
- *
- * 首页进度卡仍从 HomeViewModel 的 UiState 读取；这里额外保留一份运行时状态，
- * 让 MainActivity 根布局可以在任意页面、任意 tab 上显示同一个下载进度。
- */
-object UpdateProgressStore {
-    private val _progress = MutableStateFlow<UpdateProgress?>(null)
-    val progress: StateFlow<UpdateProgress?> = _progress.asStateFlow()
-
-    fun publish(value: UpdateProgress?) {
-        _progress.value = value
-    }
-}
-
-/**
- * 顶栏悬浮进度胶囊。只在下载、校验、安装阶段显示，完成后由系统安装器接管。
+ * 顶栏悬浮进度胶囊。下载、校验、安装阶段显示进度；失败或等待系统确认时
+ * 保留横幅并提供「安装」重试与关闭按钮。
  */
 @Composable
 fun UpdateProgressOverlay(modifier: Modifier = Modifier) {
-    val progress by UpdateProgressStore.progress.collectAsStateWithLifecycle()
+    val progress by ManagerUpdateController.progress.collectAsStateWithLifecycle()
     RevealAnimatedVisibility(
-        visible = progress?.isRunning == true,
+        visible = progress?.let { it.isRunning || it.canInstallManually } == true,
         enter = fadeIn() + slideInVertically { -it },
         exit = fadeOut() + slideOutVertically { -it },
         modifier = modifier,
@@ -104,9 +99,17 @@ private fun MaterialUpdateProgressPill(progress: UpdateProgress) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Default.Download,
+                    imageVector = if (progress.stage == UpdateStage.FAILED) {
+                        Icons.Default.Error
+                    } else {
+                        Icons.Default.Download
+                    },
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    tint = if (progress.stage == UpdateStage.FAILED) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        MaterialTheme.colorScheme.primary
+                    },
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(10.dp))
@@ -132,29 +135,49 @@ private fun MaterialUpdateProgressPill(progress: UpdateProgress) {
                         )
                     }
                 }
-                if (percent != null) {
-                    Spacer(Modifier.width(10.dp))
-                    Text(
-                        text = "$percent%",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                when {
+                    progress.canInstallManually -> {
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(onClick = { ManagerUpdateController.retryInstall() }) {
+                            Text(stringResource(R.string.install))
+                        }
+                    }
+
+                    progress.isRunning && percent != null -> {
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "$percent%",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+                if (progress.canDismiss) {
+                    IconButton(onClick = { ManagerUpdateController.dismiss() }) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = stringResource(R.string.close),
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
                 }
             }
-            if (percent != null) {
-                LinearWavyProgressIndicator(
-                    progress = { animatedProgress },
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
-            } else {
-                LinearWavyProgressIndicator(
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                    color = MaterialTheme.colorScheme.primary,
-                    trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                )
+            if (progress.isRunning) {
+                if (percent != null) {
+                    LinearWavyProgressIndicator(
+                        progress = { animatedProgress },
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                } else {
+                    LinearWavyProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -182,9 +205,19 @@ private fun MiuixUpdateProgressPill(progress: UpdateProgress) {
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MiuixIcon(
-                    imageVector = Icons.Default.Download,
+                    painter = rememberSymbolPainter(
+                        if (progress.stage == UpdateStage.FAILED) {
+                            MiuixIcons.Symbol.Error1
+                        } else {
+                            MiuixIcons.Symbol.Download
+                        }
+                    ),
                     contentDescription = null,
-                    tint = colors.primary,
+                    tint = if (progress.stage == UpdateStage.FAILED) {
+                        colors.error
+                    } else {
+                        colors.primary
+                    },
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(10.dp))
@@ -207,25 +240,47 @@ private fun MiuixUpdateProgressPill(progress: UpdateProgress) {
                         )
                     }
                 }
-                if (percent != null) {
-                    Spacer(Modifier.width(10.dp))
-                    MiuixText(
-                        text = "$percent%",
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = colors.primary,
-                    )
+                when {
+                    progress.canInstallManually -> {
+                        Spacer(Modifier.width(8.dp))
+                        MiuixTextButton(
+                            text = stringResource(R.string.install),
+                            onClick = { ManagerUpdateController.retryInstall() },
+                            colors = MiuixButtonDefaults.textButtonColorsPrimary(),
+                        )
+                    }
+
+                    progress.isRunning && percent != null -> {
+                        Spacer(Modifier.width(10.dp))
+                        MiuixText(
+                            text = "$percent%",
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = colors.primary,
+                        )
+                    }
+                }
+                if (progress.canDismiss) {
+                    MiuixIconButton(onClick = { ManagerUpdateController.dismiss() }) {
+                        MiuixIcon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                            contentDescription = stringResource(R.string.close),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
                 }
             }
-            if (percent != null) {
-                MiuixLinearProgressIndicator(
-                    progress = animatedProgress,
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                )
-            } else {
-                MiuixLinearProgressIndicator(
-                    modifier = Modifier.fillMaxWidth().height(8.dp),
-                )
+            if (progress.isRunning) {
+                if (percent != null) {
+                    MiuixLinearProgressIndicator(
+                        progress = animatedProgress,
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                    )
+                } else {
+                    MiuixLinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
+                    )
+                }
             }
         }
     }

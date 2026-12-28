@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -376,6 +377,27 @@ private fun UpdateProgressCard(state: HomeUiState) {
                     contentAlignment = Alignment.Center,
                 ) {
                     LoadingIndicator()
+                }
+            }
+            if (progress.canInstallManually || progress.canDismiss) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (progress.canInstallManually) {
+                        Button(onClick = { ManagerUpdateController.retryInstall() }) {
+                            Text(stringResource(R.string.install))
+                        }
+                    }
+                    if (progress.canDismiss) {
+                        IconButton(onClick = { ManagerUpdateController.dismiss() }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.close),
+                            )
+                        }
+                    }
                 }
             }
         }
