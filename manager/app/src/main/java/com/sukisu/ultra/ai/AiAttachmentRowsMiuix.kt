@@ -1,4 +1,5 @@
 package com.sukisu.ultra.ai
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import com.sukisu.ultra.R
 
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -73,7 +74,7 @@ internal fun SentImagesRowMiuix(
                     contentDescription = stringResource(R.string.ai_image_preview),
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .squircleClip(10.dp)
                         .clickable {
                             haptics.tap()
                             previewIndex = index
@@ -85,7 +86,7 @@ internal fun SentImagesRowMiuix(
                 Box(
                     modifier = Modifier
                         .size(64.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .squircleClip(10.dp)
                         .background(colorScheme.onPrimary.copy(alpha = 0.16f)),
                 )
             }
@@ -121,7 +122,7 @@ internal fun SentFilesRowMiuix(
         files.forEach { file ->
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .squircleClip(12.dp)
                     .background(colorScheme.onPrimary.copy(alpha = 0.16f))
                     .clickable {
                         if (opening) return@clickable
@@ -187,12 +188,12 @@ internal fun PendingImagesRowMiuix(
                         Image(
                             bitmap = bitmap,
                             contentDescription = stringResource(R.string.ai_image_preview),
-                            modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)),
+                            modifier = Modifier.fillMaxSize().squircleClip(10.dp),
                             contentScale = ContentScale.Crop,
                         )
                     } else {
                         Box(
-                            Modifier.fillMaxSize().clip(RoundedCornerShape(10.dp)).background(colorScheme.surfaceContainerHigh),
+                            Modifier.fillMaxSize().squircleClip(10.dp).background(colorScheme.surfaceContainerHigh),
                         )
                     }
                     Box(

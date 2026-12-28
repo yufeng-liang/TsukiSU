@@ -77,13 +77,13 @@ import top.yukonga.miuix.kmp.basic.Card
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 // 关于页是全屏沉浸式头部：顶栏要能按滚动进度从全透明渐变到底色，
 // 玻璃档的统一顶栏不参与这里的透明渐隐，所以这里固定用官方基础小标题栏。
 import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
@@ -103,6 +103,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import androidx.compose.ui.graphics.BlendMode as ComposeBlendMode
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @Composable
 fun AboutScreenMiuix(
@@ -148,19 +149,10 @@ fun AboutScreenMiuix(
                             alpha = ((scrollProgress - 0.35f) / 0.65f).coerceIn(0f, 1f),
                         ),
                         navigationIcon = {
-                            IconButton(
-                                onClick = actions.onBack
-                            ) {
-                                val layoutDirection = LocalLayoutDirection.current
-                                Icon(
-                                    modifier = Modifier.graphicsLayer {
-                                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                    },
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                    contentDescription = null,
-                                    tint = colorScheme.onBackground
-                                )
-                            }
+                            MiuixBackButton(
+                                onClick = actions.onBack,
+                                tint = colorScheme.onBackground,
+                            )
                         },
                     )
                 }

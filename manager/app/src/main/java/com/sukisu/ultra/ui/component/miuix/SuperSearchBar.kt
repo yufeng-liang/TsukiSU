@@ -1,9 +1,7 @@
 package com.sukisu.ultra.ui.component.miuix
 
 import top.yukonga.miuix.kmp.blur.Backdrop
-import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -14,18 +12,19 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,12 +33,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
@@ -48,29 +43,24 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.navigationevent.NavigationEventInfo
 import androidx.navigationevent.compose.NavigationBackHandler
@@ -83,20 +73,18 @@ import com.sukisu.ultra.ui.component.FloatingTopBarPill
 import com.sukisu.ultra.ui.component.floatingTopBarPillColor
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalTopBarStyle
-import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
+import top.yukonga.miuix.kmp.material.GlassCapsule
+import top.yukonga.miuix.kmp.squircle.rememberSquircleShape
 import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.Text
 
 import top.yukonga.miuix.kmp.icon.symbol.Search
-import top.yukonga.miuix.kmp.icon.symbol.SearchBoxClear
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import com.sukisu.ultra.ui.util.stableSystemBars
 import com.sukisu.ultra.ui.util.stableStatusBars
@@ -142,6 +130,7 @@ fun SearchStatus.SearchPager(
     searchBarTopPadding: Dp = 12.dp,
     // 帮助页等需要「搜索框自带叉号关闭」的页面可隐藏内置的「取消」文字按钮；返回键关闭仍保留。
     showCancelButton: Boolean = true,
+    resultListState: androidx.compose.foundation.lazy.LazyListState? = null,
     result: @Composable () -> Unit
 ) {
     val searchStatus = this
@@ -154,6 +143,7 @@ fun SearchStatus.SearchPager(
             onSearchStatusChange = onSearchStatusChange,
             searchBarTopPadding = searchBarTopPadding,
             defaultResult = defaultResult,
+            resultListState = resultListState,
             result = result,
         )
         return
@@ -279,6 +269,7 @@ private fun GlassSearchPager(
     onSearchStatusChange: (SearchStatus) -> Unit,
     searchBarTopPadding: Dp,
     defaultResult: @Composable () -> Unit,
+    resultListState: androidx.compose.foundation.lazy.LazyListState?,
     result: @Composable () -> Unit,
 ) {
     val searchExpanded = searchStatus.shouldExpand()
@@ -303,6 +294,25 @@ private fun GlassSearchPager(
         }
     }
 
+    // 官方 GlassSearchOverlay 支持把输入框状态提升到调用方；由它持有 TextFieldState，
+    // 再把关键词同步回 SearchStatus，页面现有的过滤逻辑（searchResults / resultStatus）照常工作。
+    val queryState = rememberTextFieldState()
+    LaunchedEffect(queryState) {
+        snapshotFlow { queryState.text.toString() }
+            .distinctUntilChanged()
+            .collect { query ->
+                val current = latestStatus
+                if (query != current.searchText) {
+                    onSearchStatusChange(current.copy(searchText = query))
+                }
+            }
+    }
+
+    // 关键词变化后回到结果顶部，避免沿用上一次搜索的滚动位置。
+    LaunchedEffect(searchStatus.searchText) {
+        resultListState?.scrollToItem(0)
+    }
+
     GlassSearchOverlay(
         expanded = searchExpanded,
         onDismissRequest = {
@@ -316,21 +326,20 @@ private fun GlassSearchPager(
             }
         },
         label = searchStatus.label,
-        scrollOffset = { 0f },
+        scrollOffset = {
+            resultListState?.let { state ->
+                if (state.firstVisibleItemIndex > 0) Float.MAX_VALUE else state.firstVisibleItemScrollOffset.toFloat()
+            } ?: 0f
+        },
         searchTopPadding = { searchBarTopPadding },
         blurEnabled = blurEnabled,
-    ) { query ->
-        // 官方 GlassSearchOverlay 自己持有输入框状态；把 query 同步回 SearchStatus，
-        // 页面现有的 ViewModel 过滤逻辑（searchResults / resultStatus）照常工作。
-        LaunchedEffect(query) {
-            if (query != searchStatus.searchText) {
-                onSearchStatusChange(searchStatus.copy(searchText = query))
-            }
-        }
+        queryState = queryState,
+    ) {
         // 官方 GlassSearchOverlay 的搜索胶囊悬浮在内容上方；结果区必须自己让出顶部高度，
-        // 否则第一条结果会钻到状态栏/搜索框底下。这里把状态栏、搜索胶囊和留白一起算进去。
+        // 否则第一条结果会钻到状态栏/搜索框底下。避让高度直接取官方常量，不写死魔数。
         val contentTopPadding = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding() +
-            searchBarTopPadding + 52.dp
+            searchBarTopPadding + GlassSearchOverlayDefaults.BarHeight +
+            GlassSearchOverlayDefaults.VerticalPadding * 2
         Box(modifier = Modifier.fillMaxSize().padding(top = contentTopPadding)) {
             when (searchStatus.resultStatus) {
                 SearchStatus.ResultStatus.DEFAULT -> defaultResult()
@@ -347,112 +356,42 @@ fun SearchBar(
     onSearchStatusChange: (SearchStatus) -> Unit,
     searchBarTopPadding: Dp = 12.dp,
 ) {
-    val focusRequester = remember { FocusRequester() }
-    var textFieldValue by remember { mutableStateOf(TextFieldValue(searchStatus.searchText)) }
     val floating = LocalTopBarStyle.current.isFloating
-    val glass = LocalTopBarStyle.current.isGlass
-
-    LaunchedEffect(searchStatus.searchText) {
-        if (textFieldValue.text != searchStatus.searchText) {
-            textFieldValue = TextFieldValue(searchStatus.searchText)
-        }
-    }
-
-    BasicTextField(
-        value = textFieldValue,
-        onValueChange = {
-            textFieldValue = it
-            onSearchStatusChange(searchStatus.copy(searchText = it.text))
+    val shape = rememberSquircleShape(GlassCapsule)
+    // 输入框、聚焦请求、清空按钮与收起清理全部交给官方 InputField；
+    // 这里只负责页面状态同步（SearchStatus）以及悬浮顶栏下的胶囊描边与半透明底色。
+    InputField(
+        query = searchStatus.searchText,
+        onQueryChange = { onSearchStatusChange(searchStatus.copy(searchText = it)) },
+        onSearch = {},
+        expanded = searchStatus.shouldExpand(),
+        onExpandedChange = { expanded ->
+            if (expanded && searchStatus.isCollapsed()) {
+                onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDING))
+            }
         },
-        singleLine = true,
-        textStyle = TextStyle(
-            fontWeight = FontWeight.Medium,
-            fontSize = 17.sp,
-            color = colorScheme.onSurface
-        ),
-        cursorBrush = SolidColor(colorScheme.primary),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        label = searchStatus.label,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
             .padding(top = searchBarTopPadding, bottom = 6.dp)
-            .heightIn(min = 45.dp)
-            .background(
-                color = if (floating && !glass) {
-                    floatingTopBarPillColor(colorScheme.surfaceContainerHigh)
-                } else {
-                    backgroundAwareColor(colorScheme.surfaceContainerHigh)
-                },
-                shape = CircleShape,
-            )
             .then(
                 if (floating) {
                     Modifier.border(
                         width = 0.5.dp,
-                        color = colorScheme.outline.copy(
-                            alpha = if (glass) 0.7f else 0.35f,
-                        ),
-                        shape = CircleShape,
+                        color = colorScheme.outline.copy(alpha = 0.35f),
+                        shape = shape,
                     )
                 } else {
                     Modifier
                 }
-            )
-            .focusRequester(focusRequester),
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
-                    contentDescription = "search",
-                    modifier = Modifier
-                        .size(44.dp)
-                        .padding(start = 16.dp, end = 8.dp),
-                        tint = colorScheme.onSurfaceContainerHigh,
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (textFieldValue.text.isEmpty()) {
-                        Text(
-                            text = searchStatus.label,
-                            style = MiuixTheme.textStyles.body1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                        )
-                    }
-                    innerTextField()
-                }
-                RevealAnimatedVisibility(
-                    searchStatus.searchText.isNotEmpty(),
-                    enter = fadeIn() + scaleIn(),
-                    exit = fadeOut() + scaleOut(),
-                ) {
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.SearchBoxClear),
-                        tint = colorScheme.onSurface,
-                        contentDescription = "Clean",
-                        modifier = Modifier
-                            .size(44.dp)
-                            .padding(start = 8.dp, end = 16.dp)
-                            .clickable(
-                                interactionSource = null,
-                                indication = null
-                            ) {
-                                textFieldValue = TextFieldValue("")
-                                onSearchStatusChange(searchStatus.copy(searchText = ""))
-                            },
-                    )
-                }
-            }
-        }
+            ),
+        color = if (floating) {
+            floatingTopBarPillColor(colorScheme.surfaceContainerHigh)
+        } else {
+            backgroundAwareColor(colorScheme.surfaceContainerHigh)
+        },
     )
-
-    LaunchedEffect(Unit) {
-        if (searchStatus.isAnimatingExpand()) {
-            focusRequester.requestFocus()
-        }
-    }
 }
 
 @Composable
@@ -473,41 +412,20 @@ fun SearchBarFake(
         .fillMaxWidth()
         .padding(horizontal = 12.dp)
         .padding(top = searchBarTopPadding, bottom = 6.dp)
-    // 占位态搜索栏不再复用 InputField：输入框内部标签色由 InputField 写死。
-    // 这里用纯展示行，图标与占位词统一取设置页搜索框的 onSurfaceContainerHigh /
-    // onSurfaceVariantSummary，保证全 APP 搜索栏视觉一致。
-    val field: @Composable (Modifier) -> Unit = { fieldModifier ->
-        Row(
-            modifier = fieldModifier
-                .fillMaxWidth()
-                .heightIn(min = 45.dp)
-                .then(
-                    if (!floating && !glass) {
-                        Modifier.background(
-                            color = backgroundAwareColor(colorScheme.surfaceContainerHigh),
-                            shape = CircleShape,
-                        )
-                    } else {
-                        Modifier
-                    }
-                )
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
-                contentDescription = null,
-                modifier = Modifier.size(24.dp),
-                tint = colorScheme.onSurfaceContainerHigh,
-            )
-            Text(
-                text = label,
-                modifier = Modifier.padding(start = 8.dp),
-                style = MiuixTheme.textStyles.body1,
-                color = colorScheme.onSurfaceVariantSummary,
-                maxLines = 1,
-            )
-        }
+    // 占位态直接复用官方 InputField 的禁用态（与官方 demo 的 SearchBarFake 一致），
+    // 布局、图标、占位标签样式随官方组件统一演进，外层页面点击手势负责触发展开。
+    val field: @Composable (Color) -> Unit = { color ->
+        InputField(
+            query = "",
+            onQueryChange = {},
+            onSearch = {},
+            expanded = false,
+            onExpandedChange = {},
+            label = label,
+            enabled = false,
+            color = color,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
     if (glass) {
         Box(
@@ -524,7 +442,7 @@ fun SearchBarFake(
                 ),
             )
         ) {
-            field(Modifier)
+            field(Color.Transparent)
         }
     } else if (floating) {
         FloatingTopBarPill(
@@ -535,16 +453,18 @@ fun SearchBarFake(
                 alpha = 0.35f,
             ),
         ) {
-            field(Modifier)
+            field(Color.Transparent)
         }
     } else {
-        field(outerModifier)
+        Box(modifier = outerModifier) {
+            field(backgroundAwareColor(colorScheme.surfaceContainerHigh))
+        }
     }
 }
 
 /**
- * 页面内可编辑搜索框：视觉与设置页搜索框一致（44dp 图标位、22.5dp 玻璃胶囊、
- * surfaceContainerHigh 占位底色），供顶栏 bottomContent 里的页面使用。
+ * 页面内可编辑搜索框：复用官方 InputField（搜索图标、清除按钮、焦点与输入样式），
+ * 玻璃顶栏样式下外层套官方 glassPanel（22.5dp 胶囊）。
  *
  * [backdrop] 传当前页面的录制层；该组件应放在页面 layerBackdrop 录制子树之外，
  * 否则会自采样递归。没有可用采样源时由 glassPanel 的 fallback 退回实色胶囊。
@@ -560,78 +480,49 @@ fun SearchBarField(
     val isDark = colorScheme.background.luminance() < 0.5f
     val glass = LocalTopBarStyle.current.isGlass
     val glassBackdrop = rememberPageGlassBackdrop(backdrop)
-    BasicTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        singleLine = true,
-        textStyle = TextStyle(
-            fontWeight = FontWeight.Medium,
-            fontSize = 17.sp,
-            color = colorScheme.onSurface,
-        ),
-        cursorBrush = SolidColor(colorScheme.primary),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    // API 24–27 的 InputField 在 collapsed 状态下会禁用输入框，靠 onExpandedChange(true)
+    // 重新启用并请求焦点，因此这里必须用可展开的状态而不是直接绑定 focused。
+    var expanded by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (!focused) expanded = false
+    }
+    val fieldModifier = Modifier
+        .fillMaxWidth()
+        .padding(top = 12.dp, bottom = 12.dp)
+    // expanded 跟随真实焦点：进入页面不抢焦点，失焦也不会清空已输入的关键词。
+    val field: @Composable (Modifier, Color) -> Unit = { modifier, color ->
+        InputField(
+            query = query,
+            onQueryChange = onQueryChange,
             onSearch = { focusManager.clearFocus() },
-        ),
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 12.dp, bottom = 12.dp)
-            .heightIn(min = 45.dp)
-            .then(
-                if (glass) {
-                    Modifier.glassPanel(
-                        backdrop = glassBackdrop,
-                        shape = GlassShape(22.5.dp),
-                        style = GlassDefaults.style(isDark),
-                        material = GlassSearchOverlayDefaults.material(),
-                        stroke = GlassTopAppBarDefaults.buttonStroke(),
-                        shading = false,
-                        fallback = Modifier.background(backgroundAwareColor(colorScheme.surfaceContainerHigh), CircleShape),
-                    )
-                } else {
-                    Modifier.background(backgroundAwareColor(colorScheme.surfaceContainerHigh), CircleShape)
-                },
-            ),
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .padding(start = 16.dp, end = 8.dp),
-                    tint = colorScheme.onSurfaceContainerHigh,
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = placeholder,
-                            style = MiuixTheme.textStyles.body1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (query.isNotEmpty()) {
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.SearchBoxClear),
-                        contentDescription = null,
-                        tint = colorScheme.onSurface,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .padding(start = 8.dp, end = 16.dp)
-                            .clickable(
-                                interactionSource = null,
-                                indication = null,
-                            ) { onQueryChange("") },
-                    )
-                }
-            }
-        },
-    )
+            expanded = expanded,
+            onExpandedChange = { expanded = it },
+            label = placeholder,
+            color = color,
+            interactionSource = interactionSource,
+            modifier = modifier,
+        )
+    }
+    if (glass) {
+        Box(
+            modifier = fieldModifier.glassPanel(
+                backdrop = glassBackdrop,
+                shape = GlassShape(22.5.dp),
+                style = GlassDefaults.style(isDark),
+                material = GlassSearchOverlayDefaults.material(),
+                stroke = GlassTopAppBarDefaults.buttonStroke(),
+                shading = false,
+                fallback = Modifier.background(
+                    backgroundAwareColor(colorScheme.surfaceContainerHigh),
+                    CircleShape,
+                ),
+            )
+        ) {
+            field(Modifier.fillMaxWidth(), Color.Transparent)
+        }
+    } else {
+        field(fieldModifier, backgroundAwareColor(colorScheme.surfaceContainerHigh))
+    }
 }

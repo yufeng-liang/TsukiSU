@@ -34,12 +34,14 @@ import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.basic.*
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @Composable
 internal fun SuSFSMiuix(
@@ -77,17 +79,10 @@ internal fun SuSFSMiuix(
                     color = barColor,
                     title = customText(CustomTextKey.EXTENSION_SUSFS),
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = stringResource(R.string.log_viewer_back),
-                                tint = colorScheme.onBackground
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            contentDescription = stringResource(R.string.log_viewer_back),
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     scrollBehavior = scrollBehavior
                 )

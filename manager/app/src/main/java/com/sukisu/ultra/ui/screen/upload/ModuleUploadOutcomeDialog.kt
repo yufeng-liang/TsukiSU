@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -372,7 +373,7 @@ private fun SuccessBodyMiuix(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .squircleClip(12.dp)
                 .background(colorScheme.surfaceContainer)
                 .clickable(onClickLabel = stringResource(R.string.module_upload_open_pr)) {
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)

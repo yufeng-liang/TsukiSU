@@ -649,6 +649,11 @@ class SettingsRepositoryImpl internal constructor(
         get() = prefs.getBoolean("enable_blur", true)
         set(value) = prefs.edit { putBoolean("enable_blur", value) }
 
+    override var smoothCorners: Boolean
+        // 默认开启：平滑圆角是 Miuix rc07 的默认观感；用户显式关过仍保留 false。
+        get() = prefs.getBoolean("smooth_corners", true)
+        set(value) = prefs.edit { putBoolean("smooth_corners", value) }
+
     override var enableProgressiveBlur: Boolean
         // 默认开启：顶栏/底栏的渐进模糊是这套 UI 的默认观感。
         get() = prefs.getBoolean("enable_progressive_blur", true)

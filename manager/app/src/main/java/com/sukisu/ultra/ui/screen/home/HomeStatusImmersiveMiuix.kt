@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.home
 
+import androidx.compose.foundation.shape.CircleShape
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -144,7 +146,7 @@ fun ImmersiveStatusCardMiuix(
                     Box(
                         modifier = Modifier
                             .size(HomeStatusStyle.pillDp(HomeStatusStyle.DotSize, pillScale))
-                            .clip(RoundedCornerShape(50))
+                            .clip(CircleShape)
                             .background(dotColor)
                     )
                     Text(

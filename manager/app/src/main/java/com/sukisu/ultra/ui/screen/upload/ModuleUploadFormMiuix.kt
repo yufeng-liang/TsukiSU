@@ -2,6 +2,8 @@
 
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.VariableSymbol
@@ -99,7 +101,6 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.ProgressIndicatorDefaults
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -108,6 +109,7 @@ import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 
 
 
@@ -120,6 +122,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * Miuix 风格的上传表单：每个 zip 一张卡（包内只读信息 + 可覆盖文案 + 出处）、一个 UID、
@@ -188,22 +191,13 @@ fun ModuleUploadFormMiuix(
                         title = stringResource(R.string.module_upload_form_title),
                         scrollBehavior = scrollBehavior,
                         navigationIcon = {
-                            IconButton(
+                            MiuixBackButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     onBack()
                                 },
-                            ) {
-                                val layoutDirection = LocalLayoutDirection.current
-                                Icon(
-                                    modifier = Modifier.graphicsLayer {
-                                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                    },
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                    contentDescription = stringResource(R.string.action_back),
-                                    tint = colorScheme.onSurface,
-                                )
-                            }
+                                tint = colorScheme.onSurface,
+                            )
                         },
                     )
                 }
@@ -367,7 +361,7 @@ private fun BatchSummaryMiuix(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .squircleClip(10.dp)
                     .background(colorScheme.secondaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -653,7 +647,7 @@ private fun UploadZipCardMiuix(
                     Box(
                         modifier = Modifier
                             .size(36.dp)
-                            .clip(RoundedCornerShape(11.dp))
+                            .squircleClip(11.dp)
                             .background(colorScheme.secondaryContainer),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -709,7 +703,7 @@ private fun UploadZipCardMiuix(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
+                        .squircleClip(11.dp)
                         .background(colorScheme.surfaceContainer)
                         .padding(horizontal = 12.dp, vertical = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -1066,7 +1060,7 @@ private fun CompletenessCardMiuix(
                 Box(
                     modifier = Modifier
                         .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .squircleClip(10.dp)
                         .background(
                             if (completeness.allOk) success.copy(alpha = 0.14f) else colorScheme.secondaryContainer
                         ),
@@ -1183,9 +1177,9 @@ private fun CompletenessChipMiuix(
     val borderColor = foreground.copy(alpha = 0.26f)
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(999.dp))
+            .squircleClip(999.dp)
             .background(background)
-            .border(1.dp, borderColor, RoundedCornerShape(999.dp))
+            .squircleBorder(1.dp, borderColor, 999.dp)
             .clickable(role = Role.Button) { onClick() }
             .semantics { contentDescription = "$label$badgeSuffix：$why" }
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1210,7 +1204,7 @@ private fun CompletenessChipMiuix(
             else -> Box(
                 modifier = Modifier
                     .size(5.dp)
-                    .clip(RoundedCornerShape(999.dp))
+                    .squircleClip(999.dp)
                     .background(foreground.copy(alpha = 0.55f)),
             )
         }
@@ -1241,7 +1235,7 @@ private fun PledgeCardMiuix() {
                 Box(
                     modifier = Modifier
                         .size(32.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .squircleClip(10.dp)
                         .background(colorScheme.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {

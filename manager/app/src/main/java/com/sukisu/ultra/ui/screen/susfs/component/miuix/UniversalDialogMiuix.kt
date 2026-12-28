@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.susfs.component.miuix
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -336,7 +337,7 @@ fun SectionHeaderMiuix(
             }
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(12.dp))
+                    .squircleClip(12.dp)
                     .background(colorScheme.primaryContainer)
                     .padding(horizontal = 10.dp, vertical = 5.dp)
             ) {

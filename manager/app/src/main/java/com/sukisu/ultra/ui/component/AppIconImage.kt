@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.component
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import androidx.compose.animation.Crossfade
@@ -111,7 +112,7 @@ private fun PlaceHolderBox(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .padding(4.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(12.dp)
             .background(containerColor)
     )
 }

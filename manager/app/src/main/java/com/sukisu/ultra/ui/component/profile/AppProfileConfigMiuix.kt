@@ -1,6 +1,7 @@
 package com.sukisu.ultra.ui.component.profile
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -13,7 +14,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.R
-import com.sukisu.ultra.ui.component.miuix.EditText
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -28,11 +29,13 @@ fun AppProfileConfigMiuix(
 ) {
     Column(modifier = modifier) {
         if (!fixedName) {
-            EditText(
-                title = stringResource(R.string.profile_name),
+            // 复用全 App 统一的官方浮动标签输入框（与 RootProfileConfigMiuix 同名输入一致）。
+            AppFloatingTextField(
+                label = stringResource(R.string.profile_name),
                 value = profile.name,
                 onValueChange = { onProfileChange(profile.copy(name = it)) },
                 enabled = enabled,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 

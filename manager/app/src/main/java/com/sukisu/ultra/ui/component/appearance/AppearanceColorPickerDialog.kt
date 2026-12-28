@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.component.appearance
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -55,6 +56,7 @@ import com.sukisu.ultra.ui.util.ContrastCheck
 import com.sukisu.ultra.ui.util.contrastRatio
 import com.sukisu.ultra.ui.util.toOverlayColorString
 import kotlin.math.roundToInt
+import top.yukonga.miuix.kmp.basic.ColorPicker as MiuixColorPicker
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
@@ -180,6 +182,16 @@ fun AppearanceColorPickerDialog(
                 hexEditing = false
                 alpha = it
             },
+            onPickedColor = { picked ->
+                focusManager.clearFocus()
+                hexEditing = false
+                val argb = picked.toArgb()
+                val hsv = FloatArray(3).also { AndroidColor.colorToHSV(argb, it) }
+                hue = hsv[0]
+                saturation = hsv[1]
+                value = hsv[2]
+                alpha = AndroidColor.alpha(argb) / 255f
+            },
         )
     }
 
@@ -267,6 +279,7 @@ private fun ColorPickerBody(
     onHueChange: (Float) -> Unit,
     onSaturationValueChange: (Float, Float) -> Unit,
     onAlphaChange: (Float) -> Unit,
+    onPickedColor: (Color) -> Unit,
 ) {
     val onSurface = if (miuix) {
         MiuixTheme.colorScheme.onSurface
@@ -296,13 +309,15 @@ private fun ColorPickerBody(
 
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                modifier = Modifier
-                    .size(52.dp)
-                    .clip(CircleShape)
-                    .background(currentColor)
-            )
-            Spacer(Modifier.width(14.dp))
+            if (!miuix) {
+                Box(
+                    modifier = Modifier
+                        .size(52.dp)
+                        .clip(CircleShape)
+                        .background(currentColor)
+                )
+                Spacer(Modifier.width(14.dp))
+            }
             Column(modifier = Modifier.weight(1f)) {
                 HexColorField(
                     value = hexText,
@@ -340,52 +355,60 @@ private fun ColorPickerBody(
             }
         }
 
-        SaturationValueField(
-            hue = hue,
-            saturation = saturation,
-            value = value,
-            outline = outline,
-            onChange = onSaturationValueChange,
-        )
-
-        GradientBar(
-            brush = Brush.horizontalGradient(HueColors),
-            fraction = hue / 360f,
-            thumbColor = surface,
-            outline = outline,
-            onChange = { onHueChange((it * 360f).coerceIn(0f, 360f)) },
-        )
-        PickerLabel(
-            text = stringResource(R.string.appearance_picker_hue),
-            color = onSurface.copy(alpha = 0.7f),
-            miuix = miuix,
-        )
-
-        GradientBar(
-            brush = Brush.horizontalGradient(
-                listOf(
-                    Color.hsv(hue, saturation, value).copy(alpha = 0f),
-                    Color.hsv(hue, saturation, value),
-                )
-            ),
-            fraction = alpha,
-            thumbColor = surface,
-            outline = outline,
-            onChange = { onAlphaChange(it.coerceIn(0f, 1f)) },
-        )
-        PickerLabel(
-            text = stringResource(R.string.appearance_picker_alpha),
-            color = onSurface.copy(alpha = 0.7f),
-            miuix = miuix,
-        )
-
         if (miuix) {
+            // Miuix rc07 官方调色器：内置饱和度/明度面板、色相条、透明度条与实时预览，
+            // 六边形外部保留十六进制输入和对比度提示。
+            MiuixColorPicker(
+                color = currentColor,
+                onColorChanged = onPickedColor,
+                modifier = Modifier.fillMaxWidth(),
+                showPreview = true,
+            )
             MiuixText(
                 text = stringResource(R.string.appearance_picker_notice),
                 style = MiuixTheme.textStyles.body2,
                 color = primary,
             )
         } else {
+            SaturationValueField(
+                hue = hue,
+                saturation = saturation,
+                value = value,
+                outline = outline,
+                onChange = onSaturationValueChange,
+            )
+
+            GradientBar(
+                brush = Brush.horizontalGradient(HueColors),
+                fraction = hue / 360f,
+                thumbColor = surface,
+                outline = outline,
+                onChange = { onHueChange((it * 360f).coerceIn(0f, 360f)) },
+            )
+            PickerLabel(
+                text = stringResource(R.string.appearance_picker_hue),
+                color = onSurface.copy(alpha = 0.7f),
+                miuix = false,
+            )
+
+            GradientBar(
+                brush = Brush.horizontalGradient(
+                    listOf(
+                        Color.hsv(hue, saturation, value).copy(alpha = 0f),
+                        Color.hsv(hue, saturation, value),
+                    )
+                ),
+                fraction = alpha,
+                thumbColor = surface,
+                outline = outline,
+                onChange = { onAlphaChange(it.coerceIn(0f, 1f)) },
+            )
+            PickerLabel(
+                text = stringResource(R.string.appearance_picker_alpha),
+                color = onSurface.copy(alpha = 0.7f),
+                miuix = false,
+            )
+
             MaterialText(
                 text = stringResource(R.string.appearance_picker_notice),
                 style = MaterialTheme.typography.bodySmall,
@@ -478,7 +501,7 @@ private fun SaturationValueField(
         modifier = Modifier
             .fillMaxWidth()
             .height(180.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .squircleClip(14.dp)
     ) {
         Canvas(modifier = Modifier.matchParentSize()) {
             drawRect(Brush.horizontalGradient(listOf(Color.White, Color.hsv(hue, 1f, 1f))))

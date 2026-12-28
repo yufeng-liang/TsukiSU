@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.dynamicwallpaper
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -80,6 +81,9 @@ import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
+import top.yukonga.miuix.kmp.preference.SwitchPreference
+
 @Composable
 fun DynamicWallpaperScreenMiuix(
     state: DynamicWallpaperPreviewUiState,
@@ -159,16 +163,12 @@ fun DynamicWallpaperScreenMiuix(
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = actions.onBack, enabled = !state.busy) {
-                    Icon(
-                        modifier = Modifier.graphicsLayer {
-                            if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                        },
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                        contentDescription = stringResource(R.string.log_viewer_back),
-                        tint = topBarContentColor,
-                    )
-                }
+                MiuixBackButton(
+                    onClick = actions.onBack,
+                    enabled = !state.busy,
+                    contentDescription = stringResource(R.string.log_viewer_back),
+                    tint = topBarContentColor,
+                )
                 Text(
                     text = stringResource(
                         if (state.isCard) {
@@ -310,37 +310,28 @@ fun DynamicWallpaperScreenMiuix(
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
 
-                    if (state.kind == ImageStorage.DynamicWallpaperKind.MP4 && !state.isCard) {
+                                        if (state.kind == ImageStorage.DynamicWallpaperKind.MP4 && !state.isCard) {
                         HorizontalDivider()
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(
-                                imageVector = if (state.muted) {
-                                    Icons.AutoMirrored.Rounded.VolumeOff
-                                } else {
-                                    Icons.AutoMirrored.Rounded.VolumeUp
-                                },
-                                contentDescription = null,
-                                tint = colorScheme.onSurfaceVariantSummary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                            Spacer(Modifier.width(10.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.dynamic_wallpaper_mute),
-                                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.body1,
+                        SwitchPreference(
+                            checked = state.muted,
+                            onCheckedChange = actions.onSetMuted,
+                            title = stringResource(R.string.dynamic_wallpaper_mute),
+                            summary = stringResource(R.string.dynamic_wallpaper_mute_summary),
+                            startAction = {
+                                Icon(
+                                    imageVector = if (state.muted) {
+                                        Icons.AutoMirrored.Rounded.VolumeOff
+                                    } else {
+                                        Icons.AutoMirrored.Rounded.VolumeUp
+                                    },
+                                    contentDescription = null,
+                                    tint = colorScheme.onSurfaceVariantSummary,
+                                    modifier = Modifier.size(22.dp),
                                 )
-                                Text(
-                                    text = stringResource(R.string.dynamic_wallpaper_mute_summary),
-                                    style = top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles.footnote2,
-                                    color = colorScheme.onSurfaceVariantSummary,
-                                )
-                            }
-                            Switch(
-                                checked = state.muted,
-                                onCheckedChange = actions.onSetMuted,
-                                enabled = !state.busy,
-                            )
-                        }
+                            },
+                            enabled = !state.busy,
+                            insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                        )
                         HorizontalDivider()
                     }
 
@@ -639,7 +630,7 @@ private fun CardStageEmptyMiuix(
     val failed = state.rendererFailed
     Column(
         modifier = Modifier
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(12.dp)
             .clickable(enabled = failed, onClick = actions.onRetryRenderer)
             .padding(horizontal = 10.dp, vertical = if (compact) 4.dp else 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,

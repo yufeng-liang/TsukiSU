@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.sukisu.ultra.ui.component.splash.SplashGate
 import com.sukisu.ultra.ui.component.splash.SplashScreen
@@ -248,6 +249,7 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import androidx.core.graphics.drawable.toDrawable
@@ -486,6 +488,7 @@ class MainActivity : ComponentActivity() {
                 LocalColorMode provides appSettings.colorMode.value,
                 LocalAppSettings provides themedAppSettings,
                 LocalEnableBlur provides uiState.enableBlur,
+                LocalSquircleEnabled provides uiState.smoothCorners,
                 LocalEnableProgressiveBlur provides uiState.enableProgressiveBlur,
                 LocalEnableFloatingBottomBar provides uiState.enableFloatingBottomBar,
                 LocalEnableFloatingBottomBarBlur provides uiState.enableFloatingBottomBarBlur,
@@ -615,11 +618,15 @@ class MainActivity : ComponentActivity() {
                         } else {
                             Color.Unspecified
                         }
+                        val currentConfiguration = LocalConfiguration.current
+                        val inMultiWindow = currentConfiguration.screenWidthDp > 0 &&
+                            LocalActivity.current?.isInMultiWindowMode == true
+                        val navSystemCornerRadius = rememberNavSystemCornerRadius()
                         NavDisplay(
                             backStack = navigator.backStack,
                             transition = navTransition,
                             effects = NavDisplayEffects(
-                                cornerClipRadius = rememberNavSystemCornerRadius(),
+                                cornerClipRadius = if (inMultiWindow) 0.dp else navSystemCornerRadius,
                                 // 卡片式转场会缩整页，四角都露在背景上；滑入式只裁住前缘。
                                 cornerClipMode = if (isAosp) {
                                     NavCornerClipMode.All

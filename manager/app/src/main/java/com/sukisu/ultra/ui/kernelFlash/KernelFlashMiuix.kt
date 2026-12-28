@@ -50,9 +50,9 @@ import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.component.miuix.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -61,7 +61,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlinx.coroutines.delay
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 /** 静默超过这个时长还没新输出，就把步骤文案换成「等待安装脚本输出」，避免看起来卡死。 */
 private const val WAITING_THRESHOLD_MS = 30_000L
 
@@ -102,25 +104,16 @@ fun KernelFlashMiuix(
                     ),
                     color = barColor,
                     navigationIcon = {
-                        IconButton(
+                        MiuixBackButton(
                             modifier = Modifier.padding(start = 16.dp),
-                            onClick = actions.onBack
-                        ) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground
-                            )
-                        }
+                            onClick = actions.onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = {
                         // 刷写进行中才给取消入口；取消只停本次任务，不回退已写入的内容。
                         if (state.isFlashing) {
-                            IconButton(
+                            TopBarIconButton(
                                 modifier = Modifier.padding(end = 8.dp),
                                 onClick = onCancel,
                             ) {
@@ -131,7 +124,7 @@ fun KernelFlashMiuix(
                                 )
                             }
                         }
-                        IconButton(
+                        TopBarIconButton(
                             modifier = Modifier.padding(end = 16.dp),
                             onClick = { actions.onSaveLog(logText) }
                         ) {
@@ -193,7 +186,11 @@ fun KernelFlashMiuix(
                     .weight(1f)
                     .padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             ) {
-                Box(modifier = Modifier.verticalScroll(scrollState)) {
+                Box(
+                modifier = Modifier
+                    .overScrollVertical()
+                    .verticalScroll(scrollState, overscrollEffect = null)
+            ) {
                     LaunchedEffect(logText) {
                         scrollState.animateScrollTo(scrollState.maxValue)
                     }

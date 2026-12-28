@@ -81,6 +81,7 @@ import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -90,7 +91,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
+import top.yukonga.miuix.kmp.preference.SliderPreference
 @Composable
 fun AppearanceOverlayScreenMiuix(
     state: SettingsUiState,
@@ -401,20 +404,12 @@ private fun AppScaffoldMiuix(
                     color = barColor,
                     title = title,
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = {
-                        IconButton(onClick = onResetAll) {
+                        TopBarIconButton(onClick = onResetAll) {
                             Icon(
                                 imageVector = Icons.Rounded.RestartAlt,
                                 contentDescription = stringResource(R.string.appearance_clear_all),
@@ -530,55 +525,41 @@ private fun OverlaySliderRow(
     onReset: () -> Unit,
     enabled: Boolean = true,
 ) {
-    Column(
+    SliderPreference(
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = title,
-                    style = MiuixTheme.textStyles.body1,
-                    color = colorScheme.onSurface,
-                )
-                Text(
-                    text = summary,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colorScheme.onSurfaceVariantSummary,
-                )
-            }
-            Text(
-                text = value.roundToInt().toString(),
-                style = MiuixTheme.textStyles.body2,
-                color = colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.padding(end = 6.dp),
-            )
+            .padding(horizontal = 20.dp, vertical = 4.dp),
+        title = title,
+        summary = summary,
+        valueText = value.roundToInt().toString(),
+        endActions = {
             TextButton(
                 text = stringResource(R.string.appearance_effect_reset),
                 onClick = onReset,
+                enabled = enabled,
                 minWidth = 0.dp,
                 insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
             )
-        }
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            onValueChangeFinished = onValueChangeFinished,
-            valueRange = valueRange,
-            enabled = enabled,
-        )
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                text = valueRange.start.roundToInt().toString(),
-                style = MiuixTheme.textStyles.footnote2,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
-            Text(
-                text = valueRange.endInclusive.roundToInt().toString(),
-                style = MiuixTheme.textStyles.footnote2,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
-        }
-    }
+        },
+        bottomAction = {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = valueRange.start.roundToInt().toString(),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+                Text(
+                    text = valueRange.endInclusive.roundToInt().toString(),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        },
+        enabled = enabled,
+        valueRange = valueRange,
+        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+    )
 }

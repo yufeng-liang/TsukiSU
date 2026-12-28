@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai.local.ui
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.content.Context
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
@@ -410,7 +411,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
                         color = CoolapkDotReady,
                         maxLines = 1,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(CircleShape)
                             .background(CoolapkDotReady.copy(alpha = 0.14f))
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                     )
@@ -435,7 +436,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
+                    .squircleClip(20.dp)
                     .background(panelColor)
                     .heightIn(min = 56.dp)
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -487,7 +488,7 @@ internal fun CoolapkAuthCard(modifier: Modifier = Modifier) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .squircleClip(10.dp)
                     .clickable {
                         haptics.tap()
                         manualExpanded = !manualExpanded
@@ -813,7 +814,7 @@ private fun CoolapkTextAction(
         style = MaterialTheme.typography.labelLarge,
         color = if (enabled) color else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f),
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .squircleClip(8.dp)
             .clickable(enabled = enabled, onClick = {
                 haptics.tap()
                 onClick()

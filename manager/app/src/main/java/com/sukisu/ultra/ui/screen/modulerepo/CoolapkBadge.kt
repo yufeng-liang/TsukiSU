@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -27,6 +28,6 @@ fun CoolapkBadge(modifier: Modifier = Modifier, size: Dp = 40.dp) {
         contentScale = ContentScale.Crop,
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(12.dp)),
+            .squircleClip(12.dp),
     )
 }

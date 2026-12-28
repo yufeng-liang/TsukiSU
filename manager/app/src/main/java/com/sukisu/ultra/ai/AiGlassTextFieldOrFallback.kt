@@ -15,6 +15,11 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.input.VisualTransformation
+import com.sukisu.ultra.ui.component.miuix.legacyKeyboardActionHandler
+import com.sukisu.ultra.ui.component.miuix.legacyOnTextLayout
+import com.sukisu.ultra.ui.component.miuix.legacyOutputTransformation
+import com.sukisu.ultra.ui.component.miuix.legacyTextFieldLineLimits
+import com.sukisu.ultra.ui.component.miuix.rememberBridgedTextFieldState
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassTextField
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -92,8 +97,8 @@ fun AiGlassTextFieldOrFallback(
  * AI 玻璃弹窗/底部弹窗内的输入框包装。
  *
  * 有玻璃表面采样源时使用 GlassTextField；标准档或没有采样源时退回普通 TextField。
+ * 内部使用官方 rc07 的 state: TextFieldState 重载，对外保留原有 value 调用方式。
  */
-@Suppress("DEPRECATION")
 @Composable
 fun AiGlassTextFieldOrFallback(
     value: String,
@@ -117,10 +122,14 @@ fun AiGlassTextFieldOrFallback(
     interactionSource: MutableInteractionSource? = null,
     cursorBrush: Brush = SolidColor(MiuixTheme.colorScheme.primary),
 ) {
+    val state = rememberBridgedTextFieldState(value, onValueChange)
+    val lineLimits = legacyTextFieldLineLimits(singleLine, minLines, maxLines)
+    val outputTransformation = legacyOutputTransformation(visualTransformation)
+    val onKeyboardAction = legacyKeyboardActionHandler(keyboardActions, keyboardOptions)
+    val layoutCallback = legacyOnTextLayout(onTextLayout)
     if (glass && aiGlassSurfaceBackdrop() != null) {
         GlassTextField(
-            value = value,
-            onValueChange = onValueChange,
+            state = state,
             modifier = modifier,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
@@ -128,21 +137,18 @@ fun AiGlassTextFieldOrFallback(
             readOnly = readOnly,
             textStyle = textStyle,
             keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            singleLine = singleLine,
-            maxLines = maxLines,
-            minLines = minLines,
+            onKeyboardAction = onKeyboardAction,
+            lineLimits = lineLimits,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
-            visualTransformation = visualTransformation,
-            onTextLayout = onTextLayout,
+            onTextLayout = layoutCallback,
             interactionSource = interactionSource,
             cursorBrush = cursorBrush,
+            outputTransformation = outputTransformation,
         )
     } else {
         TextField(
-            value = value,
-            onValueChange = onValueChange,
+            state = state,
             modifier = modifier,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
@@ -150,22 +156,19 @@ fun AiGlassTextFieldOrFallback(
             readOnly = readOnly,
             textStyle = textStyle,
             keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            singleLine = singleLine,
-            maxLines = maxLines,
-            minLines = minLines,
+            onKeyboardAction = onKeyboardAction,
+            lineLimits = lineLimits,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
-            visualTransformation = visualTransformation,
-            onTextLayout = onTextLayout,
+            onTextLayout = layoutCallback,
             interactionSource = interactionSource,
             cursorBrush = cursorBrush,
+            outputTransformation = outputTransformation,
         )
     }
 }
 
 /** TextFieldValue 版本的兼容重载。 */
-@Suppress("DEPRECATION")
 @Composable
 fun AiGlassTextFieldOrFallback(
     value: TextFieldValue,
@@ -189,10 +192,14 @@ fun AiGlassTextFieldOrFallback(
     interactionSource: MutableInteractionSource? = null,
     cursorBrush: Brush = SolidColor(MiuixTheme.colorScheme.primary),
 ) {
+    val state = rememberBridgedTextFieldState(value, onValueChange)
+    val lineLimits = legacyTextFieldLineLimits(singleLine, minLines, maxLines)
+    val outputTransformation = legacyOutputTransformation(visualTransformation)
+    val onKeyboardAction = legacyKeyboardActionHandler(keyboardActions, keyboardOptions)
+    val layoutCallback = legacyOnTextLayout(onTextLayout)
     if (glass && aiGlassSurfaceBackdrop() != null) {
         GlassTextField(
-            value = value,
-            onValueChange = onValueChange,
+            state = state,
             modifier = modifier,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
@@ -200,21 +207,18 @@ fun AiGlassTextFieldOrFallback(
             readOnly = readOnly,
             textStyle = textStyle,
             keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            singleLine = singleLine,
-            maxLines = maxLines,
-            minLines = minLines,
+            onKeyboardAction = onKeyboardAction,
+            lineLimits = lineLimits,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
-            visualTransformation = visualTransformation,
-            onTextLayout = onTextLayout,
+            onTextLayout = layoutCallback,
             interactionSource = interactionSource,
             cursorBrush = cursorBrush,
+            outputTransformation = outputTransformation,
         )
     } else {
         TextField(
-            value = value,
-            onValueChange = onValueChange,
+            state = state,
             modifier = modifier,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
@@ -222,16 +226,14 @@ fun AiGlassTextFieldOrFallback(
             readOnly = readOnly,
             textStyle = textStyle,
             keyboardOptions = keyboardOptions,
-            keyboardActions = keyboardActions,
-            singleLine = singleLine,
-            maxLines = maxLines,
-            minLines = minLines,
+            onKeyboardAction = onKeyboardAction,
+            lineLimits = lineLimits,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
-            visualTransformation = visualTransformation,
-            onTextLayout = onTextLayout,
+            onTextLayout = layoutCallback,
             interactionSource = interactionSource,
             cursorBrush = cursorBrush,
+            outputTransformation = outputTransformation,
         )
     }
 }

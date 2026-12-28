@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -94,7 +95,6 @@ import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
@@ -103,6 +103,7 @@ import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 
 
 
@@ -120,6 +121,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * Miuix 风格的上传列表。
@@ -213,22 +215,13 @@ fun ModuleUploadListMiuix(
                         title = stringResource(R.string.module_upload_title),
                         scrollBehavior = scrollBehavior,
                         navigationIcon = {
-                            IconButton(
+                            MiuixBackButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     onBack()
                                 },
-                            ) {
-                                val layoutDirection = LocalLayoutDirection.current
-                                Icon(
-                                    modifier = Modifier.graphicsLayer {
-                                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                    },
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                    contentDescription = null,
-                                    tint = colorScheme.onSurface,
-                                )
-                            }
+                                tint = colorScheme.onSurface,
+                            )
                         },
                         // 顶栏只留两颗：头像/记录（我是谁 + 我投过什么）与「更多」菜单。
                         // 悬浮顶栏样式会把 actions 整块塞进 48dp 高的圆胶囊，每多一颗图标就
@@ -237,7 +230,7 @@ fun ModuleUploadListMiuix(
                         actions = {
                             // 上传记录：回答「我以前投过什么」，与「这一版收录了没有」是两件事。
                             // 有头像就画头像：这颗按钮同时回答「我是谁」，图标答不了。
-                            IconButton(
+                            TopBarIconButton(
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     onOpenHistory()
@@ -277,7 +270,7 @@ fun ModuleUploadListMiuix(
                                 show = showMenu,
                                 onDismissRequest = { showMenu = false },
                                 anchorContent = {
-                                    IconButton(
+                                    TopBarIconButton(
                                         onClick = {
                                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                             showMenu = true
@@ -468,17 +461,21 @@ fun ModuleUploadListMiuix(
         },
         // 搜索展开后盖住整页的结果层：SearchPager 自带背景动画、取消按钮与返回手势。
         popupHost = {
+            val searchResultListState = rememberLazyListState()
             searchStatus.SearchPager(
                 onSearchStatusChange = handleSearchStatusChange,
+                resultListState = searchResultListState,
                 defaultResult = {},
                 searchBarTopPadding = dynamicTopPadding,
             ) {
                 // 搜索结果复用主列表的行渲染与筛选逻辑：搜的就是同一份 visibleRows。
                 LazyColumn(
+                    state = searchResultListState,
                     modifier = Modifier
                         .fillMaxSize()
                         .overScrollVertical(),
                     contentPadding = PaddingValues(horizontal = 12.dp),
+                    overscrollEffect = null,
                 ) {
                     // 首帧还在读包就报「本机没有已安装模块」是假话：扫描没结束前不下结论。
                     if (visible.isEmpty() && !state.loading) {
@@ -763,7 +760,7 @@ private fun FilterRow(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .clip(CircleShape)
                         .background(if (active) colorScheme.primary else colorScheme.surfaceContainer)
                         .indication(interactionSource, LocalIndication.current)
                         .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1125,7 +1122,7 @@ internal fun RowIconTileMiuix() {
     Box(
         modifier = Modifier
             .size(36.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(12.dp)
             .background(colorScheme.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {
@@ -1156,7 +1153,7 @@ private fun StatusPill(status: CheckStatus?, checking: Boolean) {
     }
     Text(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .squircleClip(8.dp)
             .background(background)
             .padding(horizontal = 8.dp, vertical = 3.dp),
         text = label,
@@ -1174,7 +1171,7 @@ internal fun TagMiuix(
 ) {
     Text(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .squircleClip(6.dp)
             .background(background ?: colorScheme.surfaceContainer)
             .padding(horizontal = 6.dp, vertical = 2.dp),
         text = text,

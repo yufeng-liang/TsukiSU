@@ -181,6 +181,7 @@ import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.registerGlassBackdrop
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
@@ -461,7 +462,7 @@ fun ModulePagerMiuix(
                         color = barColor,
                         title = customText(CustomTextKey.PAGE_MODULES),
                         actions = {
-                            IconButton(
+                            TopBarIconButton(
                                 onClick = actions.onOpenKernelModules,
                             ) {
                                 Icon(
@@ -481,14 +482,14 @@ fun ModulePagerMiuix(
                                             floating = true,
                                         ),
                                     ) {
-                                        IconButton(
+                                        TopBarIconButton(
                                             onClick = { showFilterMenu.value = true },
                                             holdDownState = showFilterMenu.value,
                                         ) {
                                             Icon(
                                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                                                 tint = colorScheme.onSurface,
-                                                contentDescription = null,
+                                                contentDescription = stringResource(R.string.action_filter),
                                                 modifier = Modifier.glassPopupAnchorContent(filterMenuAnchor),
                                             )
                                         }
@@ -498,14 +499,14 @@ fun ModulePagerMiuix(
                                         show = showFilterMenu.value,
                                         onDismissRequest = { showFilterMenu.value = false },
                                         anchorContent = {
-                                            IconButton(
+                                            TopBarIconButton(
                                                 onClick = { showFilterMenu.value = true },
                                                 holdDownState = showFilterMenu.value,
                                             ) {
                                                 Icon(
                                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                                                     tint = colorScheme.onSurface,
-                                                    contentDescription = null,
+                                                    contentDescription = stringResource(R.string.action_filter),
                                                 )
                                             }
                                         },
@@ -531,13 +532,13 @@ fun ModulePagerMiuix(
                             }
                         },
                         navigationIcon = {
-                            IconButton(
+                            TopBarIconButton(
                                 onClick = actions.onOpenRepo,
                             ) {
                                 Icon(
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Store),
                                     tint = colorScheme.onSurface,
-                                    contentDescription = null
+                                    contentDescription = stringResource(R.string.module_upload_store_open)
                                 )
                             }
                         },
@@ -573,13 +574,16 @@ fun ModulePagerMiuix(
         },
         floatingActionButton = {},
         popupHost = {
+            val searchResultListState = rememberLazyListState()
             searchStatus.SearchPager(
                 onSearchStatusChange = actions.onSearchStatusChange,
+                resultListState = searchResultListState,
                 defaultResult = {},
                 searchBarTopPadding = dynamicTopPadding,
             ) {
                 val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
                 ModuleList(
+                    listState = searchResultListState,
                     modifier = Modifier
                         .fillMaxSize()
                         .overScrollVertical(),
@@ -754,7 +758,7 @@ fun ModulePagerMiuix(
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                         tint = colorScheme.onSurface,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.action_filter),
                     )
                 },
                 entries = filterGlassEntries,
@@ -1131,7 +1135,7 @@ fun ModuleItem(
                                             style = MiuixTheme.textStyles.footnote1,
                                             color = updateTint,
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .squircleClip(6.dp)
                                                 .background(updateBg)
                                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                                             fontWeight = FontWeight.Bold,
@@ -1145,7 +1149,7 @@ fun ModuleItem(
                                             style = MiuixTheme.textStyles.footnote1,
                                             color = updateTint,
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
+                                                .squircleClip(6.dp)
                                                 .background(updateBg)
                                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                                             fontWeight = FontWeight.Bold,

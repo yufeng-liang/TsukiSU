@@ -432,6 +432,8 @@
     <string name="module_action_success">模块 action 执行成功。</string>
     <string name="settings_enable_blur">模糊</string>
     <string name="settings_enable_blur_summary">启用顶栏和底栏的模糊效果</string>
+    <string name="settings_smooth_corners">平滑圆角</string>
+    <string name="settings_smooth_corners_summary">卡片、按钮和表面使用 Miuix 平滑圆角</string>
     <string name="settings_progressive_blur">渐进式背景模糊</string>
     <string name="settings_progressive_blur_summary">让顶栏和底栏背后的内容从屏幕边缘开始逐渐模糊并过渡到清晰。</string>
     <string name="settings_floating_bottom_bar">悬浮底栏</string>
@@ -3619,4 +3621,8 @@
     <string name="zygisk_next_install_prompt_message">是否立即安装 Zygisk Next %1$s？安装完成后需要重启设备才能生效。</string>
     <string name="zygisk_next_install_prompt_message_no_version">是否立即安装已下载的 Zygisk Next？安装完成后需要重启设备才能生效。</string>
     <string name="zygisk_next_install_prompt_confirm">立即安装</string>
-    <string name="zygisk_next_install_prompt_later">暂不安装</string></resources>
+    <string name="zygisk_next_install_prompt_later">暂不安装</string>
+    <string name="action_filter">筛选</string>
+    <string name="action_cancel_selection">取消选择</string>
+    <string name="action_more_options">更多选项</string>
+</resources>

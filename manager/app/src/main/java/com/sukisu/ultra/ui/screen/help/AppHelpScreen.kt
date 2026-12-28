@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.help
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.animation.animateContentSize
 
 import androidx.activity.compose.LocalActivity
@@ -132,6 +133,7 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import com.sukisu.ultra.ui.navigation3.Navigator
 import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.screen.settings.SettingsHighlight
@@ -153,7 +155,7 @@ import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 import com.sukisu.ultra.ui.viewmodel.MainActivityViewModel
 import com.sukisu.ultra.ui.viewmodel.MainPagerConfig
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
+import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
@@ -171,6 +173,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import top.yukonga.miuix.kmp.blur.ProgressiveBlur
 import top.yukonga.miuix.kmp.blur.layerBackdrop
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 
 /** Material 搜索空态里十类可搜索范围的语义图标。 */
@@ -276,7 +279,7 @@ private fun HelpSearchScopeTagMiuix(
     Row(
         modifier = modifier
             .heightIn(min = 60.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .squircleClip(18.dp)
             .background(colorScheme.surfaceContainer)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -391,7 +394,7 @@ private fun HelpSearchScopeTagMaterial(
     Row(
         modifier = modifier
             .heightIn(min = 60.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .squircleClip(18.dp)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -840,20 +843,12 @@ private fun AppHelpMiuix(
                     largeTitle = stringResource(R.string.app_help_title),
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        MiuixIconButton(onClick = onBack) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            MiuixIcon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = {
-                        MiuixIconButton(onClick = {
+                        TopBarIconButton(onClick = {
                             searchStatus = normalizeSearchStatus(
                                 searchStatus.copy(
                                     searchText = "",
@@ -876,6 +871,7 @@ private fun AppHelpMiuix(
             // 隐藏内置「取消」文字按钮，改由搜索框右侧叉号清除并收起。
             searchStatus.SearchPager(
                 onSearchStatusChange = { next -> searchStatus = normalizeSearchStatus(next) },
+                resultListState = searchListState,
                 defaultResult = {
                     HelpSearchScopeMiuix(entries)
                 },
@@ -1026,34 +1022,14 @@ private fun HelpSearchFieldMiuix(
     backdrop: top.yukonga.miuix.kmp.blur.Backdrop?,
 ) {
     val focusManager = LocalFocusManager.current
-    val focusRequester = remember { FocusRequester() }
     val isDark = colorScheme.background.luminance() < 0.5f
     val glassBackdrop = rememberPageGlassBackdrop(backdrop)
-    LaunchedEffect(status.current) {
-        when (status.current) {
-            SearchStatus.Status.EXPANDING, SearchStatus.Status.EXPANDED ->
-                focusRequester.requestFocus()
-            SearchStatus.Status.COLLAPSING, SearchStatus.Status.COLLAPSED ->
-                focusManager.clearFocus()
-        }
-    }
-    BasicTextField(
-        value = status.searchText,
-        onValueChange = { onStatusChange(status.copy(searchText = it.take(AppHelpIndex.MAX_QUERY_LENGTH))) },
-        singleLine = true,
-        textStyle = TextStyle(
-            fontWeight = FontWeight.Medium,
-            fontSize = 17.sp,
-            color = colorScheme.onSurface,
-        ),
-        cursorBrush = SolidColor(colorScheme.primary),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+    // 展开态由 SearchStatus 驱动：官方 InputField 在 expanded=true 时自动请求焦点，
+    // 收起时清理焦点与输入，不再手写 FocusRequester/LaunchedEffect/BasicTextField。
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 10.dp)
-            .heightIn(min = 45.dp)
-            .focusRequester(focusRequester)
             .glassPanel(
                 backdrop = glassBackdrop,
                 shape = GlassShape(22.5.dp),
@@ -1063,30 +1039,17 @@ private fun HelpSearchFieldMiuix(
                 shading = false,
                 fallback = Modifier.background(backgroundAwareColor(colorScheme.surfaceContainerHigh), CircleShape),
             ),
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                MiuixIcon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .padding(start = 16.dp, end = 8.dp),
-                    tint = colorScheme.onSurfaceContainerHigh,
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (status.searchText.isEmpty()) {
-                        MiuixText(
-                            text = stringResource(R.string.app_help_search_hint),
-                            style = MiuixTheme.textStyles.body1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                        )
-                    }
-                    innerTextField()
-                }
+    ) {
+        InputField(
+            query = status.searchText,
+            onQueryChange = { onStatusChange(status.copy(searchText = it.take(AppHelpIndex.MAX_QUERY_LENGTH))) },
+            onSearch = { focusManager.clearFocus() },
+            expanded = status.shouldExpand(),
+            onExpandedChange = {},
+            label = stringResource(R.string.app_help_search_hint),
+            color = Color.Transparent,
+            modifier = Modifier.fillMaxWidth(),
+            trailingIcon = {
                 // 搜索框右侧常驻叉号：清除当前输入并收起搜索，恢复标题栏 + 搜索图标。
                 MiuixIcon(
                     painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
@@ -1109,9 +1072,9 @@ private fun HelpSearchFieldMiuix(
                             )
                         },
                 )
-            }
-        },
-    )
+            },
+        )
+    }
 }
 
 private class AskAiCardPressState(
@@ -1293,7 +1256,7 @@ private fun HelpMetaChipsMiuix(index: Int, categoryLabel: String) {
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .squircleClip(8.dp)
                 .background(colorScheme.primary.copy(alpha = 0.12f))
                 .padding(horizontal = 7.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
@@ -1307,7 +1270,7 @@ private fun HelpMetaChipsMiuix(index: Int, categoryLabel: String) {
         }
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .squircleClip(8.dp)
                 .background(colorScheme.surfaceContainerHigh)
                 .padding(horizontal = 7.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
@@ -1347,7 +1310,7 @@ private fun RelatedEntriesRowMiuix(
                 Box(
                     modifier = Modifier
                         .heightIn(min = 32.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .squircleClip(10.dp)
                         .background(colorScheme.surfaceContainerHigh)
                         .clickable(role = Role.Button) { onOpenEntry(entry) }
                         .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -1457,7 +1420,7 @@ private fun HelpEntryCardMiuix(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .squircleClip(12.dp)
                         .background(colorScheme.surfaceContainer)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 ) {
@@ -1881,7 +1844,7 @@ private fun HelpMetaChipsMaterial(index: Int, categoryLabel: String) {
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .squircleClip(8.dp)
                 .background(MaterialTheme.colorScheme.primaryContainer)
                 .padding(horizontal = 7.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
@@ -1896,7 +1859,7 @@ private fun HelpMetaChipsMaterial(index: Int, categoryLabel: String) {
         }
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .squircleClip(8.dp)
                 .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                 .padding(horizontal = 7.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
@@ -1936,7 +1899,7 @@ private fun RelatedEntriesRowMaterial(
                 Box(
                     modifier = Modifier
                         .heightIn(min = 32.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .squircleClip(10.dp)
                         .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                         .clickable(role = Role.Button) { onOpenEntry(entry) }
                         .padding(horizontal = 10.dp, vertical = 5.dp),
@@ -2049,7 +2012,7 @@ private fun HelpEntryCardMaterial(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .squircleClip(12.dp)
                         .background(MaterialTheme.colorScheme.surfaceContainerHigh)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 ) {

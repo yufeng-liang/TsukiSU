@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.susfs.component.miuix
 
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import android.annotation.SuppressLint
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
@@ -242,10 +243,7 @@ fun AppPathGroupCardMiuix(
                     color = colorScheme.onSurfaceVariantSummary,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(
-                            colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                            RoundedCornerShape(6.dp)
-                        )
+                        .squircleBackground(colorScheme.surfaceVariant.copy(alpha = 0.3f), 6.dp)
                         .padding(8.dp)
                 )
 

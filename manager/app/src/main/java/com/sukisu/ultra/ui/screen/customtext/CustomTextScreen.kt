@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.customtext
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -74,7 +75,6 @@ import com.sukisu.ultra.ui.util.splitTemplate
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text
@@ -97,9 +97,11 @@ import top.yukonga.miuix.kmp.glass.glassDialogSurface
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @Composable
 fun CustomTextScreen(
@@ -184,20 +186,12 @@ private fun CustomTextScreenMiuix(
                     title = customText(CustomTextKey.PAGE_CUSTOM_TEXTS),
                     color = barColor,
                     navigationIcon = {
-                        MiuixIconButton(onClick = onBack) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            MiuixIcon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = {
-                        MiuixIconButton(onClick = onResetAll) {
+                        TopBarIconButton(onClick = onResetAll) {
                             MiuixIcon(
                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Undo),
                                 contentDescription = stringResource(R.string.custom_text_restore_all),
@@ -275,15 +269,11 @@ private fun CustomTextScreenMaterial(
             TopAppBar(
                 title = { MaterialText(customText(CustomTextKey.PAGE_CUSTOM_TEXTS)) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                            contentDescription = null,
-                        )
-                    }
+                    MiuixBackButton(onClick = onBack,
+                    )
                 },
                 actions = {
-                    IconButton(onClick = onResetAll) {
+                    TopBarIconButton(onClick = onResetAll) {
                         Icon(
                             imageVector = Icons.Rounded.RestartAlt,
                             contentDescription = stringResource(R.string.custom_text_restore_all),
@@ -540,7 +530,7 @@ private fun MiuixVariableRow(arg: CustomTextArg) {
             style = MiuixTheme.textStyles.body2,
             color = colorScheme.onPrimaryContainer,
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .squircleClip(8.dp)
                 .background(colorScheme.primaryContainer)
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         )
@@ -561,7 +551,7 @@ private fun MaterialVariableRow(arg: CustomTextArg, modifier: Modifier = Modifie
         )
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .squircleClip(8.dp)
                 .background(MaterialTheme.colorScheme.primaryContainer)
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {

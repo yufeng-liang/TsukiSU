@@ -1,4 +1,7 @@
 package com.sukisu.ultra.ai
+import androidx.compose.foundation.shape.CircleShape
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import com.sukisu.ultra.R
 
 import android.Manifest
@@ -630,7 +633,7 @@ private fun AiShareDialogContentMaterial(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .squircleClip(12.dp)
                         .clickable { onSettingsExpandedChange(!settingsExpanded) }
                         .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -771,7 +774,7 @@ private fun <T> AiShareCapsuleMaterial(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(50))
+            .clip(CircleShape)
             .background(MaterialTheme.colorScheme.surfaceContainerHighest)
             .padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -781,7 +784,7 @@ private fun <T> AiShareCapsuleMaterial(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(50))
+                    .clip(CircleShape)
                     .background(
                         if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
                     )
@@ -904,7 +907,7 @@ private fun AiShareDialogContentMiuix(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .squircleClip(12.dp)
                     .clickable { onSettingsExpandedChange(!settingsExpanded) }
                     .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1045,7 +1048,7 @@ private fun <T> AiShareCapsuleMiuix(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(50))
+            .clip(CircleShape)
             .background(MiuixTheme.colorScheme.surfaceContainerHigh)
             .padding(3.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1055,7 +1058,7 @@ private fun <T> AiShareCapsuleMiuix(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .clip(RoundedCornerShape(50))
+                    .clip(CircleShape)
                     .background(
                         if (isSelected) MiuixTheme.colorScheme.primary else Color.Transparent,
                     )
@@ -1096,7 +1099,7 @@ private fun AiSharePreview(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(background, RoundedCornerShape(16.dp)),
+            .squircleBackground(background, 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         when {

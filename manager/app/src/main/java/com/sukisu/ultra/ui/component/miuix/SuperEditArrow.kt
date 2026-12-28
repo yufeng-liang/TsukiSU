@@ -23,6 +23,7 @@ import top.yukonga.miuix.kmp.basic.BasicComponentDefaults
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
+import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -120,17 +121,17 @@ private fun EditDialog(
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(
+                GlassDialogButtonOrFallback(
                     text = stringResource(android.R.string.cancel),
                     onClick = {
                         error = false
                         onDismissRequest()
                         filter.setInputValue(dialogTextFieldValue.toString())
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
                 Spacer(Modifier.width(20.dp))
-                TextButton(
+                GlassDialogButtonOrFallback(
                     text = stringResource(R.string.confirm),
                     onClick = {
                         val parsed = validator(filter.getInputValue().text)
@@ -143,7 +144,7 @@ private fun EditDialog(
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary()
+                    role = GlassDialogButtonRole.Primary,
                 )
             }
         }

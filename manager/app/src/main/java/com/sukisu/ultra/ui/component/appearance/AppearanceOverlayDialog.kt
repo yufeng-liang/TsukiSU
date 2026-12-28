@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.appearance
 
+import top.yukonga.miuix.kmp.squircle.squircleBorder
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import android.os.Build
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -288,8 +290,8 @@ private fun AppearanceEditor(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(surface, RoundedCornerShape(12.dp))
-                .border(1.dp, outlineColor.copy(alpha = 0.2f), RoundedCornerShape(12.dp)),
+                .squircleBackground(surface, 12.dp)
+                .squircleBorder(1.dp, outlineColor.copy(alpha = 0.2f), 12.dp),
         ) {
             OverlayPresets.forEachIndexed { index, preset ->
                 if (index > 0) {
@@ -325,8 +327,8 @@ private fun AppearanceEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(220.dp)
-                .background(surface, RoundedCornerShape(12.dp))
-                .border(1.dp, outlineColor.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                .squircleBackground(surface, 12.dp)
+                .squircleBorder(1.dp, outlineColor.copy(alpha = 0.25f), 12.dp)
                 .padding(12.dp),
         ) {
             BasicTextField(

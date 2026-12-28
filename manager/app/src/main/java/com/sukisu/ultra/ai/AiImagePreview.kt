@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.content.ContentValues
 import android.content.Context
 import android.os.Build
@@ -199,7 +200,7 @@ private fun AiImageThumb(
     val frame: @Composable (Modifier) -> Unit = { containerModifier ->
         Box(
             modifier = containerModifier
-                .clip(RoundedCornerShape(12.dp))
+                .squircleClip(12.dp)
                 .background(ImagePlaceholderBackground)
                 .then(clickModifier),
             contentAlignment = Alignment.Center,

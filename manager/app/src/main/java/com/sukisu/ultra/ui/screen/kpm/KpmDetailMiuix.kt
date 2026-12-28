@@ -46,6 +46,7 @@ import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback
 import com.sukisu.ultra.ui.component.dialog.ConfirmResult
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
@@ -55,7 +56,6 @@ import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
@@ -65,7 +65,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 @Composable
 fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
     val viewModel = viewModel<KpmDetailViewModel>(key = moduleId)
@@ -91,13 +93,9 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
                     color = if (backdrop != null || hasCustomBackground) Color.Transparent else colorScheme.surface,
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                Icons.AutoMirrored.Rounded.ArrowBack,
-                                stringResource(R.string.kpm_detail_back),
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                 )
             }
@@ -156,17 +154,14 @@ fun KpmDetailMiuix(moduleId: String, onBack: () -> Unit) {
             }
             if (installed) item(key = "autostart") {
                 AppCard(Modifier.fillMaxWidth().padding(bottom = 12.dp), insideMargin = PaddingValues(16.dp)) {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(stringResource(R.string.kpm_detail_autostart), style = MiuixTheme.textStyles.body1)
-                            Text(stringResource(R.string.kpm_detail_autostart_summary), style = MiuixTheme.textStyles.footnote1, color = colorScheme.onSurfaceVariantSummary)
-                        }
-                        Switch(
-                            checked = module?.enabled == true,
-                            onCheckedChange = viewModel::setEnabled,
-                            enabled = module != null && !state.isBusy,
-                        )
-                    }
+                    SwitchPreference(
+                        checked = module?.enabled == true,
+                        onCheckedChange = viewModel::setEnabled,
+                        title = stringResource(R.string.kpm_detail_autostart),
+                        summary = stringResource(R.string.kpm_detail_autostart_summary),
+                        enabled = module != null && !state.isBusy,
+                        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+                    )
                     GlassDropdownPreferenceOrFallback(
                         backdropOverride = backdrop,
                         title = stringResource(R.string.kpm_detail_stage),

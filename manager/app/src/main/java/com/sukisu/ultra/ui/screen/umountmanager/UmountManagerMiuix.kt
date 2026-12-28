@@ -51,10 +51,12 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @Composable
 fun UmountManagerMiuix(
@@ -75,23 +77,15 @@ fun UmountManagerMiuix(
                     title = customText(CustomTextKey.PAGE_UMOUNT),
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = actions.onBack) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground
-                            )
-                        }
+                        MiuixBackButton(onClick = actions.onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = {
-                        IconButton(onClick = actions.onRefresh) {
+                        TopBarIconButton(onClick = actions.onRefresh) {
                             Icon(
                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.refresh),
                                 tint = colorScheme.onBackground
                             )
                         }
@@ -124,6 +118,7 @@ fun UmountManagerMiuix(
                     bottom = innerPadding.calculateBottomPadding() + 12.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
+                overscrollEffect = null,
             ) {
                 item {
                     AppCard(modifier = Modifier.fillMaxWidth()) {

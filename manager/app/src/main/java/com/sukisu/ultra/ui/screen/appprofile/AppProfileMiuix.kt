@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.appprofile
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -73,8 +74,8 @@ import kotlinx.coroutines.withContext
 import com.sukisu.ultra.ui.component.AppIconImage
 import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
-import com.sukisu.ultra.ui.component.miuix.DropdownItem
 import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import com.sukisu.ultra.ui.component.profile.AppProfileConfig
 import com.sukisu.ultra.ui.component.profile.RootProfileConfig
@@ -92,7 +93,6 @@ import com.sukisu.ultra.ui.viewmodel.SuperUserViewModel
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
@@ -113,6 +113,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -120,6 +121,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * @author weishu
@@ -177,7 +179,7 @@ fun AppProfileScreenMiuix(
                             AppIconImage(
                                 packageInfo = state.appGroup.primary.packageInfo,
                                 label = state.appGroup.primary.label,
-                                modifier = Modifier.size(60.dp).clip(RoundedCornerShape(20.dp))
+                                modifier = Modifier.size(60.dp).squircleClip(20.dp)
                             )
                         },
                         appUid = state.uid,
@@ -538,19 +540,10 @@ private fun TopBar(
             color = barColor,
             title = customText(CustomTextKey.PAGE_APP_PROFILE),
             navigationIcon = {
-                IconButton(
-                    onClick = onBack
-                ) {
-                    val layoutDirection = LocalLayoutDirection.current
-                    Icon(
-                        modifier = Modifier.graphicsLayer {
-                            if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                        },
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                        contentDescription = null,
-                        tint = colorScheme.onBackground
-                    )
-                }
+                MiuixBackButton(
+                    onClick = onBack,
+                    tint = colorScheme.onBackground,
+                )
             },
             actions = {
                 if (showActions) {
@@ -564,7 +557,7 @@ private fun TopBar(
                         show = showTopPopup.value,
                         onDismissRequest = { showTopPopup.value = false },
                         anchorContent = {
-                            IconButton(
+                            TopBarIconButton(
                                 onClick = { showTopPopup.value = true },
                                 holdDownState = showTopPopup.value
                             ) {
@@ -590,14 +583,18 @@ private fun TopBar(
                         ),
                         fallbackColumn = {
                             menuItems.forEachIndexed { index, (text, _) ->
-                                DropdownItem(
-                                    text = text,
+                                DropdownImpl(
+                                    item = GlassDropdownItem(
+                                        text = text,
+                                        onClick = { },
+                                    ),
                                     optionSize = menuItems.size,
+                                    isSelected = false,
                                     index = index,
                                     onSelectedIndexChange = { selectedIndex ->
                                         menuItems[selectedIndex].second()
                                         showTopPopup.value = false
-                                    }
+                                    },
                                 )
                             }
                         },

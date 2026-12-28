@@ -32,6 +32,7 @@ import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.theme.KernelSUTheme
 import com.sukisu.ultra.ui.theme.ThemeController
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
+import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 
 @SuppressLint("SetJavaScriptEnabled")
 class WebUIActivity : ComponentActivity() {
@@ -51,6 +52,7 @@ class WebUIActivity : ComponentActivity() {
             val settingsRepo = remember { SettingsRepositoryImpl() }
             var appSettings by remember { mutableStateOf(ThemeController.getAppSettings()) }
             var uiModeValue by remember { mutableStateOf(settingsRepo.uiMode) }
+            var smoothCorners by remember { mutableStateOf(settingsRepo.smoothCorners) }
             val uiMode = remember(uiModeValue) {
                 UiMode.fromValue(uiModeValue)
             }
@@ -61,13 +63,18 @@ class WebUIActivity : ComponentActivity() {
                         appSettings = ThemeController.getAppSettings()
                     } else if (key == "ui_mode") {
                         uiModeValue = settingsRepo.uiMode
+                    } else if (key == "smooth_corners") {
+                        smoothCorners = settingsRepo.smoothCorners
                     }
                 }
                 prefs.registerOnSharedPreferenceChangeListener(listener)
                 onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
             }
 
-            CompositionLocalProvider(LocalUiMode provides uiMode) {
+            CompositionLocalProvider(
+                LocalUiMode provides uiMode,
+                LocalSquircleEnabled provides smoothCorners,
+            ) {
                 KernelSUTheme(appSettings = appSettings, uiMode = uiMode) {
                     MainContent(activity = this, onFinish = { finish() })
                 }

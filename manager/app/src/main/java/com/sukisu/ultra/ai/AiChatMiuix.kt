@@ -130,7 +130,6 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
@@ -173,6 +172,7 @@ import com.sukisu.ultra.ui.util.stableStatusBarsPadding
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 /** 风险确认短语的最大长度限制，与原 phraseInput.take(32) 行为一致。 */
 private val PhraseInputTransformation = InputTransformation.maxLengthTrim(32)
 
@@ -734,16 +734,13 @@ fun AiChatMiuix(
         }
         val glassPill = LocalAiFloatingPill.current
         val backButton: @Composable () -> Unit = {
-            IconButton(onClick = {
-                haptics.tap()
-                actions.onBack()
-            }) {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                    contentDescription = null,
-                    tint = colorScheme.onBackground,
-                )
-            }
+            MiuixBackButton(
+                onClick = {
+                    haptics.tap()
+                    actions.onBack()
+                },
+                tint = colorScheme.onBackground,
+            )
         }
         val actionButtons: @Composable () -> Unit = {
             IconButton(onClick = {
@@ -785,9 +782,10 @@ fun AiChatMiuix(
                     backdrop = blurBackdrop,
                 ) {
                     Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                        contentDescription = null,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward, defaultSize = 28.dp),
+                        contentDescription = stringResource(R.string.action_back),
                         tint = colorScheme.onBackground,
+                        modifier = Modifier.size(28.dp),
                     )
                 }
             }
@@ -1456,8 +1454,8 @@ fun AiChatMiuix(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Checkbox(
-                            state = ToggleableState(alwaysAllow),
-                            onClick = { alwaysAllow = !alwaysAllow },
+                            checked = alwaysAllow,
+                            onCheckedChange = { alwaysAllow = it },
                         )
                         Text(
                             text = stringResource(R.string.ai_approval_always),
@@ -2678,8 +2676,8 @@ internal fun AiDisclaimerDialogMiuix(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Checkbox(
-                    state = ToggleableState(checked),
-                    onClick = { checked = !checked },
+                    checked = checked,
+                    onCheckedChange = { checked = it },
                 )
                 Text(
                     text = stringResource(R.string.ai_disclaimer_check),
@@ -2756,8 +2754,8 @@ internal fun AiRiskDialogMiuix(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Checkbox(
-                    state = ToggleableState(checked),
-                    onClick = { checked = !checked },
+                    checked = checked,
+                    onCheckedChange = { checked = it },
                 )
                 Text(
                     text = stringResource(R.string.ai_risk_check),

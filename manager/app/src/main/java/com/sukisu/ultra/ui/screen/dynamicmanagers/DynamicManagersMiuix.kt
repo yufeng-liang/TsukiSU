@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.dynamicmanagers
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -8,6 +9,8 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,47 +24,43 @@ import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Add
-import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -72,7 +71,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -102,13 +100,14 @@ import top.yukonga.miuix.kmp.basic.FloatingActionButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.CardDefaults
-import top.yukonga.miuix.kmp.basic.SearchClearButton
 import top.yukonga.miuix.kmp.basic.Text
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurDefaults
@@ -117,18 +116,25 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.blur.progressiveTextureBlur
 import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
 import top.yukonga.miuix.kmp.blur.textureBlur
+import top.yukonga.miuix.kmp.glass.GlassSearchOverlay
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
 import top.yukonga.miuix.kmp.glass.GlassTopAppBarDefaults
 import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.symbol.toImageVector
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.theme.LocalTopBarStyle
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 @Composable
 internal fun DynamicManagersMiuix(
     state: DynamicManagerState?,
@@ -141,7 +147,8 @@ internal fun DynamicManagersMiuix(
 ) {
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var showAddSearch by rememberSaveable { mutableStateOf(false) }
-    val searchFocusRequester = remember { FocusRequester() }
+    val glassSearchOverlay = LocalTopBarStyle.current.isGlass
+    val addSearchQueryState = rememberTextFieldState()
     val enableBlur = LocalEnableBlur.current
     val scrollBehavior = MiuixScrollBehavior()
     val listState: LazyListState = rememberLazyListState()
@@ -157,13 +164,9 @@ internal fun DynamicManagersMiuix(
                     color = barColor,
                     title = customText(CustomTextKey.PAGE_DYNAMIC_MANAGERS),
                     navigationIcon = {
-                        IconButton(onClick = actions.onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                tint = colorScheme.onSurface,
-                                contentDescription = null,
-                            )
-                        }
+                        MiuixBackButton(onClick = actions.onBack,
+                            tint = colorScheme.onSurface,
+                        )
                     },
                     scrollBehavior = scrollBehavior,
                 )
@@ -226,6 +229,7 @@ internal fun DynamicManagersMiuix(
                     modifier = Modifier
                         .fillMaxSize()
                         .scrollEndHaptic()
+                        .overScrollVertical(onOffsetChanged = { scrollBehavior.state.overscrollOffset = it })
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
                     contentPadding = contentPadding,
                     overscrollEffect = null,
@@ -283,22 +287,102 @@ internal fun DynamicManagersMiuix(
         }
     }
 
-    if (showAddSearch) {
-        val entries = state?.entries.orEmpty()
-        val availableApps = apps.filterNot { app -> entries.any { it.packageName == app.packageName } }
-        val query = searchQuery.trim()
-        val filteredApps = if (query.isEmpty()) availableApps else availableApps.filter { app ->
-            app.uid.toString().contains(query, ignoreCase = true) ||
-                    app.packageName.contains(query, ignoreCase = true) ||
-                    app.label.contains(query, ignoreCase = true)
-        }
-        val focusManager = LocalFocusManager.current
-        val closeSearch: () -> Unit = {
-            focusManager.clearFocus()
-            searchQuery = ""
-            showAddSearch = false
-        }
+    val entries = state?.entries.orEmpty()
+    val availableApps = apps.filterNot { app -> entries.any { it.packageName == app.packageName } }
+    val query = searchQuery.trim()
+    val filteredApps = if (query.isEmpty()) availableApps else availableApps.filter { app ->
+        app.uid.toString().contains(query, ignoreCase = true) ||
+                app.packageName.contains(query, ignoreCase = true) ||
+                app.label.contains(query, ignoreCase = true)
+    }
+    val focusManager = LocalFocusManager.current
+    val closeSearch: () -> Unit = {
+        focusManager.clearFocus()
+        searchQuery = ""
+        showAddSearch = false
+    }
 
+    LaunchedEffect(addSearchQueryState, showAddSearch, glassSearchOverlay) {
+        if (glassSearchOverlay && showAddSearch) {
+            snapshotFlow { addSearchQueryState.text.toString() }
+                .distinctUntilChanged()
+                .collect { value -> if (value != searchQuery) searchQuery = value }
+        }
+    }
+
+    val addSearchItemContent: LazyListScope.() -> Unit = {
+        if (busy && apps.isEmpty()) {
+            item(key = "add_search_loading") {
+                top.yukonga.miuix.kmp.basic.LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        error?.let { message ->
+            item(key = "add_search_error") {
+                Text(
+                    text = message,
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.error,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+        }
+        items(
+            items = filteredApps,
+            key = { "search_app_${it.packageName}" },
+            contentType = { "app" },
+        ) { app ->
+            AppCandidateCard(
+                app = app,
+                onAdd = {
+                    closeSearch()
+                    actions.onAdd(app)
+                },
+            )
+        }
+    }
+
+    if (glassSearchOverlay) {
+        val searchListState = rememberLazyListState()
+        val statusBarTop = WindowInsets.stableStatusBars.asPaddingValues().calculateTopPadding()
+        val navigationBarBottom = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()
+        val contentTopPadding = statusBarTop + 10.dp +
+            GlassSearchOverlayDefaults.BarHeight + GlassSearchOverlayDefaults.VerticalPadding * 2 + 12.dp
+        val scrollOffset: () -> Float = {
+            if (searchListState.firstVisibleItemIndex > 0) {
+                Float.MAX_VALUE
+            } else {
+                searchListState.firstVisibleItemScrollOffset.toFloat()
+            }
+        }
+        LaunchedEffect(searchQuery) {
+            searchListState.scrollToItem(0)
+        }
+        GlassSearchOverlay(
+            expanded = showAddSearch,
+            onDismissRequest = closeSearch,
+            label = stringResource(R.string.search_apps),
+            scrollOffset = scrollOffset,
+            searchTopPadding = { 10.dp },
+            blurEnabled = LocalEnableBlur.current,
+            queryState = addSearchQueryState,
+        ) {
+            LazyColumn(
+                state = searchListState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .overScrollVertical(),
+                contentPadding = PaddingValues(
+                    top = contentTopPadding,
+                    bottom = navigationBarBottom + 16.dp,
+                ),
+                overscrollEffect = null,
+            ) {
+                addSearchItemContent()
+            }
+        }
+    } else if (showAddSearch) {
         Dialog(
             onDismissRequest = closeSearch,
             properties = DialogProperties(
@@ -323,7 +407,6 @@ internal fun DynamicManagersMiuix(
             val isDark = colorScheme.background.luminance() < 0.5f
             val glassBackdrop = dialogBackdrop.takeIf { blurReady }
             val pillShape = remember { GlassShape(GlassSearchOverlayDefaults.BarHeight / 2) }
-            val searchIcon = remember { MiuixIcons.Symbol.Search.toImageVector(defaultSize = 20.dp) }
             val closeIcon = remember { MiuixIcons.Symbol.Close1.toImageVector() }
             val glassFieldModifier = Modifier.glassPanel(
                 backdrop = glassBackdrop,
@@ -368,7 +451,8 @@ internal fun DynamicManagersMiuix(
                 )
             }
 
-            LaunchedEffect(Unit) { searchFocusRequester.requestFocus() }
+            // 输入框的自动聚焦由官方 InputField 在 expanded=true 时处理，见
+            // DynamicManagerSearchFieldMiuix；这里不再额外抢占焦点。
             Box(modifier = Modifier.fillMaxSize().background(surfaceColor)) {
             AppCard(
                 modifier = Modifier.fillMaxSize(),
@@ -392,11 +476,14 @@ internal fun DynamicManagersMiuix(
                     ) {
                         LazyColumn(
                             state = listState,
-                            modifier = Modifier.fillMaxSize(),
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .overScrollVertical(),
                             contentPadding = PaddingValues(
                                 top = searchHeaderHeight,
                                 bottom = navigationBarBottom + 16.dp,
                             ),
+                            overscrollEffect = null,
                         ) {
                             if (busy && apps.isEmpty()) {
                                 item(key = "add_search_loading") {
@@ -488,13 +575,10 @@ internal fun DynamicManagersMiuix(
                             DynamicManagerSearchFieldMiuix(
                                 query = searchQuery,
                                 onQueryChange = { searchQuery = it },
-                                searchFocusRequester = searchFocusRequester,
-                                searchIcon = searchIcon,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(end = 54.dp)
                                     .height(GlassSearchOverlayDefaults.BarHeight)
-                                    .focusRequester(searchFocusRequester)
                                     .then(glassFieldModifier),
                             )
                             IconButton(
@@ -526,56 +610,33 @@ private val DynamicManagerSearchBandGradient = ProgressiveBlur.Top.copy(curve = 
 private fun DynamicManagerSearchFieldMiuix(
     query: String,
     onQueryChange: (String) -> Unit,
-    searchFocusRequester: FocusRequester,
-    searchIcon: androidx.compose.ui.graphics.vector.ImageVector,
     modifier: Modifier = Modifier,
 ) {
     val focusManager = LocalFocusManager.current
-    BasicTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        singleLine = true,
-        textStyle = MiuixTheme.textStyles.body1.copy(color = colorScheme.onSurface),
-        cursorBrush = SolidColor(colorScheme.primary),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-        keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    // 弹窗打开即展开并自动聚焦；API 24–27 只有 expanded=true 才会启用 BasicTextField。
+    var expanded by remember { mutableStateOf(true) }
+    var hadFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (focused) {
+            hadFocus = true
+        } else if (hadFocus) {
+            expanded = false
+        }
+    }
+    // 复用官方 InputField（搜索图标、清空按钮、焦点与输入样式），外层玻璃胶囊由
+    // 调用方的 glassFieldModifier 画在底下，输入框底色传透明。
+    InputField(
+        query = query,
+        onQueryChange = onQueryChange,
+        onSearch = { focusManager.clearFocus() },
+        expanded = expanded,
+        onExpandedChange = { expanded = it },
+        label = stringResource(R.string.search_apps),
+        color = Color.Transparent,
+        interactionSource = interactionSource,
         modifier = modifier,
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Icon(
-                    imageVector = searchIcon,
-                    contentDescription = null,
-                    modifier = Modifier.size(28.dp),
-                    tint = colorScheme.onSurfaceContainerHigh,
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.search_apps),
-                            style = MiuixTheme.textStyles.body1,
-                            color = colorScheme.onSurfaceContainerHigh,
-                            maxLines = 1,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (query.isNotEmpty()) {
-                    SearchClearButton(
-                        onClick = {
-                            onQueryChange("")
-                            searchFocusRequester.requestFocus()
-                        },
-                        modifier = Modifier.size(24.dp),
-                    )
-                }
-            }
-        },
     )
 }
 
@@ -595,44 +656,22 @@ private fun StatusCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(16.dp)
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 4.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.dynamic_manager_enabled),
-                        style = MiuixTheme.textStyles.main,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onSurface,
-                    )
-                    Text(
-                        text = stringResource(R.string.dynamic_manager_summary),
-                        style = MiuixTheme.textStyles.footnote1,
-                        fontWeight = FontWeight.Medium,
-                        color = colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-                Switch(
-                    enabled = state != null,
-                    checked = state?.enabled ?: false,
-                    onCheckedChange = onSetEnabled,
-                )
-            }
+            SwitchPreference(
+                checked = state?.enabled ?: false,
+                onCheckedChange = onSetEnabled,
+                title = stringResource(R.string.dynamic_manager_enabled),
+                summary = stringResource(R.string.dynamic_manager_summary),
+                enabled = state != null,
+                insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            )
 
             error?.let {
                 Text(
                     text = it,
                     style = MiuixTheme.textStyles.footnote1,
                     color = colorScheme.error,
-                    modifier = Modifier.padding(top = 8.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
             }
         }
@@ -704,7 +743,7 @@ private fun ManagerCard(
                         maxLines = 1,
                         softWrap = false,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .squircleClip(6.dp)
                             .background(tagBg)
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                     )

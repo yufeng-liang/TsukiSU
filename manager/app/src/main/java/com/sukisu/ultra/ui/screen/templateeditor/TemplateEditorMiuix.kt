@@ -32,17 +32,17 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
-import com.sukisu.ultra.ui.component.miuix.EditText
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.profile.RootProfileConfig
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -55,6 +55,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * @author weishu
@@ -195,24 +196,15 @@ private fun TopBar(
             color = barColor,
             title = title,
             navigationIcon = {
-                IconButton(
-                    onClick = onBack
-                ) {
-                    val layoutDirection = LocalLayoutDirection.current
-                    Icon(
-                        modifier = Modifier.graphicsLayer {
-                            if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                        },
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                        contentDescription = null,
-                        tint = colorScheme.onSurface
-                    )
-                }
+                MiuixBackButton(
+                    onClick = onBack,
+                    tint = colorScheme.onSurface,
+                )
             },
             actions = {
                 when {
                     !readOnly && !isCreation -> {
-                        IconButton(
+                        TopBarIconButton(
                             onClick = onDelete
                         ) {
                             Icon(
@@ -224,7 +216,7 @@ private fun TopBar(
                     }
 
                     isCreation -> {
-                        IconButton(
+                        TopBarIconButton(
                             onClick = onSave
                         ) {
                             Icon(
@@ -249,19 +241,17 @@ private fun TextEdit(
     enabled: Boolean = true,
     onValueChange: (String) -> Unit = {}
 ) {
-    val editText = remember(text) { mutableStateOf(text) }
-    EditText(
-        title = label.uppercase(),
-        value = editText.value,
-        onValueChange = { newText ->
-            editText.value = newText
-            onValueChange(newText)
-        },
+    // 复用官方 TextField（AppFloatingTextField 统一浮动标签样式与错误态描边）。
+    AppFloatingTextField(
+        value = text,
+        onValueChange = onValueChange,
+        label = label.uppercase(),
         keyboardOptions = KeyboardOptions(
             keyboardType = KeyboardType.Ascii,
         ),
         isError = isError,
         enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
     )
 }
 

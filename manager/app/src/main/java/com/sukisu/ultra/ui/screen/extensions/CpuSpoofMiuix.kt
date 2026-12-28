@@ -61,7 +61,6 @@ import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
@@ -71,8 +70,10 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * CPU 身份伪装（Miuix 皮肤）。
@@ -100,17 +101,9 @@ internal fun CpuSpoofMiuix(s: CpuSpoofState, a: CpuSpoofActions) {
                     title = customText(CustomTextKey.EXTENSION_CPU_SPOOF),
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = a.onBack) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = a.onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     scrollBehavior = scroll,
                 )

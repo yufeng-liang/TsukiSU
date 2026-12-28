@@ -47,9 +47,9 @@ import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.component.miuix.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -59,7 +59,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
+import top.yukonga.miuix.kmp.utils.overScrollVertical
 /**
  * @author weishu
  * @date 2023/1/1.
@@ -153,7 +155,8 @@ fun FlashScreenMiuix(
                         start = innerPadding.calculateStartPadding(layoutDirection),
                         end = innerPadding.calculateEndPadding(layoutDirection),
                     )
-                    .verticalScroll(scrollState),
+                    .overScrollVertical()
+                    .verticalScroll(scrollState, overscrollEffect = null),
             ) {
                 LaunchedEffect(state.text) {
                     scrollState.animateScrollTo(scrollState.maxValue)
@@ -191,22 +194,13 @@ private fun TopBar(
             ),
             color = barColor,
             navigationIcon = {
-                IconButton(
-                    onClick = onBack
-                ) {
-                    val layoutDirection = LocalLayoutDirection.current
-                    Icon(
-                        modifier = Modifier.graphicsLayer {
-                            if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                        },
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                        contentDescription = null,
-                        tint = colorScheme.onBackground
-                    )
-                }
+                MiuixBackButton(
+                    onClick = onBack,
+                    tint = colorScheme.onBackground,
+                )
             },
             actions = {
-                IconButton(
+                TopBarIconButton(
                     onClick = onSave
                 ) {
                     Icon(

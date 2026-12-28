@@ -68,10 +68,10 @@ import com.sukisu.ultra.data.model.TemplateInfo
 import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
-import com.sukisu.ultra.ui.component.miuix.DropdownItem
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
@@ -81,7 +81,6 @@ import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.component.miuix.FloatingActionButton
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
@@ -93,6 +92,7 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -107,6 +107,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableSystemBars
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * @author weishu
@@ -403,19 +404,10 @@ private fun TopBar(
             color = barColor,
             title = customText(CustomTextKey.PAGE_TEMPLATE),
             navigationIcon = {
-                IconButton(
-                    onClick = onBack
-                ) {
-                    val layoutDirection = LocalLayoutDirection.current
-                    Icon(
-                        modifier = Modifier.graphicsLayer {
-                            if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                        },
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                        contentDescription = null,
-                        tint = colorScheme.onBackground
-                    )
-                }
+                MiuixBackButton(
+                    onClick = onBack,
+                    tint = colorScheme.onBackground,
+                )
             },
             actions = {
                 val showTopPopup = remember { mutableStateOf(false) }
@@ -427,7 +419,7 @@ private fun TopBar(
                     show = showTopPopup.value,
                     onDismissRequest = { showTopPopup.value = false },
                     anchorContent = {
-                        IconButton(
+                        TopBarIconButton(
                             onClick = { showTopPopup.value = true },
                             holdDownState = showTopPopup.value
                         ) {
@@ -453,14 +445,18 @@ private fun TopBar(
                     ),
                     fallbackColumn = {
                         items.forEachIndexed { index, (text, _) ->
-                            DropdownItem(
-                                text = text,
+                            DropdownImpl(
+                                item = GlassDropdownItem(
+                                    text = text,
+                                    onClick = { },
+                                ),
                                 optionSize = items.size,
+                                isSelected = false,
                                 index = index,
                                 onSelectedIndexChange = { selectedIndex ->
                                     items[selectedIndex].second()
                                     showTopPopup.value = false
-                                }
+                                },
                             )
                         }
                     },

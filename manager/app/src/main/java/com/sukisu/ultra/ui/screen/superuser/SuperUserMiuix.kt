@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.superuser
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -106,12 +107,12 @@ import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -215,7 +216,7 @@ fun SuperUserPagerMiuix(
                         color = barColor,
                         title = customText(CustomTextKey.PAGE_SUPERUSER),
                         navigationIcon = {
-                            IconButton(
+                            TopBarIconButton(
                                 onClick = actions.onOpenSulog,
                             ) {
                                 Icon(
@@ -239,7 +240,7 @@ fun SuperUserPagerMiuix(
                                 show = showSortPopup.value,
                                 onDismissRequest = { showSortPopup.value = false },
                                 anchorContent = {
-                                    IconButton(
+                                    TopBarIconButton(
                                         onClick = { showSortPopup.value = true },
                                         holdDownState = showSortPopup.value,
                                     ) {
@@ -311,7 +312,7 @@ fun SuperUserPagerMiuix(
                                 show = showTopPopup.value,
                                 onDismissRequest = { showTopPopup.value = false },
                                 anchorContent = {
-                                    IconButton(
+                                    TopBarIconButton(
                                         onClick = {
                                             showTopPopup.value = true
                                         },
@@ -320,7 +321,7 @@ fun SuperUserPagerMiuix(
                                         Icon(
                                             painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
                                             tint = colorScheme.onSurface,
-                                            contentDescription = null
+                                            contentDescription = stringResource(R.string.action_more_options)
                                         )
                                     }
                                 },
@@ -413,8 +414,10 @@ fun SuperUserPagerMiuix(
                     .map { it.uid }
                     .toSet()
             }
+            val searchResultListState = rememberLazyListState()
             searchStatus.SearchPager(
                 onSearchStatusChange = actions.onSearchStatusChange,
+                resultListState = searchResultListState,
                 defaultResult = {
                     val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
                     if (uiState.recentlyInstalledResults.isNotEmpty()) {
@@ -422,6 +425,7 @@ fun SuperUserPagerMiuix(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .overScrollVertical(),
+                            overscrollEffect = null,
                         ) {
                             item {
                                 Spacer(Modifier.height(6.dp))
@@ -465,9 +469,11 @@ fun SuperUserPagerMiuix(
             ) {
                 val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
                 LazyColumn(
+                    state = searchResultListState,
                     modifier = Modifier
                         .fillMaxSize()
                         .overScrollVertical(),
+                    overscrollEffect = null,
                 ) {
                     item {
                         Spacer(Modifier.height(6.dp))
@@ -676,7 +682,7 @@ private fun SimpleAppItem(
                 .width(6.dp)
                 .height(24.dp)
                 .align(Alignment.CenterVertically)
-                .clip(RoundedCornerShape(16.dp))
+                .squircleClip(16.dp)
                 .background(if (matched) colorScheme.primary else colorScheme.primaryContainer)
         )
         AppCard(

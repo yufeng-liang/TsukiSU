@@ -99,6 +99,7 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
@@ -106,6 +107,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * @author weishu
@@ -762,22 +764,13 @@ private fun TopBar(
             color = barColor,
             title = customText(CustomTextKey.PAGE_INSTALL),
             navigationIcon = {
-                IconButton(
+                MiuixBackButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         onBack()
-                    }
-                ) {
-                    val layoutDirection = LocalLayoutDirection.current
-                    Icon(
-                        modifier = Modifier.graphicsLayer {
-                            if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                        },
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                        tint = colorScheme.onSurface,
-                        contentDescription = null,
-                    )
-                }
+                    },
+                    tint = colorScheme.onSurface,
+                )
             },
             scrollBehavior = scrollBehavior
         )

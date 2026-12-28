@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.extensions
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -32,6 +33,7 @@ import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.isInDarkTheme
@@ -46,6 +48,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * TsukiSU 版本信息自定义（Miuix 皮肤）。
@@ -68,17 +71,9 @@ internal fun VersionSpoofMiuix(s: VersionSpoofState, a: VersionSpoofActions, ver
                 title = customText(CustomTextKey.EXTENSION_VERSION_SPOOF),
                 color = barColor,
                 navigationIcon = {
-                    IconButton(onClick = a.onBack) {
-                        val layoutDirection = LocalLayoutDirection.current
-                        Icon(
-                            modifier = Modifier.graphicsLayer {
-                                if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                            },
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                            contentDescription = null,
-                            tint = MiuixTheme.colorScheme.onBackground,
-                        )
-                    }
+                    MiuixBackButton(onClick = a.onBack,
+                        tint = MiuixTheme.colorScheme.onBackground,
+                    )
                 },
                 scrollBehavior = scroll,
             )
@@ -207,7 +202,7 @@ private fun VersionFeedbackMiuix(success: Boolean, message: String) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(12.dp)
             .background(container)
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,

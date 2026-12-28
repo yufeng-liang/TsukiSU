@@ -10,6 +10,8 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
@@ -76,7 +78,6 @@ import com.sukisu.ultra.ui.component.uninstalldialog.UninstallDialog
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -85,6 +86,7 @@ import top.yukonga.miuix.kmp.icon.symbol.Search
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -181,7 +183,7 @@ fun SettingPagerMiuix(
                     actions = {
                         // 不加额外 end padding：miuix TopAppBar 的 actions 槽自带右边距，
                         // 模块 tab 顶栏的排序按钮就是这么写的
-                        IconButton(onClick = actions.onOpenSearch) {
+                        TopBarIconButton(onClick = actions.onOpenSearch) {
                             Icon(
                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                                 contentDescription = stringResource(R.string.settings_search_title),
@@ -194,10 +196,14 @@ fun SettingPagerMiuix(
         },
         contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents.only(WindowInsetsSides.Horizontal),
     ) { innerPadding ->
-        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+        Box(
+            modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop).fillMaxSize() else Modifier.fillMaxSize(),
+            contentAlignment = Alignment.TopCenter,
+        ) {
             LazyColumn(
                 modifier = Modifier
-                    .fillMaxHeight()
+                    .widthIn(max = 840.dp)
+                    .fillMaxSize()
                     .scrollEndHaptic()
                     .overScrollVertical()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)

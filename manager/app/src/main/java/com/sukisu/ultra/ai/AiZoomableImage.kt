@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.util.Base64
@@ -423,7 +424,7 @@ internal fun AiImagePagerDialog(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
+                                .clip(CircleShape)
                                 .background(Color.Black.copy(alpha = 0.58f))
                                 .clickable(role = Role.Button) {
                                     haptics.tap()
@@ -449,7 +450,7 @@ internal fun AiImagePagerDialog(
                                 textAlign = TextAlign.Center,
                                 modifier = Modifier
                                     .widthIn(max = 300.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .squircleClip(10.dp)
                                     .background(Color.Black.copy(alpha = 0.5f))
                                     .padding(horizontal = 10.dp, vertical = 6.dp),
                             )
@@ -461,7 +462,7 @@ internal fun AiImagePagerDialog(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(16.dp))
+                                .squircleClip(16.dp)
                                 .background(Color.Black.copy(alpha = 0.62f))
                                 .clickable(role = Role.Button) {
                                     haptics.tap()
@@ -517,7 +518,7 @@ internal fun AiImagePagerDialog(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
                             .onSizeChanged { captionHeightPx = it.height }
-                            .clip(RoundedCornerShape(12.dp))
+                            .squircleClip(12.dp)
                             .background(Color.Black.copy(alpha = 0.45f))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
@@ -545,7 +546,7 @@ internal fun AiImagePagerDialog(
                         color = Color.White,
                         fontSize = 13.sp,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.45f))
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     )
@@ -561,7 +562,7 @@ internal fun AiImagePagerDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
+                            .clip(CircleShape)
                             .background(Color.Black.copy(alpha = 0.78f))
                             .padding(horizontal = 14.dp, vertical = 7.dp),
                     ) {
@@ -668,7 +669,7 @@ private fun SaveImageActionButton(
 ) {
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(50))
+            .clip(CircleShape)
             .background(Color.Black.copy(alpha = 0.62f))
             .clickable(enabled = !saving, role = Role.Button) {
                 if (!saving) onClick()

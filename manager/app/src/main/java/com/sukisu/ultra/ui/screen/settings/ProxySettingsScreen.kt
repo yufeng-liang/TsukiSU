@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.settings
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
@@ -82,14 +83,15 @@ import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.sukisu.ultra.ui.util.stableSafeDrawing
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * 「GitHub 下载加速」子页：从设置页的一行入口点进来。
@@ -299,18 +301,12 @@ private fun ProxySettingsScreenMiuix(
                 TopAppBar(
                     title = stringResource(R.string.settings_proxy_title),
                     navigationIcon = {
-                        IconButton(onClick = {
+                        MiuixBackButton(onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             onBack()
-                        }) {
-                            // 这里以前没写 tint：Miuix 的 IconButton 不提供 LocalContentColor，
-                            // 落到 Material3 Icon 的默认值就是纯黑，暗色模式下箭头直接看不见。
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = null,
-                                tint = MiuixTheme.colorScheme.onSurface,
-                            )
-                        }
+                        },
+                            tint = MiuixTheme.colorScheme.onSurface,
+                        )
                     },
                     scrollBehavior = scrollBehavior,
                 )
@@ -660,7 +656,7 @@ private fun ProxyChannelRowMiuix(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(12.dp)
             .clickable(enabled = clickable, onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -708,7 +704,7 @@ private fun TestAllCapsuleMaterial(testing: Boolean, onClick: () -> Unit) {
             .padding(horizontal = 16.dp)
             .fillMaxWidth()
             .height(50.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .squircleClip(999.dp)
             .background(MaterialTheme.colorScheme.primary)
             // 测速中禁用点击，避免叠出好几轮并发探测
             .clickable(enabled = !testing, onClick = onClick)
@@ -750,7 +746,7 @@ private fun TestAllCapsuleMiuix(testing: Boolean, onClick: () -> Unit) {
         modifier = Modifier
             .fillMaxWidth()
             .height(50.dp)
-            .clip(RoundedCornerShape(999.dp))
+            .squircleClip(999.dp)
             .background(MiuixTheme.colorScheme.primary)
             .clickable(enabled = !testing, onClick = onClick)
             .padding(horizontal = 12.dp),

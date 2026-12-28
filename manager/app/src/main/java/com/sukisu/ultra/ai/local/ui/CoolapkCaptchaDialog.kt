@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai.local.ui
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color as AndroidColor
@@ -235,7 +236,7 @@ private fun CoolapkCaptchaDialogMiuix(prompt: CoolapkCaptchaHub.Prompt) {
                         color = colorScheme.primary,
                         modifier = Modifier
                             .padding(top = 4.dp, end = 4.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .squircleClip(10.dp)
                             .clickable(role = Role.Button, onClick = onDismiss)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     )

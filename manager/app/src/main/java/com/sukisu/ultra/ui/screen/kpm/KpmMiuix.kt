@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.kpm
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
@@ -98,7 +100,9 @@ import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
+import com.sukisu.ultra.ui.component.miuix.rememberBridgedTextFieldState
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
@@ -127,7 +131,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                     color = if (backdrop != null || hasCustomBackground) Color.Transparent else colorScheme.surface,
                     scrollBehavior = scrollBehavior,
                     actions = {
-                        IconButton(
+                        TopBarIconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 actions.onRefresh()
@@ -190,7 +194,7 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                     item(key = "overview") {
                         AppCard(insideMargin = PaddingValues(16.dp)) {
                             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Box(Modifier.clip(RoundedCornerShape(18.dp)).background(colorScheme.primaryContainer).padding(16.dp)) {
+                                Box(Modifier.squircleClip(18.dp).background(colorScheme.primaryContainer).padding(16.dp)) {
                                     Icon(Icons.Rounded.Extension, null, Modifier.size(28.dp), tint = colorScheme.onPrimaryContainer)
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -202,13 +206,16 @@ fun KpmMiuix(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding: D
                         }
                     }
                     item(key = "search") {
+                        val searchState = rememberBridgedTextFieldState(
+                            state.searchQuery,
+                            actions.onSearchTextChange,
+                        )
                         val searchField: @Composable () -> Unit = {
                             TextField(
-                                value = state.searchQuery,
-                                onValueChange = actions.onSearchTextChange,
+                                state = searchState,
                                 label = stringResource(R.string.kpm_search),
                                 modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
+                                lineLimits = TextFieldLineLimits.SingleLine,
                                 useLabelAsPlaceholder = state.searchQuery.isEmpty(),
                                 colors = if (glassSearch) {
                                     TextFieldDefaults.textFieldColors(backgroundColor = Color.Transparent)
@@ -361,7 +368,7 @@ private fun KpmMiuixModule(module: KpmModule, busy: Boolean, actions: KpmActions
     AppCard(modifier = modifier.fillMaxWidth(), insideMargin = PaddingValues(20.dp)) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.clip(RoundedCornerShape(14.dp)).background(colorScheme.secondaryContainer).padding(12.dp)) {
+                Box(Modifier.squircleClip(14.dp).background(colorScheme.secondaryContainer).padding(12.dp)) {
                     Icon(Icons.Rounded.Extension, null, Modifier.size(24.dp), tint = colorScheme.onSurface)
                 }
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -372,7 +379,7 @@ private fun KpmMiuixModule(module: KpmModule, busy: Boolean, actions: KpmActions
             }
             if (module.description.isNotBlank()) Text(module.description, style = MiuixTheme.textStyles.body2, color = colorScheme.onSurfaceVariantSummary,
                 maxLines = 4, overflow = TextOverflow.Ellipsis)
-            if (module.args.isNotBlank()) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            if (module.args.isNotBlank()) Column(Modifier.fillMaxWidth().squircleClip(12.dp)
                 .background(colorScheme.surfaceContainerHigh).padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(stringResource(R.string.kpm_args), style = MiuixTheme.textStyles.footnote1, color = colorScheme.onSurfaceVariantSummary)
                 Text(module.args, style = MiuixTheme.textStyles.footnote1, fontFamily = FontFamily.Monospace, color = colorScheme.onSurface, maxLines = 3, overflow = TextOverflow.Ellipsis)

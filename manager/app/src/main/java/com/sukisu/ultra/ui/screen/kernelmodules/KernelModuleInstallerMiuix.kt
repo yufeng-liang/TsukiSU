@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.kernelmodules
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -105,6 +106,7 @@ import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
@@ -112,6 +114,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 private val KmodLoadMethods = listOf(
     KmodLoadMethod.KSUD,
@@ -146,23 +149,15 @@ internal fun KernelModuleInstallerMiuix(
                     title = customText(CustomTextKey.PAGE_KERNEL_MODULES),
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = {
+                        MiuixBackButton(onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                             actions.onBack()
-                        }) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        },
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = {
-                        IconButton(
+                        TopBarIconButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 actions.onRefresh()
@@ -464,7 +459,7 @@ private fun OverviewCardMiuix(snapshot: KmodSnapshot) {
             Box(
                 modifier = Modifier
                     .size(52.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .squircleClip(16.dp)
                     .background(colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1415,7 +1410,7 @@ private fun ModuleIconMiuix() {
         modifier = Modifier
             .padding(end = 8.dp)
             .size(36.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .squircleClip(10.dp)
             .background(colorScheme.secondaryContainer),
         contentAlignment = Alignment.Center,
     ) {

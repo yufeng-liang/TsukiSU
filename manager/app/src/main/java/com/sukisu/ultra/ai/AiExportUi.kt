@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -140,8 +139,8 @@ internal fun AiMultiImageShareDialogMiuix(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         MiuixCheckbox(
-                            state = ToggleableState(checked),
-                            onClick = { onToggle(path) },
+                            checked = checked,
+                            onCheckedChange = { onToggle(path) },
                         )
                         MiuixText(
                             text = path.substringAfterLast('/').ifBlank { stringResource(R.string.ai_share_image_name, index + 1) },

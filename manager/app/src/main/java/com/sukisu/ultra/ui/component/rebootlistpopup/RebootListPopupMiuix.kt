@@ -14,9 +14,10 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.KsuIsValid
 import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.DropdownEntry
+import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import top.yukonga.miuix.kmp.basic.ListPopupColumn
 import top.yukonga.miuix.kmp.basic.PopupPositionProvider
@@ -25,7 +26,6 @@ import top.yukonga.miuix.kmp.blur.Backdrop
 
 import top.yukonga.miuix.kmp.overlay.OverlayListPopup
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
-import com.sukisu.ultra.ui.component.miuix.DropdownItem
 
 @Composable
 fun RebootListPopupMiuix(
@@ -55,7 +55,7 @@ fun RebootListPopupMiuix(
             show = showTopPopup.value,
             onDismissRequest = { showTopPopup.value = false },
             anchorContent = {
-                IconButton(
+                TopBarIconButton(
                     modifier = modifier,
                     onClick = { showTopPopup.value = true },
                     holdDownState = showTopPopup.value
@@ -93,13 +93,18 @@ fun RebootDropdownItem(
     index: Int,
     onReboot: (String) -> Unit,
 ) {
-    DropdownItem(
-        text = stringResource(option.labelRes),
+    // 复用官方 DropdownImpl 行（选中指示、按压反馈、首尾内边距随 Miuix 版本演进）。
+    DropdownImpl(
+        item = GlassDropdownItem(
+            text = stringResource(option.labelRes),
+            onClick = { },
+        ),
         optionSize = optionSize,
+        isSelected = false,
+        index = index,
         onSelectedIndexChange = {
             showTopPopup.value = false
             onReboot(option.reason)
         },
-        index = index
     )
 }

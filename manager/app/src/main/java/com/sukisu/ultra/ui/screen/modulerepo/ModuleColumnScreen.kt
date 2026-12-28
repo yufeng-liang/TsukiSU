@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
@@ -119,12 +121,12 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.CollapseList
 import top.yukonga.miuix.kmp.icon.symbol.ExpandList
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
@@ -132,6 +134,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableSystemBars
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * 商店列表头的专栏横滑区。
@@ -355,7 +358,7 @@ private fun ColumnIconBadge(image: ImageVector) {
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(12.dp)
             .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -550,16 +553,9 @@ private fun ModuleColumnErrorMiuix(onBack: () -> Unit, onRetry: () -> Unit) {
                     title = "",
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            MiuixIcon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = { },
                     scrollBehavior = scrollBehavior,
@@ -810,7 +806,7 @@ private fun TopicCard(
             .fillMaxWidth()
             .then(
                 if (highlighted) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
+                    Modifier.squircleBorder(2.dp, MaterialTheme.colorScheme.primary, 16.dp)
                 } else {
                     Modifier
                 },
@@ -915,7 +911,7 @@ private fun DetailsToggle(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .squircleClip(8.dp)
             .clickable(onClick = onToggle)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1030,7 +1026,7 @@ private fun ColumnGuideCard(guide: List<RepoColumnGuide>, onSelectTopic: (String
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .squircleClip(12.dp)
                         .background(bg)
                         .clickable { onSelectTopic(item.tier) }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1172,7 +1168,7 @@ private fun EvidenceBlock(evidence: RepoColumnEvidence) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(12.dp)
             .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.20f))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -1389,16 +1385,9 @@ private fun ModuleColumnScreenMiuix(
                     title = column.title,
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            MiuixIcon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     // 详情页没有顶栏动作，留空占位避免内容贴着标题。
                     actions = { },
@@ -1426,6 +1415,7 @@ private fun ModuleColumnScreenMiuix(
                     bottom = innerPadding.calculateBottomPadding() + 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
+                overscrollEffect = null,
             ) {
                 item(key = "column-header") { ModuleColumnHeaderMiuix(column) }
                 // 「怎么选」排在专题列表之前：新用户先看这一块，再决定自己做哪一档。
@@ -1514,7 +1504,7 @@ private fun ColumnIconBadgeMiuix(image: ImageVector) {
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(12.dp)
             .background(colorScheme.primary.copy(alpha = 0.12f)),
         contentAlignment = Alignment.Center,
     ) {
@@ -1545,7 +1535,7 @@ private fun ColumnGuideCardMiuix(guide: List<RepoColumnGuide>, onSelectTopic: (S
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(12.dp))
+                        .squircleClip(12.dp)
                         .background(bg)
                         .clickable { onSelectTopic(item.tier) }
                         .padding(horizontal = 12.dp, vertical = 10.dp),
@@ -1579,7 +1569,7 @@ private fun ColumnGuideCardMiuix(guide: List<RepoColumnGuide>, onSelectTopic: (S
                             if (item.tier == "day") {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .squircleClip(6.dp)
                                         .background(tint),
                                 ) {
                                     MiuixText(
@@ -1628,7 +1618,7 @@ private fun TopicCardMiuix(
             .fillMaxWidth()
             .then(
                 if (highlighted) {
-                    Modifier.border(2.dp, colorScheme.primary, RoundedCornerShape(16.dp))
+                    Modifier.squircleBorder(2.dp, colorScheme.primary, 16.dp)
                 } else {
                     Modifier
                 },
@@ -1729,7 +1719,7 @@ private fun DetailsToggleMiuix(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
+            .squircleClip(8.dp)
             .clickable(onClick = onToggle)
             .padding(vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -1780,7 +1770,7 @@ private fun TopicProgressChipMiuix(progress: ColumnProgressEntry) {
     val content = if (done) colorScheme.onPrimaryContainer else colorScheme.onTertiaryContainer
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .squircleClip(6.dp)
             .background(container),
     ) {
         MiuixText(
@@ -1830,7 +1820,7 @@ private fun TierBadgeMiuix(tier: String) {
     val isDay = tier == "day"
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .squircleClip(6.dp)
             .background(if (isDay) colorScheme.primary else colorScheme.onSurface.copy(alpha = 0.06f)),
     ) {
         MiuixText(
@@ -1897,7 +1887,7 @@ private fun EvidenceBlockMiuix(evidence: RepoColumnEvidence) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(12.dp)
             .background(colorScheme.onSurface.copy(alpha = 0.05f))
             .padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -2002,16 +1992,9 @@ private fun ModuleColumnLoadingMiuix(onBack: () -> Unit) {
                     title = "",
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            MiuixIcon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = { },
                     scrollBehavior = scrollBehavior,

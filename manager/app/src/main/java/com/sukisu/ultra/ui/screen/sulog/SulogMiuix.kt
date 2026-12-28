@@ -87,7 +87,6 @@ import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Text
@@ -105,12 +104,14 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @Composable
 fun SulogScreenMiuix(
@@ -174,22 +175,13 @@ fun SulogScreenMiuix(
                         color = barColor,
                         title = customText(CustomTextKey.PAGE_SULOG),
                         navigationIcon = {
-                            IconButton(
+                            MiuixBackButton(
                                 onClick = actions.onBack,
-                            ) {
-                                val layoutDirection = LocalLayoutDirection.current
-                                Icon(
-                                    modifier = Modifier.graphicsLayer {
-                                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                    },
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                    contentDescription = null,
-                                    tint = colorScheme.onSurface,
-                                )
-                            }
+                                tint = colorScheme.onSurface,
+                            )
                         },
                         actions = {
-                            IconButton(
+                            TopBarIconButton(
                                 modifier = Modifier.padding(end = 8.dp),
                                 onClick = actions.onCleanFile,
                             ) {
@@ -205,7 +197,7 @@ fun SulogScreenMiuix(
                                 show = showFilterPopup.value,
                                 onDismissRequest = { showFilterPopup.value = false },
                                 anchorContent = {
-                                    IconButton(
+                                    TopBarIconButton(
                                         onClick = { showFilterPopup.value = true },
                                         holdDownState = showFilterPopup.value,
                                     ) {
@@ -274,16 +266,20 @@ fun SulogScreenMiuix(
             }
         },
         popupHost = {
+            val searchResultListState = rememberLazyListState()
             searchStatus.SearchPager(
                 onSearchStatusChange = ::onSearchStatusChange,
+                resultListState = searchResultListState,
                 defaultResult = {},
                 searchBarTopPadding = dynamicTopPadding,
             ) {
                 val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
                 LazyColumn(
+                    state = searchResultListState,
                     modifier = Modifier
                         .fillMaxSize()
                         .overScrollVertical(),
+                    overscrollEffect = null,
                 ) {
                     item {
                         Spacer(Modifier.height(6.dp))
