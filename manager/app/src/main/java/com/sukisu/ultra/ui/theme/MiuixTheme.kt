@@ -6,6 +6,7 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.view.WindowInsetsControllerCompat
@@ -53,20 +54,28 @@ fun MiuixKernelSUTheme(
         else -> null
     }
 
-    val controller = ThemeController(
-        when (appSettings.colorMode) {
-            ColorMode.SYSTEM -> ColorSchemeMode.System
-            ColorMode.LIGHT -> ColorSchemeMode.Light
-            ColorMode.DARK -> ColorSchemeMode.Dark
-            ColorMode.MONET_SYSTEM -> ColorSchemeMode.MonetSystem
-            ColorMode.MONET_LIGHT -> ColorSchemeMode.MonetLight
-            ColorMode.MONET_DARK, ColorMode.DARK_AMOLED -> ColorSchemeMode.MonetDark
-        },
-        keyColor = resolvedKeyColor,
-        isDark = darkTheme,
-        paletteStyle = miuixPaletteStyle,
-        colorSpec = miuixColorSpec,
-    )
+    val controller = remember(
+        appSettings.colorMode,
+        resolvedKeyColor,
+        darkTheme,
+        miuixPaletteStyle,
+        miuixColorSpec,
+    ) {
+        ThemeController(
+            when (appSettings.colorMode) {
+                ColorMode.SYSTEM -> ColorSchemeMode.System
+                ColorMode.LIGHT -> ColorSchemeMode.Light
+                ColorMode.DARK -> ColorSchemeMode.Dark
+                ColorMode.MONET_SYSTEM -> ColorSchemeMode.MonetSystem
+                ColorMode.MONET_LIGHT -> ColorSchemeMode.MonetLight
+                ColorMode.MONET_DARK, ColorMode.DARK_AMOLED -> ColorSchemeMode.MonetDark
+            },
+            keyColor = resolvedKeyColor,
+            isDark = darkTheme,
+            paletteStyle = miuixPaletteStyle,
+            colorSpec = miuixColorSpec,
+        )
+    }
 
     MiuixTheme(
         controller = controller,

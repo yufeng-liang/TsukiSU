@@ -270,6 +270,15 @@ jobs:
   verify-package-name:
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+      # Miuix 快照版发布在 GitHub Packages，需要读取包权限
+      packages: read
+
+    env:
+      GITHUB_ACTOR: ${{ github.actor }}
+      GITHUB_TOKEN: ${{ secrets.MIUIX_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+
     steps:
       - name: Checkout source code
         uses: actions/checkout@v6
@@ -417,9 +426,17 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    permissions:
+      contents: read
+      # Miuix 快照版发布在 GitHub Packages，需要读取包权限
+      packages: read
+
     env:
       # downloadKpmTools 从实例的 release assets 下载 KPM 工具，实例要求鉴权。
       KPM_TOOLS_TOKEN: ${{ secrets.CHECKOUT_TOKEN || vars.CHECKOUT_TOKEN || secrets.GITHUB_TOKEN }}
+      # Miuix 快照版从 GitHub Packages 解析所需凭据
+      GITHUB_ACTOR: ${{ github.actor }}
+      GITHUB_TOKEN: ${{ secrets.MIUIX_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
 
     strategy:
       fail-fast: false

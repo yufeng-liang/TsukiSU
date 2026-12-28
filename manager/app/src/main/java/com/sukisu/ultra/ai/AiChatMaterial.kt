@@ -75,7 +75,6 @@ import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
@@ -1246,16 +1245,17 @@ private fun AiSetupCardMaterial(
     enabled: Boolean,
     onOpenSettings: () -> Unit,
 ) {
+    // Material 3 横幅规范：容器用 surfaceContainer，文字用 onSurfaceVariant，动作按钮用主色 primary。
     Surface(
         modifier = Modifier.oneShotSource(
             route = Route.AiSettings,
-            containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
             cornerRadius = 16.dp,
             sourceKey = "ai-setup-card-material",
         ),
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.tertiaryContainer,
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+        contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         // 单行紧凑卡片：提示文字占满剩余宽度，尾部跟「打开设置」，整体约 56dp 高。
         Row(
@@ -1272,14 +1272,11 @@ private fun AiSetupCardMaterial(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
+            // 不覆盖颜色，沿用 TextButton 默认的 primary 主色样式。
             TextButton(
                 onClick = onOpenSettings,
                 modifier = Modifier.height(36.dp),
                 contentPadding = PaddingValues(horizontal = 10.dp),
-                // tertiaryContainer 上的 TextButton 默认用 primary，会变成浅色低对比；跟随容器内容色。
-                colors = ButtonDefaults.textButtonColors(
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                ),
             ) {
                 Text(
                     text = stringResource(R.string.ai_open_settings),

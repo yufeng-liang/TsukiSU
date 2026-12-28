@@ -81,6 +81,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.dangerTextButtonColorsMiuix
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -93,6 +94,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * miuix 分支：结构按 manager/AGENTS.md 第 2 节（Scaffold + TopAppBar + LazyColumn，卡片间距靠行内 padding）。
@@ -117,13 +119,10 @@ internal fun PackageRenameMiuix(
                     color = barColor,
                     title = title,
                     navigationIcon = {
-                        IconButton(onClick = actions.onBack) {
-                            Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                tint = colorScheme.onSurface,
-                                contentDescription = stringResource(R.string.pkg_rename_back),
-                            )
-                        }
+                        MiuixBackButton(onClick = actions.onBack,
+                            contentDescription = stringResource(R.string.pkg_rename_back),
+                            tint = colorScheme.onSurface,
+                        )
                     },
                     scrollBehavior = scrollBehavior,
                 )
@@ -147,6 +146,7 @@ internal fun PackageRenameMiuix(
                     top = innerPadding.calculateTopPadding() + 12.dp,
                     bottom = innerPadding.calculateBottomPadding() + 12.dp,
                 ),
+                overscrollEffect = null,
             ) {
                 // 当前包名（弱化）→ 裸箭头 → 新包名（强调）：两张独立卡靠层级差表达「替换」。
                 item {

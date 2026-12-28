@@ -171,7 +171,7 @@ internal fun ZygiskNextCardMiuix(
 
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .squircleClip(6.dp)
                                 .clickable(role = Role.Button) { uriHandler.openUri(ZYGISK_NEXT_REPO_URL) }
                                 .padding(vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.component
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,7 +31,7 @@ fun ModuleEcoBadge(modifier: Modifier = Modifier) {
     BasicText(
         text = stringResource(R.string.module_eco_badge),
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .squircleClip(8.dp)
             .background(Color(0xFF36D167))
             .padding(horizontal = 12.dp, vertical = 4.dp),
         style = TextStyle(

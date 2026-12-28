@@ -14,6 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -23,7 +24,6 @@ import com.sukisu.ultra.ui.screen.extensions.VersionSpoofProbe
 import com.sukisu.ultra.ui.screen.extensions.VersionSpoofRepository
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.R
-import com.sukisu.ultra.data.repository.CiManagerUpdater
 import com.sukisu.ultra.data.repository.SettingsRepository
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import com.sukisu.ultra.data.repository.KEY_CUSTOM_HOME_TITLE
@@ -70,9 +70,7 @@ import com.sukisu.ultra.ui.util.listModules
 import com.sukisu.ultra.ui.util.module.LatestVersionInfo
 import com.sukisu.ultra.ui.util.resolveDeviceName
 import com.sukisu.ultra.ui.util.rootAvailable
-import com.sukisu.ultra.ui.screen.home.UpdateProgress
-import com.sukisu.ultra.ui.screen.home.UpdateProgressStore
-import com.sukisu.ultra.ui.screen.home.UpdateStage
+import com.sukisu.ultra.ui.screen.home.ManagerUpdateController
 import com.sukisu.ultra.ui.component.background.DynamicWallpaperFit
 import com.sukisu.ultra.ui.component.background.DynamicWallpaperTransform
 import com.sukisu.ultra.ui.util.getZygiskImplementationInfo
@@ -202,23 +200,22 @@ class HomeViewModel(
 
     init {
         settingsPrefs.registerOnSharedPreferenceChangeListener(settingsListener)
+        ManagerUpdateController.cleanupStaleCacheIfIdle()
+        viewModelScope.launch {
+            ManagerUpdateController.progress.collect { progress ->
+                updateContent { it.copy(updateProgress = progress) }
+            }
+        }
         refresh()
     }
 
     override fun onCleared() {
         settingsPrefs.unregisterOnSharedPreferenceChangeListener(settingsListener)
-        UpdateProgressStore.publish(null)
     }
 
     fun onResume(isCurrentPage: Boolean) {
         // Match the probe's lifetime, not saved UI state restored after process death.
         if (hasResumed && isCurrentPage) {
-            // Returning from the system installer without updating means the user
-            // cancelled; drop the "confirm installation" card so prompts can retry.
-            if (_uiState.value.content?.updateProgress?.stage == UpdateStage.AWAITING_USER) {
-                updateContent { it.copy(updateProgress = null) }
-                UpdateProgressStore.publish(null)
-            }
             refresh()
         }
         hasResumed = true
@@ -237,10 +234,11 @@ class HomeViewModel(
                 try {
                     val baseState = withContext(Dispatchers.IO) { buildState() }
                     _uiState.update { current ->
-                        // 刷新期间保留下载中的进度，否则用户切回首页会看到进度卡消失。
-                        val runningProgress = current.content?.updateProgress?.takeIf { it.isRunning }
+                        // 更新进度以 ManagerUpdateController 为唯一状态源，刷新首页不会覆盖/丢失它。
                         current.copy(
-                            content = baseState.copy(updateProgress = runningProgress),
+                            content = baseState.copy(
+                                updateProgress = ManagerUpdateController.progress.value,
+                            ),
                             isRefreshing = false,
                         )
                     }
@@ -273,74 +271,10 @@ class HomeViewModel(
         val info = content.latestVersionInfo
         if (info.versionCode <= content.currentManagerVersionCode || info.downloadUrl.isBlank()) return
         if (!settingsRepo.checkUpdate) return
-        // 已有进行中的更新时不要重复启动下载。
-        if (content.updateProgress?.isBlocking == true) return
-        val initialProgress = UpdateProgress(isCi = false, stage = UpdateStage.DOWNLOADING)
-        updateContent { it.copy(updateProgress = initialProgress) }
-        UpdateProgressStore.publish(initialProgress)
-        viewModelScope.launch {
-            try {
-                val installed = withContext(Dispatchers.IO) {
-                    CiManagerUpdater(ksuApp).updateAndInstall(
-                        info,
-                        keepApk = !settingsRepo.autoDeleteUpdateApk,
-                        onStage = { stage ->
-                            val uiStage = when (stage) {
-                                CiManagerUpdater.Stage.DOWNLOADING -> UpdateStage.DOWNLOADING
-                                CiManagerUpdater.Stage.VERIFYING -> UpdateStage.VERIFYING
-                                CiManagerUpdater.Stage.INSTALLING -> UpdateStage.INSTALLING
-                            }
-                            updateProgress { it.copy(stage = uiStage) }
-                        },
-                        onProgress = { downloadedBytes, totalBytes, bytesPerSecond ->
-                            updateProgress {
-                                it.copy(
-                                    stage = UpdateStage.DOWNLOADING,
-                                    downloadedBytes = downloadedBytes,
-                                    totalBytes = totalBytes,
-                                    bytesPerSecond = bytesPerSecond,
-                                )
-                            }
-                        },
-                    )
-                }
-                updateProgress {
-                    it.copy(
-                        stage = if (installed) UpdateStage.COMPLETED else UpdateStage.AWAITING_USER,
-                        bytesPerSecond = 0L,
-                    )
-                }
-                val message = if (installed) R.string.ci_update_install_success
-                    else R.string.ci_update_install_submitted
-                android.widget.Toast.makeText(ksuApp, message, android.widget.Toast.LENGTH_LONG).show()
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                updateProgress {
-                    it.copy(
-                        stage = UpdateStage.FAILED,
-                        bytesPerSecond = 0L,
-                        error = e.message ?: ksuApp.getString(R.string.ci_update_download_failed),
-                    )
-                }
-                android.widget.Toast.makeText(ksuApp, e.message ?: ksuApp.getString(R.string.ci_update_download_failed), android.widget.Toast.LENGTH_LONG).show()
-            } finally {
-                // 安装结果不影响首页状态：进度提示只活在这一段协程里。
-            }
-        }
-    }
-
-    private fun updateProgress(transform: (UpdateProgress) -> UpdateProgress) {
-        var updated: UpdateProgress? = null
-        updateContent { state ->
-            state.updateProgress?.let {
-                val next = transform(it)
-                updated = next
-                state.copy(updateProgress = next)
-            } ?: state
-        }
-        // 同步一份给全局悬浮进度；首页卡片仍读取 UiState。
-        updated?.let { UpdateProgressStore.publish(it) }
+        ManagerUpdateController.startUpdate(
+            info = info,
+            keepApk = !settingsRepo.autoDeleteUpdateApk,
+        )
     }
 
     private fun loadCounts(preview: Boolean, modulesJson: String?): Triple<Int?, Int?, Int?> {

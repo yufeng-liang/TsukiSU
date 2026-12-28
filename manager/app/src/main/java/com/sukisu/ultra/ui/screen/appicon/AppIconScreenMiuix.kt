@@ -76,6 +76,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -83,6 +84,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @Composable
 fun AppIconScreenMiuix(
@@ -101,13 +103,9 @@ fun AppIconScreenMiuix(
                     title = customText(CustomTextKey.PAGE_APP_ICON),
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = actions.onBack) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = actions.onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     scrollBehavior = scrollBehavior,
                 )
@@ -126,6 +124,7 @@ fun AppIconScreenMiuix(
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .padding(horizontal = 12.dp),
                 contentPadding = innerPadding,
+                overscrollEffect = null,
             ) {
                 item { Spacer(Modifier.height(12.dp)) }
                 item { DynamicColorCard(state, actions) }

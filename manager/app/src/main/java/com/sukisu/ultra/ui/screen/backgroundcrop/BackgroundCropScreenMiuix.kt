@@ -45,9 +45,9 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.basic.Text
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -68,7 +68,7 @@ fun BackgroundCropScreenMiuix(
                 title = stringResource(R.string.background_crop_title),
                 color = colorScheme.surface,
                 navigationIcon = {
-                    IconButton(
+                    TopBarIconButton(
                         onClick = actions.onClose,
                         enabled = !state.saving,
                     ) {
@@ -80,7 +80,7 @@ fun BackgroundCropScreenMiuix(
                     }
                 },
                 actions = {
-                    IconButton(
+                    TopBarIconButton(
                         onClick = actions.onUseOriginal,
                         enabled = !state.saving && state.bitmap != null,
                     ) {

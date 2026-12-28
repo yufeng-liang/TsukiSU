@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.settings
 
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -80,11 +81,11 @@ import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.material.GlassEdgeStrokes
 import top.yukonga.miuix.kmp.material.EdgeStroke
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
 import top.yukonga.miuix.kmp.basic.SmallTitle
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
@@ -99,6 +100,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 // ---------------------------------------------------------------------------
 // 三个二级页（模块设置 / Root 与安全 / 维护）共用的列表骨架。
@@ -227,8 +229,8 @@ internal fun MiuixSettingsRowIcon(
  * 用的是同一套语言，不再整行换成强调色——那层蓝在设置页里太抢眼。用颜色混合而不是再铺一层
  * 半透明，圆角和分组外轮廓都不会被盖住。
  *
- * 形状用 RoundedCornerShape 分角（圆角取卡片默认 16.dp）：AGENTS 第 2 条本来要求 squircle，
- * 但这套 miuix（0.9.4）没有可分角的 squircle 重载可核实，换回 squircle 只需要改这一个函数。
+ * 形状目前仍用 RoundedCornerShape 分角（圆角取卡片默认 16.dp）；依赖升级到 Miuix 0.9.5 快照后
+ * squircle 已有可分角重载，后续可评估统一切换（同时更新描边绘制），当前保持一致的分段观感即可。
  */
 @Composable
 internal fun MiuixSettingsSegment(
@@ -450,7 +452,7 @@ internal fun MiuixSettingsSelfCardRow(
             modifier = Modifier
                 .matchParentSize()
                 .padding(top = 12.dp)
-                .background(overlayColor, RoundedCornerShape(CardDefaults.CornerRadius)),
+                .squircleBackground(overlayColor, CardDefaults.CornerRadius),
         )
     }
 }
@@ -642,18 +644,9 @@ internal fun ModuleSettingsMiuix(
                     title = stringResource(R.string.settings_group_module),
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    // miuix 的返回箭头在 RTL 下要镜像，跟其它页面保持一致
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                 )
             }

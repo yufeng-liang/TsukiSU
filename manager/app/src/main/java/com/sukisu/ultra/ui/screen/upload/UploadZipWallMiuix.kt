@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -137,10 +139,10 @@ private fun ZipTileMiuix(
                 scaleY = scale
                 alpha = fade
             }
-            .clip(RoundedCornerShape(14.dp))
+            .squircleClip(14.dp)
             .then(
                 if (selected) {
-                    Modifier.border(1.5.dp, colorScheme.primary, RoundedCornerShape(14.dp))
+                    Modifier.squircleBorder(1.5.dp, colorScheme.primary, 14.dp)
                 } else {
                     Modifier
                 }
@@ -157,7 +159,7 @@ private fun ZipTileMiuix(
             Box(
                 modifier = Modifier
                     .size(46.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .squircleClip(12.dp)
                     .background(colorScheme.surfaceContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -216,7 +218,7 @@ private fun AddTileMiuix(enabled: Boolean, onClick: () -> Unit) {
     Column(
         modifier = Modifier
             .width(TILE_WIDTH)
-            .clip(RoundedCornerShape(14.dp))
+            .squircleClip(14.dp)
             .border(
                 width = 1.dp,
                 color = colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f),
@@ -233,7 +235,7 @@ private fun AddTileMiuix(enabled: Boolean, onClick: () -> Unit) {
         Box(
             modifier = Modifier
                 .size(46.dp)
-                .clip(RoundedCornerShape(12.dp)),
+                .squircleClip(12.dp),
             contentAlignment = Alignment.Center,
         ) {
             Icon(

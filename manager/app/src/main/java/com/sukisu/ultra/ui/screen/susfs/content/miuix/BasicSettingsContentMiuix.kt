@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.susfs.content.miuix
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -179,7 +180,7 @@ fun BasicSettingsContentMiuix(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .squircleClip(12.dp)
                     .background(colorScheme.surfaceVariant.copy(alpha = 0.3f))
                     .padding(10.dp),
                 contentAlignment = Alignment.CenterStart

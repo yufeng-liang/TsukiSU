@@ -45,7 +45,6 @@ import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.SnackbarHost
@@ -53,6 +52,7 @@ import top.yukonga.miuix.kmp.basic.SnackbarHostState
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -61,6 +61,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * 一次备份的详情：这一组里到底有哪些条目。
@@ -98,15 +99,9 @@ fun BackupDetailMiuix(
                             title = group.label,
                             scrollBehavior = scrollBehavior,
                             navigationIcon = {
-                                IconButton(onClick = actions.onCloseGroup, enabled = state.restoreRun?.done != false) {
-                                    Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                        contentDescription = null,
-                                        // Miuix 的 IconButton 不提供 LocalContentColor，必须显式指定 tint，
-                                        // 否则暗色模式下箭头取到默认纯黑会看不见（与代理返回箭头同一根因）。
-                                        tint = colorScheme.onSurface,
-                                    )
-                                }
+                                MiuixBackButton(onClick = actions.onCloseGroup, enabled = state.restoreRun?.done != false,
+                                    tint = colorScheme.onSurface,
+                                )
                             }
                         )
                     }

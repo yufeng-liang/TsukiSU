@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -80,13 +81,13 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Surface
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -95,6 +96,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * 身份页（Miuix）：上传之前先把「你是谁」这件事一次性办完。
@@ -145,16 +147,12 @@ fun ModuleUploadIdentityMiuix(
                         ),
                         scrollBehavior = scrollBehavior,
                         navigationIcon = {
-                            IconButton(onClick = {
+                            MiuixBackButton(onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onExit()
-                            }) {
-                                Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                    contentDescription = stringResource(R.string.action_back),
-                                    tint = colorScheme.onSurface,
-                                )
-                            }
+                            },
+                                tint = colorScheme.onSurface,
+                            )
                         },
                     )
                 }
@@ -197,7 +195,7 @@ fun ModuleUploadIdentityMiuix(
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .squircleClip(10.dp)
                                     .background(colorScheme.secondaryContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
@@ -347,7 +345,7 @@ fun ModuleUploadIdentityMiuix(
                                 Box(
                                     modifier = Modifier
                                         .size(32.dp)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .squircleClip(10.dp)
                                         .background(colorScheme.secondaryContainer),
                                     contentAlignment = Alignment.Center,
                                 ) {
@@ -455,7 +453,7 @@ fun ModuleUploadIdentityMiuix(
                                         // 改成纯文本点击样式，跟验证码同在这块底色区域里。
                                         Text(
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(8.dp))
+                                                .squircleClip(8.dp)
                                                 .clickable(role = Role.Button) {
                                                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                                     scope.launch {

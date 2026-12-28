@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,7 +49,7 @@ internal fun AiCitationSourcesCardMiuix(
     var expanded by remember { mutableStateOf(false) }
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .squircleClip(14.dp)
             .background(colorScheme.surfaceContainerHigh)
             .animateContentSize(),
     ) {
@@ -98,7 +99,7 @@ internal fun AiCitationSourcesCardMiuix(
                         color = colorScheme.onSurfaceVariantSummary,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp))
+                            .squircleClip(8.dp)
                             .clickable {
                                 if (item.isHelp) onOpenHelp(item) else onOpenUrl(item.url)
                             }

@@ -6,6 +6,8 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,6 +29,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -69,7 +72,7 @@ import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
+import top.yukonga.miuix.kmp.basic.InputField
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.glass.GlassSearchOverlayDefaults
@@ -78,6 +81,7 @@ import top.yukonga.miuix.kmp.glass.glassPanel
 import top.yukonga.miuix.kmp.material.GlassDefaults
 import top.yukonga.miuix.kmp.material.GlassShape
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -92,6 +96,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * 设置搜索页的 miuix 皮肤。
@@ -153,18 +158,9 @@ internal fun SettingsSearchMiuix(
                     title = stringResource(R.string.settings_search_title),
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    // miuix 的返回箭头在 RTL 下要镜像，跟其它页面保持一致
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     // 和模块页一样放进 TopAppBar 的 bottomContent：顶栏和搜索框共享同一块
                     // 背景与折叠行为，中间不会留出一条透明缝。
@@ -276,8 +272,8 @@ internal fun SettingsSearchMiuix(
 }
 
 /**
- * 页面内搜索框：照抄 SuperSearchBar 里 SearchBar 的视觉（44dp 图标位、CircleShape 胶囊、
- * surfaceContainerHigh 底色），只是底色跟着背景图走、并去掉了 popup 展开态。
+ * 页面内搜索框：复用官方 InputField（搜索图标、清除按钮、焦点与输入样式），外层套官方
+ * glassPanel 胶囊（22.5dp），底色跟着背景图/壁纸走，结果仍由下面的 LazyColumn 直接展示。
  *
  * 横向不加内边距：外层 LazyColumn 已经有 12dp，胶囊左边正好和下面的卡片对齐。
  */
@@ -292,24 +288,18 @@ private fun SettingsSearchFieldMiuix(
     // 顶栏在页面 layerBackdrop 外；页面层与壁纸层合成后采样，避免透明空白。
     // 显式传本页 backdrop，避免全局单槽被其他 tab 页覆盖后采样到别的页面层。
     val glassBackdrop = rememberPageGlassBackdrop(backdrop)
-    BasicTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        singleLine = true,
-        textStyle = TextStyle(
-            fontWeight = FontWeight.Medium,
-            fontSize = 17.sp,
-            color = colorScheme.onSurface,
-        ),
-        cursorBrush = SolidColor(colorScheme.primary),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = androidx.compose.foundation.text.KeyboardActions(
-            onSearch = { focusManager.clearFocus() },
-        ),
+    val interactionSource = remember { MutableInteractionSource() }
+    val focused by interactionSource.collectIsFocusedAsState()
+    // 不能用 expanded = focused 配空 onExpandedChange：API 24–27 上 Miuix InputField
+    // 在 expanded=false 时会禁用输入框，只靠点击回调打开；这里用可写状态接住回调。
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(focused) {
+        if (!focused) expanded = false
+    }
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 12.dp, bottom = 12.dp)
-            .heightIn(min = 45.dp)
             // 悬浮玻璃档的页面内搜索框：只换输入框材质，结果仍由下面的 LazyColumn 直接展示。
             .glassPanel(
                 backdrop = glassBackdrop,
@@ -320,45 +310,18 @@ private fun SettingsSearchFieldMiuix(
                 shading = false,
                 fallback = Modifier.background(backgroundAwareColor(colorScheme.surfaceContainerHigh), CircleShape),
             ),
-        decorationBox = { innerTextField ->
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
-                    contentDescription = null,
-                    modifier = Modifier
-                        .size(44.dp)
-                        .padding(start = 16.dp, end = 8.dp),
-                    tint = colorScheme.onSurfaceContainerHigh,
-                )
-                Box(modifier = Modifier.weight(1f)) {
-                    if (query.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.settings_search_hint),
-                            style = MiuixTheme.textStyles.body1,
-                            color = colorScheme.onSurfaceVariantSummary,
-                            maxLines = 1,
-                        )
-                    }
-                    innerTextField()
-                }
-                if (query.isNotEmpty()) {
-                    Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.SearchBoxClear),
-                        contentDescription = null,
-                        tint = colorScheme.onSurface,
-                        modifier = Modifier
-                            .size(44.dp)
-                            .padding(start = 8.dp, end = 16.dp)
-                            .clickable(
-                                interactionSource = null,
-                                indication = null,
-                            ) { onQueryChange("") },
-                    )
-                }
-            }
-        },
-    )
+    ) {
+        // expanded 跟随真实焦点：进入页面不抢焦点，失焦也不会清空已输入的关键词。
+        InputField(
+            query = query,
+            onQueryChange = onQueryChange,
+            onSearch = { focusManager.clearFocus() },
+            expanded = expanded,
+            onExpandedChange = { expanded = it },
+            label = stringResource(R.string.settings_search_hint),
+            color = Color.Transparent,
+            interactionSource = interactionSource,
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
 }

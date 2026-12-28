@@ -47,11 +47,11 @@ import com.sukisu.ultra.ui.viewmodel.ExtensionsUiState
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.CardDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Switch
 import top.yukonga.miuix.kmp.basic.Text
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
@@ -62,6 +62,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @Composable
 fun ExtensionsScreenMiuix(
@@ -85,23 +86,15 @@ fun ExtensionsScreenMiuix(
                     title = customText(CustomTextKey.PAGE_EXTENSIONS),
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = {
-                        IconButton(onClick = onRefresh) {
+                        TopBarIconButton(onClick = onRefresh) {
                             Icon(
                                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Refresh),
-                                contentDescription = null,
+                                contentDescription = stringResource(R.string.refresh),
                                 tint = colorScheme.onBackground,
                             )
                         }

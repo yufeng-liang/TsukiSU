@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -106,6 +108,7 @@ import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.miuix.isAppGlassEffectAvailable
 import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
+import com.sukisu.ultra.ui.component.miuix.rememberBridgedTextFieldState
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -131,6 +134,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.InputTransformation
+import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -174,6 +179,7 @@ import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
@@ -195,6 +201,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableSystemBars
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @SuppressLint("LocalContextGetResourceValueCall")
 @Composable
@@ -261,7 +268,7 @@ fun ModuleRepoScreenMiuix(
                         color = barColor,
                         title = customText(CustomTextKey.PAGE_MODULE_REPO),
                         actions = {
-                            IconButton(
+                            TopBarIconButton(
                                 onClick = { showSourcesDialog.value = true }
                             ) {
                                 Icon(
@@ -278,7 +285,7 @@ fun ModuleRepoScreenMiuix(
                                         floating = true,
                                     ),
                                 ) {
-                                    IconButton(
+                                    TopBarIconButton(
                                         onClick = { showSortPopup.value = true },
                                         holdDownState = showSortPopup.value,
                                     ) {
@@ -295,7 +302,7 @@ fun ModuleRepoScreenMiuix(
                                     show = showSortPopup.value,
                                     onDismissRequest = { showSortPopup.value = false },
                                     anchorContent = {
-                                        IconButton(
+                                        TopBarIconButton(
                                             onClick = { showSortPopup.value = true },
                                             holdDownState = showSortPopup.value,
                                         ) {
@@ -326,19 +333,10 @@ fun ModuleRepoScreenMiuix(
                             }
                         },
                         navigationIcon = {
-                            IconButton(
-                                onClick = actions.onBack
-                            ) {
-                                val layoutDirection = LocalLayoutDirection.current
-                                Icon(
-                                    modifier = Modifier.graphicsLayer {
-                                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                    },
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                    contentDescription = null,
-                                    tint = colorScheme.onSurface
-                                )
-                            }
+                            MiuixBackButton(
+                                onClick = actions.onBack,
+                                tint = colorScheme.onSurface,
+                            )
                         },
                         scrollBehavior = scrollBehavior, bottomContent = {
                             Box(
@@ -371,8 +369,10 @@ fun ModuleRepoScreenMiuix(
         },
         popupHost = {
             Box(Modifier.fillMaxSize()) {
+            val searchResultListState = rememberLazyListState()
             searchStatus.SearchPager(
                 onSearchStatusChange = actions.onSearchStatusChange,
+                resultListState = searchResultListState,
                 defaultResult = {},
                 searchBarTopPadding = dynamicTopPadding,
             ) {
@@ -383,9 +383,11 @@ fun ModuleRepoScreenMiuix(
                 val clearLabel = stringResource(R.string.module_repo_search_clear)
                 val indexEmptyHint = stringResource(R.string.module_repo_index_empty)
                 LazyColumn(
+                    state = searchResultListState,
                     modifier = Modifier
                         .fillMaxSize()
                         .overScrollVertical(),
+                    overscrollEffect = null,
                 ) {
                     if (state.searchResults.isEmpty()) {
                         item(key = "search_empty") {
@@ -477,7 +479,7 @@ fun ModuleRepoScreenMiuix(
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
+                                                .clip(CircleShape)
                                                 .clickable(enabled = module.moduleId.isNotEmpty()) {
                                                     actions.onToggleLike(module)
                                                 },
@@ -513,7 +515,7 @@ fun ModuleRepoScreenMiuix(
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = metaTint,
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .squircleClip(6.dp)
                                                     .background(metaBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                                 fontWeight = FontWeight.Bold,
@@ -526,7 +528,7 @@ fun ModuleRepoScreenMiuix(
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = metaTint,
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .squircleClip(6.dp)
                                                     .background(metaBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                                 fontWeight = FontWeight.Bold,
@@ -540,7 +542,7 @@ fun ModuleRepoScreenMiuix(
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = sourceTint,
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .squircleClip(6.dp)
                                                     .background(sourceBg)
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                                 fontWeight = FontWeight.Bold,
@@ -558,7 +560,7 @@ fun ModuleRepoScreenMiuix(
                                                     colorScheme.onSurfaceVariantSummary
                                                 },
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .squircleClip(6.dp)
                                                     .background(
                                                         if (sourceBadge.isVerified) {
                                                             colorScheme.primary
@@ -578,7 +580,7 @@ fun ModuleRepoScreenMiuix(
                                                 style = MiuixTheme.textStyles.footnote1,
                                                 color = riskColor,
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .squircleClip(6.dp)
                                                     .background(riskColor.copy(alpha = 0.14f))
                                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                                 fontWeight = FontWeight.Bold,
@@ -601,7 +603,7 @@ fun ModuleRepoScreenMiuix(
                                                     colorScheme.onSurfaceVariantSummary
                                                 },
                                                 modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .squircleClip(6.dp)
                                                     .background(
                                                         if (installState == RepoInstallState.UpdateAvailable) {
                                                             colorScheme.primary
@@ -928,7 +930,7 @@ fun ModuleRepoScreenMiuix(
                                                         color = metaTint,
                                                         modifier = Modifier
                                                             .padding(start = 6.dp)
-                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .squircleClip(6.dp)
                                                             .background(metaBg)
                                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                                         fontWeight = FontWeight.Bold,
@@ -942,7 +944,7 @@ fun ModuleRepoScreenMiuix(
                                                         color = metaTint,
                                                         modifier = Modifier
                                                             .padding(start = 6.dp)
-                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .squircleClip(6.dp)
                                                             .background(metaBg)
                                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                                         fontWeight = FontWeight.Bold,
@@ -957,7 +959,7 @@ fun ModuleRepoScreenMiuix(
                                                        color = sourceTint,
                                                         modifier = Modifier
                                                             .padding(start = 6.dp)
-                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .squircleClip(6.dp)
                                                             .background(sourceBg)
                                                             .padding(horizontal = 6.dp, vertical = 2.dp),
                                                         fontWeight = FontWeight.Bold,
@@ -976,7 +978,7 @@ fun ModuleRepoScreenMiuix(
                                                         },
                                                         modifier = Modifier
                                                             .padding(start = 6.dp)
-                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .squircleClip(6.dp)
                                                             .background(
                                                                 if (sourceBadge.isVerified) {
                                                                     colorScheme.primary
@@ -1030,7 +1032,7 @@ fun ModuleRepoScreenMiuix(
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     modifier = Modifier
-                                                        .clip(RoundedCornerShape(50))
+                                                        .clip(CircleShape)
                                                         .clickable(enabled = module.moduleId.isNotEmpty()) {
                                                             actions.onToggleLike(module)
                                                         },
@@ -1216,7 +1218,7 @@ private fun MiuixSourceFilterRow(
             val contentColor = if (selected) colorScheme.onPrimary else colorScheme.onSurfaceContainerHigh
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
+                    .clip(CircleShape)
                     .background(containerColor)
                     .clickable { onSelectSource(option.sourceId) }
                     .padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1848,7 +1850,7 @@ private fun ReleaseHeadContentMiuix(
                                 color = colorScheme.onSecondaryContainer,
                                 modifier = Modifier
                                     .padding(start = 6.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .squircleClip(6.dp)
                                     .background(colorScheme.secondaryContainer)
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                 fontWeight = FontWeight.Bold,
@@ -1862,7 +1864,7 @@ private fun ReleaseHeadContentMiuix(
                                 color = colorScheme.onPrimary,
                                 modifier = Modifier
                                     .padding(start = 6.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .squircleClip(6.dp)
                                     .background(colorScheme.primary)
                                     .padding(horizontal = 6.dp, vertical = 2.dp),
                                 fontWeight = FontWeight.Bold,
@@ -2215,7 +2217,7 @@ fun InfoPage(
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = metaTint,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .squircleClip(6.dp)
                                         .background(metaBg)
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                     fontWeight = FontWeight.Bold,
@@ -2228,7 +2230,7 @@ fun InfoPage(
                                     style = MiuixTheme.textStyles.footnote1,
                                     color = metaTint,
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
+                                        .squircleClip(6.dp)
                                         .background(metaBg)
                                         .padding(horizontal = 6.dp, vertical = 2.dp),
                                     fontWeight = FontWeight.Bold,
@@ -2680,7 +2682,7 @@ private fun PlatformLinkBadgeMiuix(
 ) {
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(CircleShape)
             .background(secondaryContainer)
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 6.dp),
@@ -2864,25 +2866,19 @@ fun ModuleRepoDetailScreenMiuix(
         topBar = {
             BlurredBar(backdrop) {
                 TopAppBar(color = detailBarColor, title = module.moduleName, subtitle = detailInstallSubtitle, scrollBehavior = scrollBehavior, navigationIcon = {
-                    IconButton(
-                        onClick = actions.onBack
-                    ) {
-                        val layoutDirection = LocalLayoutDirection.current
-                        Icon(
-                            modifier = Modifier.graphicsLayer {
-                                if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                            }, painter = rememberSymbolPainter(MiuixIcons.Symbol.Back), contentDescription = null, tint = colorScheme.onSurface
-                        )
-                    }
+                    MiuixBackButton(
+                        onClick = actions.onBack,
+                        tint = colorScheme.onSurface,
+                    )
                 }, actions = {
                     // 酷安条目的 webUrl 是从下载地址反推的，打开只是个 zip，不如不摆；
                     // 出处链接在「信息」页里，按帖子给。
                     if (!isCoolapkModule && state.webUrl.isNotEmpty()) {
-                        IconButton(
+                        TopBarIconButton(
                             onClick = actions.onOpenWebUrl
                         ) {
                             Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Forward), contentDescription = null, tint = colorScheme.onBackground
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Forward), contentDescription = stringResource(R.string.open), tint = colorScheme.onBackground
                             )
                         }
                     }
@@ -3444,7 +3440,7 @@ private fun CommentsPageMiuix(
                                             modifier = Modifier
                                                 .width(2.dp)
                                                 .fillMaxHeight()
-                                                .background(colorScheme.outline.copy(alpha = 0.5f), RoundedCornerShape(1.dp)),
+                                                .squircleBackground(colorScheme.outline.copy(alpha = 0.5f), 1.dp),
                                         )
                                         Spacer(Modifier.width(10.dp))
                                         Column(
@@ -3685,24 +3681,28 @@ private fun CommentsComposerMiuix(
                 }
             }
             // 输入框和发送钮按垂直中线对齐，避免底对齐时按钮看起来偏下。
+            val draftState = rememberBridgedTextFieldState(draft, onDraftChange)
+            val charLimitTransformation = remember(charLimit) {
+                InputTransformation {
+                    if (ModuleComments.codePointLength(asCharSequence().toString()) > charLimit) {
+                        revertAllChanges()
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextField(
-                    value = draft,
-                    onValueChange = { value -> if (ModuleComments.codePointLength(value) <= charLimit) onDraftChange(value) },
+                    state = draftState,
                     modifier = Modifier.weight(1f),
                     // 回复目标只放在上方横幅：miuix 的 label 是纯文本，长昵称会换行，
                     // 横幅已经单行省略，输入框保持固定提示即可。
                     label = stringResource(R.string.module_comments_hint),
                     useLabelAsPlaceholder = true,
                     // 多行输入：至少两行列高，最多五行，超出后滚动；长评论不再被压成一行。
-                    singleLine = false,
-                    minLines = 2,
-                    maxLines = 5,
+                    lineLimits = TextFieldLineLimits.MultiLine(minHeightInLines = 2, maxHeightInLines = 5),
+                    inputTransformation = charLimitTransformation,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     // 键盘 Send 与右侧发送按钮同一条守卫：空草稿或提交中都不触发。
-                    keyboardActions = KeyboardActions(
-                        onSend = { if (draft.isNotBlank() && !submitting) onSend() }
-                    ),
+                    onKeyboardAction = { if (draft.isNotBlank() && !submitting) onSend() },
                 )
                 val canSend = draft.isNotBlank() && !submitting
                 Box(
@@ -3832,7 +3832,7 @@ private fun CommentActionTextMiuix(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
+            .squircleClip(8.dp)
             .clickable(onClick = onClick)
             .padding(horizontal = 6.dp, vertical = 2.dp),
     ) {
@@ -3867,21 +3867,21 @@ private fun RepoSkeletonListMiuix() {
                         modifier = Modifier
                             .height(18.dp)
                             .fillMaxWidth(0.55f)
-                            .clip(RoundedCornerShape(6.dp))
+                            .squircleClip(6.dp)
                             .background(placeholder),
                     )
                     Box(
                         modifier = Modifier
                             .height(12.dp)
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(6.dp))
+                            .squircleClip(6.dp)
                             .background(placeholder),
                     )
                     Box(
                         modifier = Modifier
                             .height(12.dp)
                             .fillMaxWidth(0.72f)
-                            .clip(RoundedCornerShape(6.dp))
+                            .squircleClip(6.dp)
                             .background(placeholder),
                     )
                 }

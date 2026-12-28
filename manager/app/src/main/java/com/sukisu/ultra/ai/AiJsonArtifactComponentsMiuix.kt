@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -116,7 +117,7 @@ internal fun AiToolArtifactsRowMiuix(
         artifacts.forEach { artifact ->
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(10.dp))
+                    .squircleClip(10.dp)
                     .background(colorScheme.surfaceContainer)
                     .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,

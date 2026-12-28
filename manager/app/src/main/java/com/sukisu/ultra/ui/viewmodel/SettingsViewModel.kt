@@ -187,6 +187,7 @@ private fun syncSettingsState(repo: SettingsRepository, base: SettingsUiState): 
         navTransitionStyle = repo.navTransitionStyle,
         pagerInterceptionMode = repo.pagerInterceptionMode,
         enableBlur = repo.enableBlur,
+        smoothCorners = repo.smoothCorners,
         enableProgressiveBlur = repo.enableProgressiveBlur,
         enableFloatingBottomBar = repo.enableFloatingBottomBar,
         enableFloatingBottomBarBlur = repo.enableFloatingBottomBarBlur,
@@ -3235,6 +3236,11 @@ homePillScale = repo.homePillScale,
     fun setEnableBlur(enabled: Boolean) {
         repo.enableBlur = enabled
         _uiState.update { it.copy(enableBlur = enabled) }
+    }
+
+    fun setSmoothCorners(enabled: Boolean) {
+        repo.smoothCorners = enabled
+        _uiState.update { it.copy(smoothCorners = enabled) }
     }
 
     fun setEnableProgressiveBlur(enabled: Boolean) {

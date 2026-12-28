@@ -52,6 +52,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.SmallTopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
@@ -67,7 +68,6 @@ import kotlinx.coroutines.withContext
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.blur.layerBackdrop
@@ -80,6 +80,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @Composable
 internal fun DonateMiuix(onBack: () -> Unit) {
@@ -98,13 +99,10 @@ internal fun DonateMiuix(onBack: () -> Unit) {
                     title = stringResource(R.string.donate_title),
                     color = barColor,
                     navigationIcon = {
-                        IconButton(onClick = onBack) {
-                            Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = stringResource(R.string.donate_back),
-                                tint = colorScheme.onSurface,
-                            )
-                        }
+                        MiuixBackButton(onClick = onBack,
+                            contentDescription = stringResource(R.string.donate_back),
+                            tint = colorScheme.onSurface,
+                        )
                     },
                     scrollBehavior = scrollBehavior,
                 )
@@ -125,6 +123,7 @@ internal fun DonateMiuix(onBack: () -> Unit) {
                     top = innerPadding.calculateTopPadding() + 8.dp,
                     bottom = innerPadding.calculateBottomPadding(),
                 ),
+                overscrollEffect = null,
             ) {
                 item { DonateIntroMiuix() }
                 item { DonateThanksMiuix() }

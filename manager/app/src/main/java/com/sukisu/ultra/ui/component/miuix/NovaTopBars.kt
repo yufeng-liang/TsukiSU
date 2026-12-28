@@ -55,6 +55,9 @@ fun TopAppBar(
     navigationIconPadding: Dp = TopAppBarDefaults.NavigationIconPadding,
     actionIconPadding: Dp = TopAppBarDefaults.ActionIconPadding,
     bottomContent: @Composable () -> Unit = {},
+    showAlternateButtons: Boolean? = null,
+    alternateNavigationIcon: (@Composable () -> Unit)? = null,
+    alternateActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     // Publish the collapse progress for the page's BlurredBar so its frost fades in while the
     // content scrolls under the bar and fades out at the top, even on pages that do not pass
@@ -71,9 +74,18 @@ fun TopAppBar(
             defaultWindowInsetsPadding = defaultWindowInsetsPadding,
             bottomContent = bottomContent,
             expandable = true,
+            showAlternateButtons = showAlternateButtons,
+            alternateNavigationIcon = alternateNavigationIcon,
+            alternateActions = alternateActions,
         )
         return
     }
+
+    val useAlternate = showAlternateButtons != false
+    val resolvedNavigationIcon: @Composable () -> Unit =
+        if (useAlternate && alternateNavigationIcon != null) alternateNavigationIcon else navigationIcon
+    val resolvedActions: @Composable RowScope.() -> Unit =
+        if (useAlternate && alternateActions != null) alternateActions else actions
 
     val bandProgress = LocalTopBarBandProgress.current
     val bandState = scrollBehavior?.state
@@ -93,8 +105,8 @@ fun TopAppBar(
             largeTitleColor = largeTitleColor,
             subtitle = subtitle,
             subtitleColor = subtitleColor,
-            navigationIcon = navigationIcon,
-            actions = actions,
+            navigationIcon = resolvedNavigationIcon,
+            actions = resolvedActions,
             scrollBehavior = scrollBehavior,
             defaultWindowInsetsPadding = defaultWindowInsetsPadding,
             titlePadding = titlePadding,
@@ -113,8 +125,8 @@ fun TopAppBar(
         largeTitleColor = largeTitleColor,
         subtitle = subtitle,
         subtitleColor = subtitleColor,
-        navigationIcon = navigationIcon,
-        actions = actions,
+        navigationIcon = resolvedNavigationIcon,
+        actions = resolvedActions,
         scrollBehavior = scrollBehavior,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,
         titlePadding = titlePadding,
@@ -146,6 +158,9 @@ fun SmallTopAppBar(
     navigationIconPadding: Dp = TopAppBarDefaults.NavigationIconPadding,
     actionIconPadding: Dp = TopAppBarDefaults.ActionIconPadding,
     bottomContent: @Composable () -> Unit = {},
+    showAlternateButtons: Boolean? = null,
+    alternateNavigationIcon: (@Composable () -> Unit)? = null,
+    alternateActions: (@Composable RowScope.() -> Unit)? = null,
 ) {
     if (progressiveGlassTopBarEnabled()) {
         GlassMiuixTopAppBar(
@@ -158,24 +173,18 @@ fun SmallTopAppBar(
             defaultWindowInsetsPadding = defaultWindowInsetsPadding,
             bottomContent = bottomContent,
             expandable = false,
+            showAlternateButtons = showAlternateButtons,
+            alternateNavigationIcon = alternateNavigationIcon,
+            alternateActions = alternateActions,
         )
         return
     }
+    val useAlternate = showAlternateButtons != false
+    val resolvedNavigationIcon: @Composable () -> Unit =
+        if (useAlternate && alternateNavigationIcon != null) alternateNavigationIcon else navigationIcon
+    val resolvedActions: @Composable RowScope.() -> Unit =
+        if (useAlternate && alternateActions != null) alternateActions else actions
     if (!LocalTopBarStyle.current.isFloating) {
-        if (progressiveGlassTopBarEnabled()) {
-            GlassMiuixTopAppBar(
-                title = title,
-                modifier = modifier,
-                subtitle = subtitle,
-                navigationIcon = navigationIcon,
-                actions = actions,
-                scrollBehavior = scrollBehavior,
-                defaultWindowInsetsPadding = defaultWindowInsetsPadding,
-                bottomContent = bottomContent,
-                expandable = false,
-            )
-            return
-        }
         MiuixSmallTopAppBar(
             title = title,
             modifier = modifier,
@@ -183,8 +192,8 @@ fun SmallTopAppBar(
             titleColor = titleColor,
             subtitle = subtitle,
             subtitleColor = subtitleColor,
-            navigationIcon = navigationIcon,
-            actions = actions,
+            navigationIcon = resolvedNavigationIcon,
+            actions = resolvedActions,
             scrollBehavior = scrollBehavior,
             defaultWindowInsetsPadding = defaultWindowInsetsPadding,
             titlePadding = titlePadding,
@@ -214,7 +223,7 @@ fun SmallTopAppBar(
                 shape = CircleShape,
                 borderColor = pillBorder,
             ) {
-                navigationIcon()
+                resolvedNavigationIcon()
             }
         },
         actions = {
@@ -226,7 +235,7 @@ fun SmallTopAppBar(
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    content = actions,
+                    content = resolvedActions,
                 )
             }
         },

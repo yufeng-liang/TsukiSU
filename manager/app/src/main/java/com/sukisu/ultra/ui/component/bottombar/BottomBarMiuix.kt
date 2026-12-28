@@ -40,6 +40,7 @@ import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
 import top.yukonga.miuix.kmp.theme.LocalContentColor as MiuixLocalContentColor
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import com.sukisu.ultra.ui.util.stableNavigationBars
+import java.io.File
 
 @Composable
 fun BottomBarMiuix(
@@ -88,23 +89,51 @@ fun BottomBarMiuix(
     if (!enableFloatingBottomBar) {
         // Docked: a single glass capsule, centred and capped, with the page scrolling under it.
         // 「模糊」总开关仍然优先：关掉后 backdrop 传 null，胶囊回退到不透明底色。
-        GlassDockMiuix(
-            items = items.mapIndexed { index, (destination, label, iconPath) ->
-                GlassDockItem(
-                    icon = destination.icon,
-                    iconPath = iconPath,
-                    label = label,
-                    contentDescription = label,
-                    badge = navigationBadgeFor(index, navigationBadge),
-                )
-            },
-            selectedIndex = mainState.selectedPage,
-            onSelect = { mainState.animateToPage(it) },
-            backdrop = glassBackdrop?.takeIf { blurEnabled && isRuntimeShaderSupported() },
-            modifier = guardedModifier
-                .padding(horizontal = 24.dp)
-                .widthIn(max = 400.dp),
-        )
+        // 默认的内置向量图标走官方 GlassNavigationBar（胶囊、拖拽镜头、指示器弹簧随 Miuix 演进）；
+        // 只有用户给某个 tab 配了自定义图标图片时才保留 GlassDockMiuix（官方 item.icon 只接受 ImageVector）。
+        val hasCustomIcons = remember(items) {
+            items.any { (_, _, iconPath) ->
+                iconPath?.takeIf { it.isNotBlank() }?.let(::File)?.isFile == true
+            }
+        }
+        val dockBackdrop = glassBackdrop?.takeIf { blurEnabled && isRuntimeShaderSupported() }
+        if (hasCustomIcons) {
+            GlassDockMiuix(
+                items = items.mapIndexed { index, (destination, label, iconPath) ->
+                    GlassDockItem(
+                        icon = destination.icon,
+                        iconPath = iconPath,
+                        label = label,
+                        contentDescription = label,
+                        badge = navigationBadgeFor(index, navigationBadge),
+                    )
+                },
+                selectedIndex = mainState.selectedPage,
+                onSelect = { mainState.animateToPage(it) },
+                backdrop = dockBackdrop,
+                modifier = guardedModifier
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 400.dp),
+            )
+        } else {
+            GlassNavigationBar(
+                items = items.mapIndexed { index, (destination, label, _) ->
+                    GlassNavigationItem(
+                        icon = destination.icon,
+                        label = label,
+                        contentDescription = label,
+                        badge = navigationBadgeFor(index, navigationBadge),
+                    )
+                },
+                selectedIndex = mainState.selectedPage,
+                onSelect = { mainState.animateToPage(it) },
+                backdrop = dockBackdrop,
+                modifier = guardedModifier
+                    .padding(horizontal = 24.dp)
+                    .widthIn(max = 400.dp),
+                selectedColor = MiuixTheme.colorScheme.primary,
+            )
+        }
     } else if (useGlassNavigationBar) {
         val glassNavigationItems = items.mapIndexed { index, (destination, label, _) ->
             GlassNavigationItem(
@@ -121,6 +150,7 @@ fun BottomBarMiuix(
             backdrop = if (blurEnabled) glassBackdrop else null,
             modifier = modifier.padding(horizontal = 28.dp),
             selectedColor = MiuixTheme.colorScheme.primary,
+            capsuleMaxWidth = 400.dp,
         )
     } else {
         val bottomPadding = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()

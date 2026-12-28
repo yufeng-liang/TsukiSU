@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.module
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -195,7 +196,7 @@ private fun ModuleInfoBannerHeader(
     Box(
         modifier = modifier
             .height(136.dp)
-            .clip(RoundedCornerShape(18.dp))
+            .squircleClip(18.dp)
             .background(colorScheme.surfaceContainerHigh),
         contentAlignment = Alignment.Center,
     ) {

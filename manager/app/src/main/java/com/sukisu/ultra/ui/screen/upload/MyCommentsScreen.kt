@@ -79,7 +79,6 @@ import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import com.sukisu.ultra.ui.viewmodel.ModuleMyCommentsViewModel
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
@@ -87,12 +86,14 @@ import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState as rememberMiuixPu
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 import com.sukisu.ultra.ui.util.stableNavigationBars
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * 「我的评论」：我在模块商店发过的所有评论（含已删除占位），独立于上传记录。
@@ -477,15 +478,9 @@ private fun MyCommentsScreenMiuix(viewModel: ModuleMyCommentsViewModel) {
                     title = stringResource(R.string.module_my_comments_title),
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        IconButton(onClick = { navigator.pop() }) {
-                            Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = stringResource(R.string.action_back),
-                                // Miuix 的 IconButton 不提供 LocalContentColor，必须显式指定 tint，
-                                // 否则暗色模式下箭头取到默认纯黑会看不见（与代理返回箭头同一根因）。
-                                tint = colorScheme.onSurface,
-                            )
-                        }
+                        MiuixBackButton(onClick = { navigator.pop() },
+                            tint = colorScheme.onSurface,
+                        )
                     },
                 )
             }

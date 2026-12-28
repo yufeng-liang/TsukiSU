@@ -1,4 +1,5 @@
 package com.sukisu.ultra.ai
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 
@@ -110,6 +111,7 @@ import com.sukisu.ultra.ui.util.stableSystemBars
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 /**
  * 拉取某个服务器的工具列表并写回配置缓存。
  *
@@ -365,7 +367,7 @@ internal fun McpBuiltinBadgeMaterial() {
 internal fun McpBuiltinBadgeMiuix(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .squircleClip(8.dp)
             .background(colorScheme.primary.copy(alpha = 0.12f))
             .padding(horizontal = 8.dp, vertical = 2.dp),
     ) {
@@ -631,7 +633,7 @@ private fun McpReadyBannerMaterial(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .squircleClip(10.dp)
                     .background(tone.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -667,7 +669,7 @@ private fun McpReadyBannerMaterial(
                 Text(
                     text = stringResource(R.string.ai_mcp_ready_action),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .squircleClip(999.dp)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelMedium,
@@ -762,7 +764,7 @@ private fun McpReadyBannerMiuix(
             Box(
                 modifier = Modifier
                     .size(32.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .squircleClip(10.dp)
                     .background(tone.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -796,7 +798,7 @@ private fun McpReadyBannerMiuix(
                 MiuixText(
                     text = stringResource(R.string.ai_mcp_ready_action),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
+                        .squircleClip(999.dp)
                         .background(colorScheme.primary.copy(alpha = 0.12f))
                         .padding(horizontal = 10.dp, vertical = 4.dp),
                     style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Medium),
@@ -1418,13 +1420,10 @@ private fun McpServerDetailPageMiuix(
                     title = titleText,
                     color = colorScheme.surface,
                     navigationIcon = {
-                        MiuixIconButton(onClick = { haptics.tap(); onDismiss() }) {
-                            MiuixIcon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(
+                            onClick = { haptics.tap(); onDismiss() },
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = {
                         // 内置条目既没有删除也没有重置入口，只用页面上的启用开关控制

@@ -2,6 +2,9 @@
 
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import top.yukonga.miuix.kmp.squircle.squircleBackground
+import top.yukonga.miuix.kmp.squircle.squircleBorder
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.expandVertically
@@ -194,7 +197,6 @@ import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator as MiuixCircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.HorizontalDivider as MiuixHorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Surface as MiuixSurface
@@ -211,6 +213,7 @@ import top.yukonga.miuix.kmp.material.GlassMaterials
 import top.yukonga.miuix.kmp.material.GlassShape
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.Backdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
@@ -221,6 +224,7 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableSystemBars
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /** 日志默认折叠时露出的行数。够看到「正在做什么 / 为什么失败」，又不至于把步骤列表挤到屏幕外。 */
 private const val LOG_COLLAPSED_LINES = 5
@@ -1055,23 +1059,15 @@ private fun ColumnWizardScreenMiuix(
                     title = topic.title,
                     color = barColor,
                     navigationIcon = {
-                        IconButton(
+                        MiuixBackButton(
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onBack()
                             },
                             minWidth = 36.dp,
                             minHeight = 36.dp,
-                        ) {
-                            MiuixIcon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     actions = {},
                     scrollBehavior = scrollBehavior,
@@ -1115,6 +1111,7 @@ private fun ColumnWizardScreenMiuix(
                     bottom = innerPadding.calculateBottomPadding() + 24.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
+                overscrollEffect = null,
             ) {
                 if (!stateReady) {
                     // 状态还没铺开：只留一张体检骨架，别把上一个专题的步骤先画出来。
@@ -1380,7 +1377,7 @@ private fun HealthSkeletonBarMiuix(widthFraction: Float) {
         modifier = Modifier
             .fillMaxWidth(widthFraction)
             .height(14.dp)
-            .background(MiuixTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(4.dp)),
+            .squircleBackground(MiuixTheme.colorScheme.surfaceContainerHigh, 4.dp),
     )
 }
 
@@ -1548,7 +1545,7 @@ private fun WizardErrorBannerMiuix(message: String) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .squircleClip(12.dp)
             .background(colorScheme.errorContainer),
     ) {
         Row(
@@ -1621,7 +1618,7 @@ private fun WizardStepCardMiuix(
             .fillMaxWidth()
             .then(
                 if (highlighted) {
-                    Modifier.border(2.dp, colorScheme.primary, RoundedCornerShape(16.dp))
+                    Modifier.squircleBorder(2.dp, colorScheme.primary, 16.dp)
                 } else {
                     Modifier
                 },
@@ -1764,7 +1761,7 @@ private fun WizardStepCardMiuix(
                         if (externalPackage.isNotEmpty()) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .squircleClip(4.dp)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         openInstalledApp(context, externalPackage) { onMarkDone() }
@@ -1794,7 +1791,7 @@ private fun WizardStepCardMiuix(
                             val isAiEntry = step.link == COLUMN_LINK_AI
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(4.dp))
+                                    .squircleClip(4.dp)
                                     .clickable {
                                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                         if (isAiEntry) {
@@ -2046,13 +2043,13 @@ private fun CommandBlockMiuix(command: String) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .squircleClip(12.dp)
                 .background(background)
                 .then(
                     if (isDark) {
                         Modifier
                     } else {
-                        Modifier.border(1.dp, CodeBlockBorderLight, RoundedCornerShape(12.dp))
+                        Modifier.squircleBorder(1.dp, CodeBlockBorderLight, 12.dp)
                     },
                 )
                 .padding(12.dp),
@@ -2739,7 +2736,7 @@ private fun WizardStepCard(
             .fillMaxWidth()
             .then(
                 if (highlighted) {
-                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(16.dp))
+                    Modifier.squircleBorder(2.dp, MaterialTheme.colorScheme.primary, 16.dp)
                 } else {
                     Modifier
                 },
@@ -3112,7 +3109,7 @@ private fun CompactCheckbox(
     Box(
         modifier = Modifier
             .size(18.dp)
-            .clip(RoundedCornerShape(5.dp))
+            .squircleClip(5.dp)
             .background(if (checked) accent else Color.Transparent)
             .border(1.5.dp, if (checked) accent else outline, RoundedCornerShape(5.dp))
             .clickable(enabled = enabled) {
@@ -3221,13 +3218,13 @@ private fun CommandBlock(command: String) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
+                .squircleClip(12.dp)
                 .background(background)
                 .then(
                     if (isDark) {
                         Modifier
                     } else {
-                        Modifier.border(1.dp, CodeBlockBorderLight, RoundedCornerShape(12.dp))
+                        Modifier.squircleBorder(1.dp, CodeBlockBorderLight, 12.dp)
                     },
                 )
                 .padding(12.dp),
@@ -3717,7 +3714,7 @@ private fun HealthSkeletonBar(widthFraction: Float) {
         modifier = Modifier
             .fillMaxWidth(widthFraction)
             .height(14.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh, RoundedCornerShape(4.dp)),
+            .squircleBackground(MaterialTheme.colorScheme.surfaceContainerHigh, 4.dp),
     )
 }
 

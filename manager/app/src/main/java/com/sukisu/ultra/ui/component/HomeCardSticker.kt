@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.component
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -140,7 +141,7 @@ private fun HomeCardStickerOverlay(
             .offset(x = x, y = y)
             .size(size)
             .graphicsLayer { rotationZ = transform.rotation }
-            .clip(RoundedCornerShape(size * 0.24f)),
+            .squircleClip(size * 0.24f),
     )
 }
 
@@ -253,7 +254,7 @@ fun HomeCardStickerStage(
         modifier = modifier
             .fillMaxWidth()
             .aspectRatio(360f / 196f)
-            .clip(RoundedCornerShape(26.dp))
+            .squircleClip(26.dp)
             .then(
                 if (backgroundPainter != null) {
                     Modifier.drawPainterCover(backgroundPainter)
@@ -372,7 +373,7 @@ fun HomeCardStickerStage(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .graphicsLayer { rotationZ = transform.rotation }
-                                .clip(RoundedCornerShape(size * 0.24f)),
+                                .squircleClip(size * 0.24f),
                         )
                     }
                 }
@@ -389,7 +390,7 @@ private fun StageTag(
 ) {
     Box(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .clip(CircleShape)
             .background(backgroundColor)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
@@ -430,7 +431,7 @@ private fun ImmersiveBannerStickerStage(
             modifier = modifier
                 .fillMaxWidth()
                 .aspectRatio(360f / 120f)
-                .clip(RoundedCornerShape(20.dp))
+                .squircleClip(20.dp)
                 .background(containerColor)
         )
         return
@@ -574,7 +575,7 @@ private fun ImmersiveBannerStickerStage(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .graphicsLayer { rotationZ = transform.rotation }
-                                    .clip(RoundedCornerShape(size * 0.24f)),
+                                    .squircleClip(size * 0.24f),
                             )
                         }
                     }

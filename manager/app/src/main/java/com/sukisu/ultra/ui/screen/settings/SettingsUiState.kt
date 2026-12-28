@@ -38,6 +38,7 @@ data class SettingsUiState(
     val navTransitionStyle: Int = 2,
     val pagerInterceptionMode: Int = 1,
     val enableBlur: Boolean = true,
+    val smoothCorners: Boolean = true,
     val enableProgressiveBlur: Boolean = true,
     val enableFloatingBottomBar: Boolean = true,
     val enableFloatingBottomBarBlur: Boolean = false,

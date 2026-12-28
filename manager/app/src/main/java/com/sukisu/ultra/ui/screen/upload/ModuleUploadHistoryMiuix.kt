@@ -2,6 +2,7 @@
 
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -75,13 +76,13 @@ import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.PullToRefresh
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 
 
 
@@ -90,6 +91,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 /**
  * 上传记录（Miuix）：与 [ModuleUploadHistoryMaterial] 同一份状态、同一组规则。
@@ -170,7 +172,7 @@ fun ModuleUploadHistoryMiuix(
                             // 换账号只能在这里：身份页核验过就不出现了，退出是唯一回头路。
                             // 登出清身份、代价不小：红字警示，别让它看起来像普通操作。
                             // 用图标而非文字：悬浮顶栏样式会把 actions 塞进 48dp 圆胶囊。
-                            IconButton(onClick = {
+                            TopBarIconButton(onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onSignOut()
                             }) {
@@ -184,20 +186,12 @@ fun ModuleUploadHistoryMiuix(
                             }
                         },
                         navigationIcon = {
-                            IconButton(onClick = {
+                            MiuixBackButton(onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onBack()
-                            }) {
-                                val layoutDirection = LocalLayoutDirection.current
-                                Icon(
-                                    modifier = Modifier.graphicsLayer {
-                                        if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                    },
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                    contentDescription = null,
-                                    tint = colorScheme.onSurface,
-                                )
-                            }
+                            },
+                                tint = colorScheme.onSurface,
+                            )
                         },
                         // 刷新不在顶栏：这一页只有一件可刷的事，改成列表下拉（见下面 PullToRefresh）。
                     )
@@ -449,7 +443,7 @@ private fun HistoryCardMiuix(
                     Box(
                         modifier = Modifier
                             // 先按徽标的 8dp 圆角裁剪再挂点击态，水波纹才贴着圆角签不冒出四角。
-                            .clip(RoundedCornerShape(8.dp))
+                            .squircleClip(8.dp)
                             .clickable {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 onOpenProgress()

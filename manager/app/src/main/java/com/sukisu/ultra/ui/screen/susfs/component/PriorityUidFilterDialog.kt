@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.susfs.component
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -95,7 +96,7 @@ fun PriorityUidFilterDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            AppIconImage(packageInfo = app.packageInfo, label = app.appName, modifier = Modifier.size(44.dp).clip(RoundedCornerShape(12.dp)))
+                            AppIconImage(packageInfo = app.packageInfo, label = app.appName, modifier = Modifier.size(44.dp).squircleClip(12.dp))
                             Column(Modifier.weight(1f)) {
                                 if (miuix) {
                                     MiuixText(app.appName, maxLines = 1, overflow = TextOverflow.Ellipsis)

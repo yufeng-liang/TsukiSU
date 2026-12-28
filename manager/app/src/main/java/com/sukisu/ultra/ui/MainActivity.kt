@@ -28,6 +28,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import com.sukisu.ultra.ui.component.splash.SplashGate
 import com.sukisu.ultra.ui.component.splash.SplashScreen
@@ -162,6 +163,7 @@ import com.sukisu.ultra.ui.screen.extensions.VersionSpoofScreen
 import com.sukisu.ultra.ui.screen.executemoduleaction.ExecuteModuleActionScreen
 import com.sukisu.ultra.ui.screen.flash.FlashScreen
 import com.sukisu.ultra.ui.screen.home.HomePager
+import com.sukisu.ultra.ui.screen.home.ManagerUpdateController
 import com.sukisu.ultra.ui.screen.home.UpdateProgressOverlay
 import com.sukisu.ultra.ui.screen.install.InstallScreen
 import com.sukisu.ultra.ui.screen.kernelmodules.KernelModuleInstallerScreen
@@ -251,6 +253,7 @@ import top.yukonga.miuix.kmp.nav.core.NavDisplayEffects
 import top.yukonga.miuix.kmp.nav.core.rememberNavSystemCornerRadius
 import top.yukonga.miuix.kmp.nav.transition.NavSwipeDirection
 import top.yukonga.miuix.kmp.material.isRuntimeShaderSupported
+import top.yukonga.miuix.kmp.squircle.LocalSquircleEnabled
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PagerNavigationSpringSpec
 import androidx.core.graphics.drawable.toDrawable
@@ -489,6 +492,7 @@ class MainActivity : ComponentActivity() {
                 LocalColorMode provides appSettings.colorMode.value,
                 LocalAppSettings provides themedAppSettings,
                 LocalEnableBlur provides uiState.enableBlur,
+                LocalSquircleEnabled provides uiState.smoothCorners,
                 LocalEnableProgressiveBlur provides uiState.enableProgressiveBlur,
                 LocalEnableFloatingBottomBar provides uiState.enableFloatingBottomBar,
                 LocalEnableFloatingBottomBarBlur provides uiState.enableFloatingBottomBarBlur,
@@ -635,6 +639,10 @@ class MainActivity : ComponentActivity() {
                             isOneShot -> oneShotPageContainerColor()
                             else -> Color.Unspecified
                         }
+                        val currentConfiguration = LocalConfiguration.current
+                        val inMultiWindow = currentConfiguration.screenWidthDp > 0 &&
+                            LocalActivity.current?.isInMultiWindowMode == true
+                        val navSystemCornerRadius = rememberNavSystemCornerRadius()
                         // 一镜到底只在「转场风格 = 一镜到底」且页面不透明时启用；
                         // MIUIX / AOSP 下 Local 为 false，所有卡片/弹窗锚点与玻璃共用对话框都不抢转场。
                         CompositionLocalProvider(LocalOneShotTransitionEnabled provides oneShotActive) {
@@ -642,7 +650,7 @@ class MainActivity : ComponentActivity() {
                             backStack = navigator.backStack,
                             transition = navTransition,
                             effects = NavDisplayEffects(
-                                cornerClipRadius = rememberNavSystemCornerRadius(),
+                                cornerClipRadius = if (inMultiWindow) 0.dp else navSystemCornerRadius,
                                 // 卡片式转场会缩整页，四角都露在背景上；滑入式只裁住前缘。
                                 cornerClipMode = if (isAosp) {
                                     NavCornerClipMode.All
@@ -1173,6 +1181,12 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         intentChannel.trySend(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 从系统安装器返回（无论取消还是失败）时，把“等待确认”状态收敛成可重试失败态。
+        ManagerUpdateController.onAppResumed()
     }
 
     override fun onDestroy() {

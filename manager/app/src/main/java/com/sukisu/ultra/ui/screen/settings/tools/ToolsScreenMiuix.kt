@@ -42,9 +42,9 @@ import com.sukisu.ultra.ui.util.getSELinuxStatusRaw
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
@@ -53,6 +53,7 @@ import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @Composable
 fun ToolsMiuix(
@@ -74,17 +75,9 @@ fun ToolsMiuix(
                     title = customText(CustomTextKey.PAGE_TOOLS),
                     scrollBehavior = scrollBehavior,
                     navigationIcon = {
-                        IconButton(onClick = actions.onBack) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground
-                            )
-                        }
+                        MiuixBackButton(onClick = actions.onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     }
                 )
             }

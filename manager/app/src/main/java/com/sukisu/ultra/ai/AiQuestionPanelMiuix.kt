@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.animation.animateContentSize
 
 import androidx.compose.foundation.background
@@ -133,7 +134,7 @@ fun AiQuestionPanelMiuix(
                 Text(
                     text = stringResource(R.string.ai_question_skip),
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .squircleClip(8.dp)
                         .clickable(enabled = !locked, role = Role.Button) {
                             haptics.tap()
                             onSubmit(null)

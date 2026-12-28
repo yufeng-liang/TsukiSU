@@ -70,6 +70,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
 import kotlin.math.roundToInt
 
+import top.yukonga.miuix.kmp.preference.SliderPreference
 /**
  * Miuix control surface for a KPM module. Mirrors the MD3E dialog: command
  * pills, generated argument controls, a live preview, help, and the execution
@@ -781,39 +782,36 @@ private fun KpmMiuixRangeField(
     val start = range.first.toFloat()
     val end = range.last.toFloat()
     val current = value.toFloatOrNull()?.coerceIn(start, end) ?: start
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+    SliderPreference(
+        value = current,
+        onValueChange = { onValueChange(it.roundToInt().toString()) },
+        modifier = Modifier.fillMaxWidth(),
+        title = label,
+        endActions = {
             Text(
-                label,
-                style = textStyles.footnote1,
-                color = colorScheme.onSurfaceVariantSummary,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                current.roundToInt().toString(),
+                text = current.roundToInt().toString(),
                 fontFamily = FontFamily.Monospace,
                 color = colorScheme.primary,
             )
-        }
-        Slider(
-            value = current,
-            onValueChange = { onValueChange(it.roundToInt().toString()) },
-            valueRange = start..end,
-            enabled = enabled,
-        )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(
-                range.first.toString(),
-                style = textStyles.footnote2,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
-            Text(
-                range.last.toString(),
-                style = textStyles.footnote2,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
-        }
-    }
+        },
+        bottomAction = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = range.first.toString(),
+                    style = textStyles.footnote2,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+                Text(
+                    text = range.last.toString(),
+                    style = textStyles.footnote2,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+            }
+        },
+        enabled = enabled,
+        valueRange = start..end,
+        insideMargin = PaddingValues(0.dp),
+    )
 }
 
 @Composable

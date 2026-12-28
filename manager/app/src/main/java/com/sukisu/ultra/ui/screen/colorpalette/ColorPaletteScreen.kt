@@ -59,6 +59,7 @@ fun ColorPaletteScreen(section: String? = null, importUri: String? = null) {
         onSetColorStyle = viewModel::setColorStyle,
         onSetColorSpec = viewModel::setColorSpec,
         onSetEnableBlur = viewModel::setEnableBlur,
+        onSetSmoothCorners = viewModel::setSmoothCorners,
         onSetEnableProgressiveBlur = viewModel::setEnableProgressiveBlur,
         onSetEnableFloatingBottomBar = viewModel::setEnableFloatingBottomBar,
         onSetEnableFloatingBottomBarBlur = viewModel::setEnableFloatingBottomBarBlur,

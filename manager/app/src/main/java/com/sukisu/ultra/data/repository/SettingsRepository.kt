@@ -122,6 +122,8 @@ interface SettingsRepository {
     var navTransitionStyle: Int
     var pagerInterceptionMode: Int
     var enableBlur: Boolean
+    /** 平滑圆角（Miuix squircle）；默认开启，关闭后回退普通圆弧。 */
+    var smoothCorners: Boolean
     /** Progressive (edge gradient) blur behind the top and bottom bars. */
     var enableProgressiveBlur: Boolean
     var enableFloatingBottomBar: Boolean

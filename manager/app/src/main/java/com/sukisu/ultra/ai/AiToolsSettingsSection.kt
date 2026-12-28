@@ -1,7 +1,7 @@
 package com.sukisu.ultra.ai
-
 import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.util.oneShotSource
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
@@ -205,7 +205,7 @@ private fun McpAuthChip(
     Surface(
         modifier = modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .squircleClip(10.dp)
             .clickable(onClick = {
                 haptics.tap()
                 onClick()
@@ -378,7 +378,7 @@ private fun McpAddChoiceRow(icon: Int, title: String, subtitle: String, onClick:
         color = MaterialTheme.colorScheme.surfaceBright,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
+            .squircleClip(18.dp)
             .clickable(onClick = {
                 haptics.tap()
                 onClick()

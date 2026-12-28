@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.backgroundcrop
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.graphics.Bitmap
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -115,7 +116,7 @@ fun CropViewport(
             modifier = Modifier
                 .align(Alignment.Center)
                 .size(width.coerceAtLeast(1.dp), height.coerceAtLeast(1.dp))
-                .clip(RoundedCornerShape(cornerRadius))
+                .squircleClip(cornerRadius)
                 .background(backdropColor)
                 .onSizeChanged { controller.updateViewportSize(it.toSize()) }
                 .pointerInput(bitmap, oriented) {

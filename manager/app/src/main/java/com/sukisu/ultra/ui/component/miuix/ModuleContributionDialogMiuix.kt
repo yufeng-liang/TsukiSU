@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.component.miuix
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -23,7 +24,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -101,7 +101,7 @@ fun ModuleContributionDialogMiuix(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .squircleClip(12.dp)
                             .background(colorScheme.surfaceContainer)
                             .padding(horizontal = 12.dp, vertical = 10.dp),
                     ) {
@@ -192,8 +192,8 @@ fun ModuleContributionDialogMiuix(
                         verticalAlignment = Alignment.Top,
                     ) {
                         Checkbox(
-                            state = if (form.consentChecked) ToggleableState.On else ToggleableState.Off,
-                            onClick = { if (!form.isSubmitting) onConsentChange(!form.consentChecked) },
+                            checked = form.consentChecked,
+                            onCheckedChange = { if (!form.isSubmitting) onConsentChange(it) },
                             enabled = !form.isSubmitting,
                         )
                         Text(

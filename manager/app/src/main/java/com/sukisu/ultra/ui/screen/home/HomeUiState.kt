@@ -37,6 +37,12 @@ data class UpdateProgress(
     val totalBytes: Long = 0L,
     val bytesPerSecond: Long = 0L,
     val error: String? = null,
+    /** 已下载并校验通过的缓存 APK 路径，用于「安装」按钮手动重试安装。 */
+    val apkPath: String? = null,
+    /** 本次更新目标版本的 versionCode，重试安装时用于复核 APK。 */
+    val targetVersionCode: Long = 0L,
+    /** 本次更新资产的 sha256（可为空），重试安装缓存 APK 时用于复核内容完整性。 */
+    val expectedSha256: String = "",
 ) {
     val isRunning: Boolean
         get() = stage == UpdateStage.DOWNLOADING ||
@@ -46,6 +52,15 @@ data class UpdateProgress(
     /** Non-failed progress suppresses the matching update prompt and blocks new installs. */
     val isBlocking: Boolean
         get() = stage != UpdateStage.FAILED
+
+    /** 安装失败或已提交系统安装器时，只要缓存 APK 还在就允许手动重试安装。 */
+    val canInstallManually: Boolean
+        get() = !apkPath.isNullOrBlank() &&
+            (stage == UpdateStage.FAILED || stage == UpdateStage.AWAITING_USER)
+
+    /** 非运行中的进度条允许用户关闭，避免失败/等待状态一直挂在顶栏。 */
+    val canDismiss: Boolean
+        get() = !isRunning
 
     val percent: Int?
         get() = if (totalBytes > 0L) {

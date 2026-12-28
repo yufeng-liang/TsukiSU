@@ -458,6 +458,8 @@
     <string name="current_device_kmi">This device KMI</string>
     <string name="settings_enable_blur">Blur</string>
     <string name="settings_enable_blur_summary">Enable blur effect for top and bottom bars.</string>
+    <string name="settings_smooth_corners">Smooth corners</string>
+    <string name="settings_smooth_corners_summary">Use Miuix squircle corners for cards, buttons and surfaces</string>
     <string name="settings_progressive_blur">Progressive blur</string>
     <string name="settings_progressive_blur_summary">Blur the background behind the top and bottom bars gradually from the screen edge, fading into sharp content</string>
     <string name="settings_floating_bottom_bar">Floating bottom bar</string>
@@ -3629,4 +3631,8 @@
     <string name="zygisk_next_install_prompt_message">Install Zygisk Next %1$s now? A restart is required for it to take effect.</string>
     <string name="zygisk_next_install_prompt_message_no_version">Install the downloaded Zygisk Next now? A restart is required for it to take effect.</string>
     <string name="zygisk_next_install_prompt_confirm">Install now</string>
-    <string name="zygisk_next_install_prompt_later">Not now</string></resources>
+    <string name="zygisk_next_install_prompt_later">Not now</string>
+    <string name="action_filter">Filter</string>
+    <string name="action_cancel_selection">Cancel selection</string>
+    <string name="action_more_options">More options</string>
+</resources>

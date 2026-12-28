@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.util.Log
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -925,7 +926,7 @@ private fun PostImage(
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .squircleClip(8.dp)
                                 .clickable {
                                     // 缩略图失败时像 coolapk-desktop 一样改试原图地址，避免反复请求同一个坏链。
                                     if (!retryWithOriginal && originalUrl != thumbnailUrl) {
@@ -1071,7 +1072,7 @@ private fun PostQuote(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .squircleClip(6.dp)
             .background(colors.quoteBg)
             .drawBehind {
                 drawRect(
@@ -1158,7 +1159,7 @@ private fun PostCode(text: String, colors: CoolapkPostColors) {
     Box(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(6.dp))
+            .squircleClip(6.dp)
             .background(colors.codeBg)
             .horizontalScroll(rememberScrollState())
             .padding(horizontal = 12.dp, vertical = 10.dp),

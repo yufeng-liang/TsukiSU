@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
+import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -137,7 +139,7 @@ internal fun AiMarkdownImage(
                 AiInlineImageState.Loading -> Box(
                     modifier = modifier
                         .size(MarkdownImageMinSize)
-                        .clip(RoundedCornerShape(8.dp))
+                        .squircleClip(8.dp)
                         .aiShimmer(
                             isLoading = true,
                             baseColor = placeholderBackground,
@@ -171,7 +173,7 @@ internal fun AiMarkdownImage(
                     )
                     BoxWithConstraints(
                         modifier = modifier
-                            .clip(RoundedCornerShape(8.dp))
+                            .squircleClip(8.dp)
                             .onAiImageBoundsChanged { inlineBounds = it }
                             .clickable { previewOpen = true },
                     ) {
@@ -276,7 +278,7 @@ private fun AiMarkdownNetworkImage(
     } else {
         Box(
             modifier = modifier
-                .clip(RoundedCornerShape(8.dp))
+                .squircleClip(8.dp)
                 .onAiImageBoundsChanged { bounds = it }
                 .clickable { onClick() },
         ) {
@@ -352,7 +354,7 @@ private fun AiMarkdownImagePlaceholder(
     })
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .squircleClip(8.dp)
             .background(background)
             .padding(horizontal = 8.dp, vertical = 4.dp),
     ) {

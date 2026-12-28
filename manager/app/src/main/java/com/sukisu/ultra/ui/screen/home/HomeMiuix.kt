@@ -117,6 +117,7 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.basic.TopAppBarDefaults
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.blur.LayerBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.preference.ArrowPreference
@@ -444,6 +445,29 @@ private fun UpdateProgressCard(state: HomeUiState) {
                     InfiniteProgressIndicator()
                 }
             }
+            if (progress.canInstallManually || progress.canDismiss) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (progress.canInstallManually) {
+                        TextButton(
+                            text = stringResource(R.string.install),
+                            onClick = { ManagerUpdateController.retryInstall() },
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                    }
+                    if (progress.canDismiss) {
+                        IconButton(onClick = { ManagerUpdateController.dismiss() }) {
+                            Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                contentDescription = stringResource(R.string.close),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -466,7 +490,7 @@ private fun TopBar(
             color = barColor,
             title = customText(CustomTextKey.HOME_TITLE),
             navigationIcon = {
-                IconButton(onClick = onOpenModuleStore) {
+                TopBarIconButton(onClick = onOpenModuleStore) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.Store),
                         contentDescription = customText(CustomTextKey.PAGE_MODULE_REPO),
@@ -1276,7 +1300,7 @@ private fun HideEnvCardMiuix(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .squircleClip(2.dp)
                         .background(MiuixTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
                 ) {
                     Box(

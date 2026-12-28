@@ -73,7 +73,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 /** 模型目录缓存有效期：10 分钟内重复打开下拉不再请求接口。 */
+import androidx.compose.foundation.layout.size
 private const val MODEL_CACHE_TTL_MS = 10 * 60 * 1000L
 
 @SuppressLint("LocalContextGetResourceValueCall")
@@ -512,9 +514,10 @@ private fun AiSettingsMiuix(
                                 },
                             ) {
                                 Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                    contentDescription = null,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward, defaultSize = 28.dp),
+                                    contentDescription = stringResource(R.string.action_back),
                                     tint = colorScheme.onBackground,
+                                    modifier = Modifier.size(28.dp),
                                 )
                             }
                         }
@@ -528,16 +531,13 @@ private fun AiSettingsMiuix(
                     backdrop.takeIf { barBlurEnabled },
                     scroll,
                     {
-                        IconButton(onClick = {
-                            haptics.tap()
-                            onBack()
-                        }) {
-                            Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(
+                            onClick = {
+                                haptics.tap()
+                                onBack()
+                            },
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     { },
                 )
@@ -547,16 +547,13 @@ private fun AiSettingsMiuix(
                     color = colorScheme.surface,
                     scrollBehavior = scroll,
                     navigationIcon = {
-                        IconButton(onClick = {
-                            haptics.tap()
-                            onBack()
-                        }) {
-                            Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground,
-                            )
-                        }
+                        MiuixBackButton(
+                            onClick = {
+                                haptics.tap()
+                                onBack()
+                            },
+                            tint = colorScheme.onBackground,
+                        )
                     },
                 )
             }

@@ -41,6 +41,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.MenuBook
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.VolunteerActivism
@@ -387,6 +388,27 @@ private fun UpdateProgressCard(state: HomeUiState) {
                     LoadingIndicator()
                 }
             }
+            if (progress.canInstallManually || progress.canDismiss) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (progress.canInstallManually) {
+                        Button(onClick = { ManagerUpdateController.retryInstall() }) {
+                            Text(stringResource(R.string.install))
+                        }
+                    }
+                    if (progress.canDismiss) {
+                        IconButton(onClick = { ManagerUpdateController.dismiss() }) {
+                            Icon(
+                                imageVector = Icons.Default.Close,
+                                contentDescription = stringResource(R.string.close),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -502,8 +524,9 @@ private fun ActiveStatusCard(
             .fillMaxWidth()
             .oneShotSource(
                 route = Route.Install(),
+                // 有封面图时内部 Surface 是透明底、由图片铺底，锚点也按透明登记，避免展开瞬间多出一块纯色。
                 containerColor = if (hasCardImage) {
-                    MaterialTheme.colorScheme.surfaceContainer
+                    Color.Transparent
                 } else {
                     containerColor
                 },

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.annotation.SuppressLint
 import android.util.Log
 import android.view.ViewGroup
@@ -215,7 +216,7 @@ fun TurnstileDialog(provider: WebViewTurnstileProvider) {
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .squircleClip(24.dp)
                 .background(containerColor)
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -260,7 +261,7 @@ fun TurnstileDialog(provider: WebViewTurnstileProvider) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(420.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .squircleClip(12.dp)
                     .background(
                         when (uiMode) {
                             UiMode.Miuix -> MiuixTheme.colorScheme.surfaceContainer

@@ -100,6 +100,9 @@ data class GlassDockItem(
  * The floating Miuix navigation bar: a glass capsule with a sliding indicator, laid out like
  * `GlassNavigationBar` but drawing [BottomBarIconContent] so custom icons work.
  *
+ * 仅在用户配置了自定义图标图片时使用（官方 `GlassNavigationBar` 的 item.icon 只接受
+ * ImageVector）；内置向量图标请走官方 `GlassNavigationBar`，不要在本组件上叠加新特性。
+ *
  * [backdrop] is the page capture supplied by the caller; it is expected to already have the
  * wallpaper sources stacked underneath (see `rememberBackdropWithAppBackground`), which is what
  * keeps the glass correct over a custom background and over a dynamic wallpaper. Passing `null`

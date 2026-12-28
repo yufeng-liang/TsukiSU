@@ -50,7 +50,7 @@ import com.sukisu.ultra.data.script.PreparedScript
 import com.sukisu.ultra.data.script.ScriptParam
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
-import com.sukisu.ultra.ui.component.miuix.EditText
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
@@ -60,7 +60,6 @@ import com.sukisu.ultra.ui.util.rememberShellHighlight
 import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.InfiniteProgressIndicator
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.ScrollBehavior
@@ -75,6 +74,7 @@ import top.yukonga.miuix.kmp.blur.layerBackdrop
 
 
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -82,6 +82,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @Composable
 internal fun ScriptRunScreenMiuix(
@@ -246,17 +247,24 @@ private fun ParamsFormMiuix(state: ScriptRunUiState, prepared: PreparedScript, a
                 )
 
                 is ScriptParam.Text, is ScriptParam.Integer -> {
-                    EditText(
-                        title = param.label,
+                    val hintText = error?.let { paramErrorText(param, it) } ?: param.description
+                    // 复用官方 TextField（AppFloatingTextField 统一浮动标签样式与错误态）。
+                    AppFloatingTextField(
                         value = value,
                         onValueChange = { actions.onValueChange(param.key, it) },
-                        summary = error?.let { paramErrorText(param, it) } ?: param.description,
+                        label = param.label,
                         keyboardOptions = if (param is ScriptParam.Integer) {
                             KeyboardOptions(keyboardType = integerKeyboardType(param))
                         } else {
                             KeyboardOptions.Default
                         },
                         isError = error != null,
+                        supportingText = hintText?.takeIf { it.isNotBlank() }?.let { text ->
+                            { Text(text = text, style = MiuixTheme.textStyles.body2) }
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 8.dp),
                     )
                 }
             }
@@ -317,17 +325,9 @@ private fun TopBar(
             color = barColor,
             title = stringResource(R.string.script_run_title),
             navigationIcon = {
-                IconButton(onClick = onBack) {
-                    val layoutDirection = LocalLayoutDirection.current
-                    Icon(
-                        modifier = Modifier.graphicsLayer {
-                            if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                        },
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                        tint = colorScheme.onSurface,
-                        contentDescription = null,
-                    )
-                }
+                MiuixBackButton(onClick = onBack,
+                    tint = colorScheme.onSurface,
+                )
             },
             scrollBehavior = scrollBehavior
         )

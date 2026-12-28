@@ -1,4 +1,5 @@
 package com.sukisu.ultra.ai
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import com.sukisu.ultra.R
 
 import androidx.compose.foundation.background
@@ -271,7 +272,7 @@ fun AiQueuedMessagesPanelMiuix(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(12.dp))
+                            .squircleClip(12.dp)
                             .background(colorScheme.surfaceContainerHigh)
                             .padding(start = 10.dp, top = 4.dp, bottom = 4.dp, end = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,

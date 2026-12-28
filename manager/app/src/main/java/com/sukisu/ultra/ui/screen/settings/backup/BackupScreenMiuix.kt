@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.settings.backup
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -85,7 +86,6 @@ import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Scaffold
 import top.yukonga.miuix.kmp.basic.Slider
@@ -105,6 +105,7 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -113,7 +114,9 @@ import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import kotlin.math.roundToInt
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
+import top.yukonga.miuix.kmp.preference.SliderPreference
 /** 不可用的操作降到这个不透明度：还是那个颜色，但一眼看得出点不动。 */
 private const val DISABLED_ALPHA = 0.38f
 
@@ -160,45 +163,44 @@ fun BackupMiuix(
                                 stringResource(R.string.backup_title)
                             },
                             scrollBehavior = scrollBehavior,
+                            showAlternateButtons = state.selecting,
                             navigationIcon = {
-                                if (state.selecting) {
-                                    IconButton(onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                        actions.onClearSelection()
-                                    }) {
-                                        // 取消多选是「关掉这个模式」，用叉号；橡皮擦（Clear）是"把内容擦掉"，
-                                        // 放这里会被读成删除已选内容，跟旁边的删除按钮撞语义。
-                                        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1), contentDescription = null)
-                                    }
-                                } else {
-                                    IconButton(onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                        actions.onBack()
-                                    }) {
-                                        Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Back), contentDescription = null, tint = colorScheme.onBackground)
-                                    }
+                                MiuixBackButton(onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onBack()
+                                },
+                                    tint = colorScheme.onBackground,
+                                )
+                            },
+                            actions = {},
+                            alternateNavigationIcon = {
+                                TopBarIconButton(onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onClearSelection()
+                                }) {
+                                    // 取消多选是「关掉这个模式」，用叉号；橡皮擦（Clear）是"把内容擦掉"，
+                                    // 放这里会被读成删除已选内容，跟旁边的删除按钮撞语义。
+                                    Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1), contentDescription = stringResource(R.string.action_cancel_selection))
                                 }
                             },
-                            actions = {
-                                if (state.selecting) {
-                                    // 删除是这一栏唯一的操作，也是唯一不可逆的：用误差色而不是默认
-                                    // 的主题色，让"按下去东西就没了"这件事在做之前就看得出来。
-                                    //
-                                    // 自己画而不是用 TextButton：这个版本的 Miuix 只给了 Primary 那套
-                                    // textButtonColors，没有 error 变体，所以这里拿 Text 直接染成误差色。
-                                    IconButton(
-                                        onClick = {
-                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                            actions.onDeleteSelected()
-                                        },
-                                        enabled = state.selectedGroups.isNotEmpty() && !state.loading,
-                                    ) {
-                                        Icon(
-                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                                            contentDescription = stringResource(R.string.backup_selection_delete),
-                                            tint = colorScheme.error,
-                                        )
-                                    }
+                            alternateActions = {
+                                // 删除是这一栏唯一的操作，也是唯一不可逆的：用误差色而不是默认
+                                // 的主题色，让"按下去东西就没了"这件事在做之前就看得出来。
+                                //
+                                // 自己画而不是用 TextButton：这个版本的 Miuix 只给了 Primary 那套
+                                // textButtonColors，没有 error 变体，所以这里拿 Text 直接染成误差色。
+                                TopBarIconButton(
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                        actions.onDeleteSelected()
+                                    },
+                                    enabled = state.selectedGroups.isNotEmpty() && !state.loading,
+                                ) {
+                                    Icon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                                        contentDescription = stringResource(R.string.backup_selection_delete),
+                                        tint = colorScheme.error,
+                                    )
                                 }
                             },
                             bottomContent = {
@@ -500,7 +502,7 @@ private fun OriginTagMiuix(origin: BackupOrigin) {
         style = MiuixTheme.textStyles.footnote2,
         color = BackupOriginColors.onContainer(origin),
         modifier = Modifier
-            .clip(RoundedCornerShape(6.dp))
+            .squircleClip(6.dp)
             .background(BackupOriginColors.container(origin))
             .padding(horizontal = 6.dp, vertical = 2.dp),
     )
@@ -764,34 +766,19 @@ private fun RetentionSliderMiuix(
     summary: String? = null,
 ) {
     val dragging = remember(value) { mutableFloatStateOf(value.toFloat()) }
-    Column(modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(text = title, style = MiuixTheme.textStyles.body1)
-                summary?.let {
-                    Text(
-                        text = it,
-                        style = MiuixTheme.textStyles.footnote1,
-                        color = colorScheme.onSurfaceVariantSummary,
-                        modifier = Modifier.padding(top = 2.dp),
-                    )
-                }
-            }
-            Text(
-                text = stringResource(R.string.backup_retention_count, dragging.floatValue.roundToInt()),
-                style = MiuixTheme.textStyles.body2,
-                color = colorScheme.onSurfaceVariantSummary,
-            )
-        }
-        Slider(
-            value = dragging.floatValue,
-            onValueChange = { dragging.floatValue = it.roundToInt().toFloat() },
-            // 松手才落盘：拖动途中每个整数都写一次偏好项，等于把一次操作变成十几次磁盘写入。
-            onValueChangeFinished = { onCommit(dragging.floatValue.roundToInt()) },
-            valueRange = RetentionLimit.MIN.toFloat()..max.toFloat(),
-            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-        )
-    }
+    SliderPreference(
+        value = dragging.floatValue,
+        onValueChange = { dragging.floatValue = it.roundToInt().toFloat() },
+        // 松手才落盘：拖动途中每个整数都写一次偏好项，等于把一次操作变成十几次磁盘写入。
+        onValueChangeFinished = { onCommit(dragging.floatValue.roundToInt()) },
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
+        title = title,
+        summary = summary,
+        valueText = stringResource(R.string.backup_retention_count, dragging.floatValue.roundToInt()),
+        valueRange = RetentionLimit.MIN.toFloat()..max.toFloat(),
+        hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+        insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
+    )
 }
 
 /**

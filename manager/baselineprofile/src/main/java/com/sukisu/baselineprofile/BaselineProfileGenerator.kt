@@ -4,8 +4,9 @@
 // 早期版本用坐标比例点，换主题/换布局就会点空；现在改成按控件文本导航（Compose 的语义树对
 // uiautomator 是可见的，实测能按文本找到并点击），只有底栏这类没有独立文本热区的区域才用比例。
 //
-// 采集只做「读」操作：不点卸载、不改开关、不触发重启。唯一的例外是 AI 助手首次进入的
-// 免责声明——用户已明确要求把 AI 助手页纳入采集，所以遇到「同意并继续」会点掉再进页面。
+// 采集只做「读」操作：不点卸载、不改开关、不触发重启。仅有的例外是两处首次进入的免责声明：
+// AI 助手（用户已明确要求纳入采集，遇到「同意并继续」会点掉）与模块商店（不读完并承诺，
+// 按返回会直接退出商店页，商店与模块详情就采不到，所以遇到时会读到底并点「我已知晓」）。
 package com.sukisu.baselineprofile
 
 import androidx.benchmark.macro.MacrobenchmarkScope
@@ -97,8 +98,10 @@ class BaselineProfileGenerator {
                 // 「同意并继续」按钮才可点；直接点文字节点点到的是不可用的按钮，不会生效。
                 val consentBox = device.wait(Until.findObject(By.checkable(true)), 1_200)
                 if (consentBox != null) {
-                    consentBox.click()
-                    device.waitForIdle()
+                    runCatching {
+                        consentBox.click()
+                        device.waitForIdle()
+                    }
                     Thread.sleep(250)
                 }
                 if (clickText("同意并继续")) {
@@ -130,12 +133,28 @@ class BaselineProfileGenerator {
                 pressBack()
                 Thread.sleep(400)
             }
-            // 弹窗型设置项（不点任何选项，只把弹窗的组成/首帧带进 profile）
+            // 弹窗/下拉型设置项（不点任何选项，只把弹层的组成/首帧带进 profile）
             for (row in DIALOG_SETTINGS) {
                 if (!clickText(row)) continue
                 Thread.sleep(400)
                 pressBack()
                 Thread.sleep(300)
+            }
+
+            // 诊断与帮助 → 应用使用帮助：帮助页条目多、文本重，是常驻的新页面，纳入首帧与滚动
+            if (clickText("诊断与帮助")) {
+                Thread.sleep(700)
+                scrollPage(down = true, times = 1)
+                scrollPage(down = false, times = 1)
+                if (clickText("应用使用帮助")) {
+                    Thread.sleep(900)
+                    scrollPage(down = true, times = 2)
+                    scrollPage(down = false, times = 1)
+                    pressBack()
+                    Thread.sleep(400)
+                }
+                pressBack()
+                Thread.sleep(400)
             }
 
             // 模块：列表滚动 + 搜索页（搜索是独立页面，点进去就返回）
@@ -159,19 +178,27 @@ class BaselineProfileGenerator {
             pressBack()
             Thread.sleep(400)
 
-            // 设置 → 模块上传 → 模块商店 → 模块详情：商店链路也要覆盖。
-            // 商店要联网，失败就跳过，别让一次网络抖动把整次采集判死。
+            // 设置 → 模块上传 → 更多 → 打开模块商店 → 模块详情：商店链路也要覆盖。
+            // 商店入口从页面按钮收进了右上角「更多」菜单；商店要联网，失败就跳过，
+            // 别让一次网络抖动把整次采集判死。
             tapTab(3)
             if (clickText("模块上传")) {
                 Thread.sleep(700)
-                if (clickText("模块商店") || clickText("商店")) {
-                    Thread.sleep(1200)
-                    scrollPage(down = true, times = 2)
-                    device.click(device.displayWidth / 2, (device.displayHeight * 0.34f).toInt())
-                    Thread.sleep(900)
-                    scrollPage(down = true, times = 2)
-                    pressBack()
-                    Thread.sleep(400)
+                if (clickDesc("更多")) {
+                    Thread.sleep(500)
+                    if (clickText("打开模块商店")) {
+                        Thread.sleep(1200)
+                        acceptStoreDisclaimerIfShown()
+                        scrollPage(down = true, times = 2)
+                        device.click(device.displayWidth / 2, (device.displayHeight * 0.34f).toInt())
+                        Thread.sleep(900)
+                        scrollPage(down = true, times = 2)
+                        pressBack()
+                        Thread.sleep(400)
+                    } else {
+                        pressBack()
+                        Thread.sleep(300)
+                    }
                 }
                 pressBack()
                 Thread.sleep(400)
@@ -186,17 +213,42 @@ class BaselineProfileGenerator {
     /** 设置页里「点进去是一个独立页面」的项。 */
     private val SECONDARY_SETTINGS = listOf(
         "主题设置",
-        "主题商店",
         "备份与恢复",
         "模块上传",
         "模块与扩展",
         "Root 与安全",
-        "诊断与维护",
         "关于",
     )
 
-    /** 设置页里「点开是一个弹窗」的项，只打开再关掉。 */
+    /** 设置页里「点开是一个弹窗/下拉」的项，只打开再关掉。 */
     private val DIALOG_SETTINGS = listOf("界面风格", "语言")
+
+    /**
+     * 模块商店首次进入会弹免责声明：正文必须滚到底、「我已阅读并承诺自行承担上述风险」勾选框
+     * 才可点，「我已知晓」也要勾了才能点；不处理就按返回会被当成「不接受」直接退出商店页。
+     *
+     * 这里的处理只读、只勾承诺，不选任何源、不安装任何模块。
+     */
+    private fun MacrobenchmarkScope.acceptStoreDisclaimerIfShown() {
+        if (device.wait(Until.findObject(By.text("关于模块商店源")), 1_800) == null) return
+        val hint = By.text("滑到底部读完后才能勾选")
+        val cx = device.displayWidth / 2
+        val h = device.displayHeight
+        var tries = 0
+        while (device.findObject(hint) != null && tries < 12) {
+            // 在对话框内容区里上滑（40%–60% 高度落在弹窗内部，不会滑到背后的商店列表）
+            device.swipe(cx, (h * 0.60f).toInt(), cx, (h * 0.40f).toInt(), 20)
+            Thread.sleep(220)
+            tries++
+        }
+        if (clickText("我已阅读并承诺自行承担上述风险")) {
+            device.waitForIdle()
+            Thread.sleep(250)
+        }
+        clickText("我已知晓")
+        Thread.sleep(700)
+        device.waitForIdle()
+    }
 
     /**
      * 底栏四个 tab 的文案，按资源名从被测 app 里取（home / superuser / module / settings），
@@ -218,9 +270,11 @@ class BaselineProfileGenerator {
         val node = device.wait(Until.findObject(By.desc(text)), timeoutMs)
             ?: device.wait(Until.findObject(By.descContains(text)), timeoutMs)
             ?: return false
-        node.click()
-        device.waitForIdle()
-        return true
+        return runCatching {
+            node.click()
+            device.waitForIdle()
+            true
+        }.getOrDefault(false)
     }
 
     /** 按文本点一个控件，找不到就返回 false（不阻塞本轮采集）。 */
@@ -228,9 +282,11 @@ class BaselineProfileGenerator {
         val node = device.wait(Until.findObject(By.text(text)), timeoutMs)
             ?: device.wait(Until.findObject(By.textContains(text)), timeoutMs)
             ?: return false
-        node.click()
-        device.waitForIdle()
-        return true
+        return runCatching {
+            node.click()
+            device.waitForIdle()
+            true
+        }.getOrDefault(false)
     }
 
     /**
@@ -257,33 +313,62 @@ class BaselineProfileGenerator {
         val w = device.displayWidth
         val h = device.displayHeight
 
-        // Miuix 下选中项也会显示文字，Material 下只有选中项显示文字；
-        // 命中文字节点就直接点它（这是最准的目标）。
+        // 无障碍节点在页面重绘/转场后可能立刻失效（UiObject2 抛 StaleObjectException）。
+        // 采集路径很长，任何一次读取 bounds 抖动都不该把整轮采集判死：每一步都 runCatching，
+        // 拿不到就退回下一级兜底（图标节点 → 底栏热区 → 比例坐标）。
+        // 底栏每个 tab 的图标都有 contentDescription（文案与 label 相同），比按文字找可靠：
+        // Material 下未选中 tab 只显示图标不显示文字，且选中项是个宽胶囊，按比例坐标点边缘会点空。
         if (label != null) {
-            val node = device.findObjects(By.text(label))
-                .filter { it.visibleBounds.top > h * 0.85f }
-                .maxByOrNull { it.visibleBounds.top }
+            val node = runCatching {
+                val bottomTop = h * 0.85f
+                val byDesc = device.findObjects(By.desc(label))
+                    .filter { it.visibleBounds.top > bottomTop }
+                    .maxByOrNull { it.visibleBounds.top }
+                byDesc ?: device.findObjects(By.text(label))
+                    .filter { it.visibleBounds.top > bottomTop }
+                    .maxByOrNull { it.visibleBounds.top }
+            }.getOrNull()
             if (node != null) {
-                node.click()
+                val clicked = runCatching {
+                    val b = node.visibleBounds
+                    device.click(b.centerX(), b.centerY())
+                    device.waitForIdle()
+                    true
+                }.getOrDefault(false)
+                if (clicked) {
+                    Thread.sleep(250)
+                    return
+                }
+            }
+        }
+
+        // 底栏热区：可点击、贴近屏幕底部（兼容悬浮底栏，其底边可能离屏幕底还有一小段距离）。
+        val items = runCatching {
+            device.findObjects(By.clickable(true))
+                .filter {
+                    val b = it.visibleBounds
+                    b.bottom >= h * 0.86f && b.height() < h * 0.12f && b.width() < w * 0.45f
+                }
+                .sortedBy { it.visibleBounds.left }
+        }.getOrDefault(emptyList())
+        val target = items.getOrNull(index)
+        if (target != null && items.size >= 4) {
+            val clicked = runCatching {
+                val b = target.visibleBounds
+                device.click(b.centerX(), b.centerY())
                 device.waitForIdle()
+                true
+            }.getOrDefault(false)
+            if (clicked) {
+                Thread.sleep(250)
                 return
             }
         }
 
-        // 底栏热区：可点击、且底边贴着屏幕最下方（排除 FAB 这类悬在底部的按钮）。
-        val items = device.findObjects(By.clickable(true))
-            .filter { it.visibleBounds.bottom >= h * 0.96f && it.visibleBounds.height() < h * 0.12f }
-            .sortedBy { it.visibleBounds.left }
-        val target = items.getOrNull(index)
-        if (target != null && items.size >= 4) {
-            val b = target.visibleBounds
-            device.click(b.centerX(), b.centerY())
-            device.waitForIdle()
-            return
-        }
-
-        val xs = floatArrayOf(0.19f, 0.40f, 0.60f, 0.81f)
-        device.click((w * xs[index]).toInt(), (h * 0.947f).toInt())
+        // 比例兜底：Material 悬浮底栏 4 个 tab 的图标中心约在 0.19 / 0.45 / 0.655 / 0.865 宽处，
+        // 纵向取底栏中心（0.929h），避开手势区与节点边缘。
+        val xs = floatArrayOf(0.19f, 0.45f, 0.655f, 0.865f)
+        device.click((w * xs[index]).toInt(), (h * 0.929f).toInt())
         device.waitForIdle()
         Thread.sleep(350)
     }
@@ -292,7 +377,11 @@ class BaselineProfileGenerator {
     private fun MacrobenchmarkScope.isBottomLabelVisible(label: String): Boolean {
         val h = device.displayHeight
         if (!device.wait(Until.hasObject(By.text(label)), 1_500)) return false
-        return device.findObjects(By.text(label)).any { it.visibleBounds.top > h * 0.85f }
+        // 节点刚查到就可能因为重组 / 转场失效，读取 bounds 时抛 StaleObjectException
+        // 只当作「这次没确认到」，交给 tapTab 重试，不能把整轮采集打断。
+        return runCatching {
+            device.findObjects(By.text(label)).any { it.visibleBounds.top > h * 0.85f }
+        }.getOrDefault(false)
     }
 
     private fun MacrobenchmarkScope.scrollPage(down: Boolean, times: Int = 1) {

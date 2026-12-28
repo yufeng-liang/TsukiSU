@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.colorpalette
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.annotation.SuppressLint
 import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
@@ -711,7 +712,7 @@ private fun MiuixPreviewHeroCard(spec: ThemePreviewSpec) {
         modifier = Modifier
             .fillMaxWidth()
             .height(168.dp)
-            .clip(RoundedCornerShape(CardDefaults.CornerRadius))
+            .squircleClip(CardDefaults.CornerRadius)
             .then(
                 if (cardImagePainter != null) {
                     Modifier.drawPainterCover(cardImagePainter)

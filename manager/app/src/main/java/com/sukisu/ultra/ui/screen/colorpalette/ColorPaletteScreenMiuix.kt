@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.colorpalette
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -149,7 +150,6 @@ import top.yukonga.miuix.kmp.basic.BasicComponent
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.HorizontalDivider
 import top.yukonga.miuix.kmp.basic.Icon
-import top.yukonga.miuix.kmp.basic.IconButton
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
 import top.yukonga.miuix.kmp.basic.Slider
 import top.yukonga.miuix.kmp.basic.SliderDefaults
@@ -171,6 +171,8 @@ import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.preference.ArrowPreference
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
+import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
+import top.yukonga.miuix.kmp.preference.SliderPreference
 import top.yukonga.miuix.kmp.preference.SwitchPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -179,6 +181,7 @@ import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 
 @SuppressLint("ConfigurationScreenWidthHeight")
 @Composable
@@ -388,19 +391,10 @@ fun ColorPaletteScreenMiuix(
                     color = barColor,
                     title = customText(CustomTextKey.PAGE_APPEARANCE),
                     navigationIcon = {
-                        IconButton(
-                            onClick = actions.onBack
-                        ) {
-                            val layoutDirection = LocalLayoutDirection.current
-                            Icon(
-                                modifier = Modifier.graphicsLayer {
-                                    if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                                },
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Back),
-                                contentDescription = null,
-                                tint = colorScheme.onBackground
-                            )
-                        }
+                        MiuixBackButton(
+                            onClick = actions.onBack,
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     scrollBehavior = scrollBehavior,
                 )
@@ -996,7 +990,7 @@ fun ColorPaletteScreenMiuix(
                                             modifier = Modifier
                                                 .padding(end = 8.dp)
                                                 .size(28.dp)
-                                                .clip(RoundedCornerShape(8.dp)),
+                                                .squircleClip(8.dp),
                                         )
                                     },
                                     onClick = actions.onOpenAppIcon,
@@ -1728,6 +1722,22 @@ fun ColorPaletteScreenMiuix(
                             )
                         }
                         HorizontalDivider()
+                        SwitchPreference(
+                            title = stringResource(id = R.string.settings_smooth_corners),
+                            summary = stringResource(id = R.string.settings_smooth_corners_summary),
+                            startAction = {
+                                Icon(
+                                    Icons.Rounded.AspectRatio,
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = stringResource(id = R.string.settings_smooth_corners),
+                                    tint = colorScheme.onBackground
+                                )
+                            },
+                            checked = uiState.smoothCorners,
+                            onCheckedChange = {
+                                actions.onSetSmoothCorners(it)
+                            }
+                        )
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                             SwitchPreference(
                                 title = stringResource(id = R.string.settings_enable_blur),
@@ -1875,7 +1885,7 @@ fun ColorPaletteScreenMiuix(
 
 
                         var sliderValue by remember(state.pageScale) { mutableFloatStateOf(state.pageScale) }
-                        ArrowPreference(
+                        SliderPreference(
                             title = stringResource(id = R.string.settings_page_scale),
                             summary = stringResource(id = R.string.settings_page_scale_summary),
                             startAction = {
@@ -1886,30 +1896,21 @@ fun ColorPaletteScreenMiuix(
                                     tint = colorScheme.onBackground
                                 )
                             },
-                            endActions = {
-                                Text(
-                                    text = "${(sliderValue * 100).toInt()}%",
-                                    color = colorScheme.onSurfaceVariantActions,
-                                )
+                            value = sliderValue,
+                            onValueChange = {
+                                sliderValue = it
                             },
+                            onValueChangeFinished = {
+                                actions.onSetPageScale(sliderValue)
+                            },
+                            valueRange = 0.8f..1.1f,
+                            valueText = "${(sliderValue * 100).toInt()}%",
+                            showKeyPoints = true,
+                            keyPoints = listOf(0.8f, 0.9f, 1f, 1.1f),
+                            magnetThreshold = 0.01f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                             onClick = { showScaleDialog.value = !showScaleDialog.value },
                             holdDownState = showScaleDialog.value,
-                            bottomAction = {
-                                Slider(
-                                    value = sliderValue,
-                                    onValueChange = {
-                                        sliderValue = it
-                                    },
-                                    onValueChangeFinished = {
-                                        actions.onSetPageScale(sliderValue)
-                                    },
-                                    valueRange = 0.8f..1.1f,
-                                    showKeyPoints = true,
-                                    keyPoints = listOf(0.8f, 0.9f, 1f, 1.1f),
-                                    magnetThreshold = 0.01f,
-                                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                )
-                            },
                         )
                         ScaleDialog(
                             show = showScaleDialog.value,
@@ -1969,7 +1970,7 @@ fun ColorPaletteScreenMiuix(
                             Column {
                                 HorizontalDivider()
                         var linesValue by remember(state.moduleDescriptionMaxLines) { mutableIntStateOf(state.moduleDescriptionMaxLines) }
-                        BasicComponent(
+                        SliderPreference(
                             title = stringResource(id = R.string.settings_module_description_max_lines),
                             summary = stringResource(id = R.string.settings_module_description_max_lines_summary),
                             startAction = {
@@ -1980,28 +1981,19 @@ fun ColorPaletteScreenMiuix(
                                     tint = colorScheme.onBackground
                                 )
                             },
-                            endActions = {
-                                Text(
-                                    text = "$linesValue " + stringResource(R.string.unit_lines),
-                                    color = colorScheme.onSurfaceVariantActions,
-                                )
+                            value = linesValue.toFloat(),
+                            onValueChange = {
+                                linesValue = it.roundToInt()
                             },
-                            bottomAction = {
-                                Slider(
-                                    value = linesValue.toFloat(),
-                                    onValueChange = {
-                                        linesValue = it.roundToInt()
-                                    },
-                                    onValueChangeFinished = {
-                                        actions.onSetModuleDescriptionMaxLines(linesValue)
-                                    },
-                                    valueRange = 1f..5f,
-                                    showKeyPoints = true,
-                                    keyPoints = listOf(1f, 2f, 3f, 4f, 5f),
-                                    magnetThreshold = 0.25f,
-                                    hapticEffect = SliderDefaults.SliderHapticEffect.Step,
-                                )
+                            onValueChangeFinished = {
+                                actions.onSetModuleDescriptionMaxLines(linesValue)
                             },
+                            valueText = "$linesValue " + stringResource(R.string.unit_lines),
+                            valueRange = 1f..5f,
+                            showKeyPoints = true,
+                            keyPoints = listOf(1f, 2f, 3f, 4f, 5f),
+                            magnetThreshold = 0.25f,
+                            hapticEffect = SliderDefaults.SliderHapticEffect.Step,
                         )
                             }
                         }
@@ -2451,7 +2443,7 @@ private fun MiuixCategoryTile(
     Column(
         modifier = modifier
             .height(48.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .squircleClip(14.dp)
             .background(background)
             .selectable(
                 selected = selected,
@@ -2515,43 +2507,29 @@ private fun MiuixBackgroundSliderSection(
     startLabel: String? = null,
     endLabel: String? = null,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp)
-    ) {
-        Text(
-            text = title,
-            style = MiuixTheme.textStyles.body1,
-            fontWeight = FontWeight.Medium,
-            color = colorScheme.onSurface
-        )
-        Text(
-            text = summary,
-            style = MiuixTheme.textStyles.footnote1,
-            color = colorScheme.onSurfaceVariantSummary
-        )
-        Spacer(Modifier.height(8.dp))
-        Slider(
-            value = value,
-            onValueChange = onValueChange,
-            onValueChangeFinished = onValueChangeFinished,
-            valueRange = valueRange,
-        )
-        if (startLabel != null && endLabel != null) {
-            Row(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = startLabel,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colorScheme.onSurfaceVariantSummary
-                )
-                Spacer(Modifier.weight(1f))
-                Text(
-                    text = endLabel,
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colorScheme.onSurfaceVariantSummary
-                )
+    SliderPreference(
+        title = title,
+        summary = summary,
+        value = value,
+        onValueChange = onValueChange,
+        onValueChangeFinished = onValueChangeFinished,
+        valueRange = valueRange,
+        bottomAction = if (startLabel != null && endLabel != null) {
+            {
+                Row(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = startLabel,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary
+                    )
+                    Spacer(Modifier.weight(1f))
+                    Text(
+                        text = endLabel,
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.onSurfaceVariantSummary
+                    )
+                }
             }
-        }
-    }
+        } else null,
+    )
 }

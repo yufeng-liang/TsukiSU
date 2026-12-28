@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.component.markdown
 
+import top.yukonga.miuix.kmp.squircle.squircleBackground
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 
 import androidx.compose.foundation.background
@@ -396,7 +397,7 @@ private fun DocumentBlock(
                 formatted.copy(fontFamily = FontFamily.Monospace, fontSize = 13.sp, lineHeight = 20.sp),
                 blockModifier
                     .fillMaxWidth()
-                    .background(renderer.palette.inset, RoundedCornerShape(10.dp))
+                    .squircleBackground(renderer.palette.inset, 10.dp)
                     .horizontalScroll(scroll, enabled = overflows)
                     .padding(16.dp),
                 preserveWhitespace = true,

@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.screen.susfs.component.miuix
 
+import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.annotation.SuppressLint
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -167,7 +168,7 @@ fun FeatureStatusCardMiuix(
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .squircleClip(8.dp)
                         .background(
                             when {
                                 feature.isEnabled -> colorScheme.primaryContainer
