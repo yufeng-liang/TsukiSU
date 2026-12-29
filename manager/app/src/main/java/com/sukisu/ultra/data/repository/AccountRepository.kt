@@ -40,12 +40,16 @@ import com.sukisu.ultra.data.model.ThemeCommentCreatedResponse
 import com.sukisu.ultra.data.model.ThemeCommentsResponse
 import com.sukisu.ultra.data.security.AccountTokenStore
 import com.sukisu.ultra.data.backup.runCatchingCancellable
+import com.sukisu.ultra.data.network.DownloadLimitExceededException
+import com.sukisu.ultra.data.network.ResumableDownload
 import com.sukisu.ultra.ksuApp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -978,52 +982,58 @@ class AccountRepository(
         return File(appContext.cacheDir, "theme_store/edit/$safe").apply { mkdirs() }
     }
 
-    private fun downloadToFile(
+    private suspend fun downloadToFile(
         session: AccountSession,
         url: String,
         directory: File,
         filename: String,
     ): File {
-        val request = Request.Builder()
-            .url(url)
-            .header("Authorization", "Bearer ${session.token}")
-            .header(CSRF_HEADER, CSRF_VALUE)
-            .get()
-            .build()
-        client.newCall(request).execute().use { response ->
-            if (response.code == 401) {
-                removeSession(session.baseUrl)
-                throw IOException(appContext.getString(R.string.account_session_expired))
-            }
-            if (!response.isSuccessful) {
-                throw IOException(parseError(response.body.string(), response.code))
-            }
-            val file = File(directory, filename)
-            try {
-                response.body.byteStream().use { input ->
-                    file.outputStream().use { output ->
-                        val chunk = ByteArray(64 * 1024)
-                        var copied = 0L
-                        while (true) {
-                            val read = input.read(chunk)
-                            if (read < 0) break
-                            if (copied > MAX_ACCOUNT_DOWNLOAD_BYTES - read) {
-                                throw IOException(
-                                    "download exceeds ${MAX_ACCOUNT_DOWNLOAD_BYTES / (1024 * 1024)} MiB",
-                                )
-                            }
-                            output.write(chunk, 0, read)
-                            copied += read
-                        }
+        directory.mkdirs()
+        ResumableDownload.cleanupStale(directory, 7L * 24 * 60 * 60 * 1000)
+        val file = File(directory, filename)
+        val part = File(directory, "$filename.part")
+        val result = try {
+            ResumableDownload.downloadToPart(
+                client = client,
+                partFile = part,
+                maxBytes = MAX_ACCOUNT_DOWNLOAD_BYTES,
+                requestBuilder = {
+                    Request.Builder()
+                        .url(url)
+                        .header("Authorization", "Bearer ${session.token}")
+                        .header(CSRF_HEADER, CSRF_VALUE)
+                        .get()
+                        .build()
+                },
+                checkActive = { coroutineContext.ensureActive() },
+                onNonSuccess = { code, body ->
+                    if (code == 401) {
+                        removeSession(session.baseUrl)
+                        IOException(appContext.getString(R.string.account_session_expired))
+                    } else {
+                        IOException(parseError(body, code))
                     }
+                },
+            )
+        } catch (e: DownloadLimitExceededException) {
+            throw IOException("download exceeds ${MAX_ACCOUNT_DOWNLOAD_BYTES / (1024 * 1024)} MiB")
+        }
+        val downloaded = result.file
+        if (file.exists() && !file.delete()) {
+            throw IOException("unable to replace cached file: $filename")
+        }
+        if (!downloaded.renameTo(file)) {
+            try {
+                downloaded.inputStream().use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
                 }
-            } catch (e: Throwable) {
-                // 拷贝失败/超限：删掉半截文件，别在缓存里留一个装了一半的包。
-                runCatching { file.delete() }
+                downloaded.delete()
+            } catch (e: IOException) {
+                file.delete()
                 throw e
             }
-            return file
         }
+        return file
     }
 
     suspend fun logout(baseUrl: String): Result<Unit> = withContext(Dispatchers.IO) {

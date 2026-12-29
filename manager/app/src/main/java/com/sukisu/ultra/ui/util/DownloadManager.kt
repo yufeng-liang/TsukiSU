@@ -92,6 +92,8 @@ object DownloadManager {
         onCompleted: ((Uri) -> Unit)? = null,
         onFailed: ((DownloadState) -> Unit)? = null,
         expected: ExpectedFile? = null,
+        /** 未校验下载的续传标识：候选代理变化时保持同一份 `.part` 能接着下。 */
+        resumeKey: String? = null,
         /** 这个候选所属的代理基址（直连为 null）；服务层据此授权，不再重新读远程清单。 */
         proxyBase: String? = null,
         /** 失败时是否弹通知。一条候选链只有最后一条该弹。 */
@@ -164,6 +166,9 @@ object DownloadManager {
             if (expected != null) {
                 putExtra(DownloadService.EXTRA_EXPECTED_SIZE, expected.size)
                 putExtra(DownloadService.EXTRA_EXPECTED_SHA256, expected.sha256)
+            }
+            if (!resumeKey.isNullOrBlank()) {
+                putExtra(DownloadService.EXTRA_RESUME_KEY, resumeKey)
             }
             if (maxBytes != null) {
                 putExtra(DownloadService.EXTRA_MAX_BYTES, maxBytes)

@@ -4,6 +4,8 @@ import com.sukisu.ultra.ai.api.*
 
 import android.net.Uri
 import com.sukisu.ultra.Natives
+import com.sukisu.ultra.data.network.DownloadLimitExceededException
+import com.sukisu.ultra.data.network.ResumableDownload
 import com.sukisu.ultra.data.registry.ExpectedFile
 import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.data.repository.ModuleRepoRepositoryImpl
@@ -26,7 +28,7 @@ import kotlinx.serialization.json.put
 import okhttp3.Request
 import okhttp3.Response
 import java.io.File
-import java.net.URI
+import java.io.IOException
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -254,72 +256,73 @@ object AiModuleController {
             .replace(Regex("[^A-Za-z0-9._-]"), "_")
             .take(80)
             .ifBlank { "module.zip" }
-        val file = File(ksuApp.cacheDir, "ai-module-${System.currentTimeMillis()}-$safeName")
-        // 关掉自动跟随，手动逐跳复核重定向目标：每一跳都必须是 GitHub 自有域名，
-        // 防止原始 URL 校验通过后被 302 带到第三方主机。
-        val client = ksuApp.okhttpClient.newBuilder().followRedirects(false).build()
-        var currentUrl = asset.url
-        var hops = 0
-        var response: Response? = null
-        try {
-            while (true) {
-                val request = Request.Builder()
-                    .url(currentUrl)
-                    .header("User-Agent", "SukiSU-Manager-AI/1.0")
-                    .build()
-                response = client.newCall(request).execute()
-                val code = response.code
-                if (code in 301..308) {
-                    val location = response.header("Location")
-                    response.close()
-                    response = null
-                    require(!location.isNullOrBlank()) { "Redirect to an empty location" }
-                    val next = URI(currentUrl).resolve(location).toString()
-                    require(isAllowedGithubUrl(next)) {
-                        "Redirect target host is not a GitHub host: $next"
-                    }
-                    currentUrl = next
-                    hops++
-                    require(hops <= MAX_REDIRECTS) { "Too many redirects" }
-                    continue
+        // 每一跳（包括自动跟随的重定向）都经过网络拦截器复核，只允许 GitHub 自有 https 域名，
+        // 防止原始 URL 校验通过后被 302 带到第三方主机；Range/If-Range 由统一下载助手处理。
+        val client = ksuApp.okhttpClient.newBuilder()
+            .followRedirects(true)
+            .addNetworkInterceptor { chain ->
+                val request = chain.request()
+                if (!isAllowedGithubUrl(request.url.toString())) {
+                    // 必须抛 IOException：网络拦截器跑在 OkHttp 线程，其它异常会逃出异步回调线程。
+                    throw IOException("Redirect target host is not a GitHub host: ${request.url}")
                 }
-                if (!response.isSuccessful) throw IllegalStateException("HTTP $code")
-                val body = requireNotNull(response.body) { "Empty response body" }
-                val total = if (asset.size > 0) asset.size else body.contentLength()
-                var copied = 0L
-                var lastPercent = -1
-                body.byteStream().use { input ->
-                    file.outputStream().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            currentCoroutineContext().ensureActive()
-                            val read = input.read(buffer)
-                            if (read == -1) break
-                            copied += read
-                            check(copied <= MAX_MODULE_BYTES) { "Module ZIP exceeds 256 MB" }
-                            output.write(buffer, 0, read)
-                            if (total > 0) {
-                                val percent = ((copied * 100) / total).toInt().coerceIn(0, 100)
-                                if (percent >= lastPercent + 2 || copied == total) {
-                                    onProgress("Downloading ${asset.name}… $percent%")
-                                    lastPercent = percent
-                                }
-                            }
+                chain.proceed(request)
+            }
+            .build()
+        val resumeDir = File(ksuApp.cacheDir, "ai_module_resume")
+        ResumableDownload.cleanupStale(resumeDir, 7L * 24 * 60 * 60 * 1000)
+        val part = ResumableDownload.partFile(resumeDir, "ai-github|${asset.url}")
+        var lastPercent = -1
+        val result = try {
+            ResumableDownload.downloadToPart(
+                client = client,
+                partFile = part,
+                maxBytes = MAX_MODULE_BYTES,
+                requestBuilder = {
+                    Request.Builder()
+                        .url(asset.url)
+                        .header("User-Agent", "SukiSU-Manager-AI/1.0")
+                        .build()
+                },
+                onProgress = { downloaded, contentLength ->
+                    val total = if (asset.size > 0) asset.size.toLong() else contentLength
+                    if (total > 0) {
+                        val percent = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
+                        if (percent >= lastPercent + 2 || downloaded == total) {
+                            onProgress("Downloading ${asset.name}… $percent%")
+                            lastPercent = percent
                         }
                     }
-                }
-                if (asset.size > 0 && copied != asset.size) {
-                    throw IllegalStateException("Size mismatch: expected ${asset.size}, got $copied")
-                }
-                break
-            }
-            file
-        } catch (error: Throwable) {
-            file.delete()
-            throw error
-        } finally {
-            response?.close()
+                },
+                checkActive = { currentCoroutineContext().ensureActive() },
+                validateResponse = { response ->
+                    if (!isAllowedGithubUrl(response.request.url.toString())) {
+                        throw IOException("Redirect target host is not a GitHub host: ${response.request.url}")
+                    }
+                },
+                onNonSuccess = { code, _ -> IllegalStateException("HTTP $code") },
+            )
+        } catch (e: DownloadLimitExceededException) {
+            throw IllegalStateException("Module ZIP exceeds 256 MB")
         }
+        val downloaded = result.file
+        if (asset.size > 0 && downloaded.length() != asset.size.toLong()) {
+            downloaded.delete()
+            throw IllegalStateException("Size mismatch: expected ${asset.size}, got ${downloaded.length()}")
+        }
+        val file = File(ksuApp.cacheDir, "ai-module-${System.currentTimeMillis()}-$safeName")
+        if (!downloaded.renameTo(file)) {
+            try {
+                downloaded.inputStream().use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                }
+                downloaded.delete()
+            } catch (error: Throwable) {
+                file.delete()
+                throw error
+            }
+        }
+        file
     }
 
     /** 逐跳复核：只放行 https 且属于 GitHub 自有域名的地址。 */
@@ -330,6 +333,5 @@ object AiModuleController {
     }
 
     private val SHA256_HEX = Regex("[0-9a-fA-F]{64}")
-    private const val MAX_REDIRECTS = 5
     private const val MAX_MODULE_BYTES = 256L * 1024 * 1024
 }

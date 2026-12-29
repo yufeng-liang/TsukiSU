@@ -2,6 +2,8 @@ package com.sukisu.ultra.data.column
 
 import com.sukisu.ultra.data.backup.sha256Hex
 import com.sukisu.ultra.data.model.RepoColumnKeybox
+import com.sukisu.ultra.data.network.DownloadLimitExceededException
+import com.sukisu.ultra.data.network.ResumableDownload
 import com.sukisu.ultra.data.proxy.GithubProxyRouter
 import com.sukisu.ultra.data.proxy.ProxyEntry
 import com.sukisu.ultra.data.proxy.ProxyRuntime
@@ -17,6 +19,7 @@ import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
@@ -128,12 +131,15 @@ class ColumnKeyboxFetcher(
         if (!hasAnyNetwork(ksuApp)) {
             throw IOException("当前没有可用网络，无法自动获取密钥材料")
         }
+        val resumeDir = File(ksuApp.cacheDir, "keybox_resume")
+        ResumableDownload.cleanupStale(resumeDir, 7L * 24 * 60 * 60 * 1000)
+        val partFile = ResumableDownload.partFile(resumeDir, "keybox-auto|$MEOW_KEYBOX_URL")
         val (candidates, proxies) = downloadCandidates(MEOW_KEYBOX_URL)
         var lastError: Exception? = null
         for (candidate in candidates) {
             val proxied = ProxyUrl.entryOf(candidate, proxies)
             val raw = try {
-                fetchRaw(candidate)
+                fetchRaw(candidate, partFile)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -220,20 +226,26 @@ class ColumnKeyboxFetcher(
     }
 
     /** 原始体的取回，上限比 keybox 本身宽松（解码前是混淆文本）。 */
-    private suspend fun fetchRaw(url: String): ByteArray {
-        return call(url).use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("下载密钥源失败：HTTP ${response.code}")
-            }
-            if (!response.request.url.isHttps) {
-                throw IOException("密钥地址被重定向到非 https 地址，已拒绝：${response.request.url}")
-            }
-            val body = response.peekBody(MAX_MEOW_RAW_BYTES + 1).bytes()
-            if (body.size > MAX_MEOW_RAW_BYTES) {
-                throw IOException("密钥源响应超过 4 MiB，拒绝下载")
-            }
-            body
+    private suspend fun fetchRaw(url: String, partFile: File): ByteArray {
+        val result = try {
+            ResumableDownload.downloadToPart(
+                client = client,
+                partFile = partFile,
+                maxBytes = MAX_MEOW_RAW_BYTES,
+                requestBuilder = { Request.Builder().url(url).build() },
+                validateResponse = { response ->
+                    if (!response.request.url.isHttps) {
+                        throw IOException("密钥地址被重定向到非 https 地址，已拒绝：${response.request.url}")
+                    }
+                },
+                onNonSuccess = { code, _ -> IOException("下载密钥源失败：HTTP $code") },
+            )
+        } catch (e: DownloadLimitExceededException) {
+            throw IOException("密钥源响应超过 4 MiB，拒绝下载")
         }
+        val bytes = result.file.readBytes()
+        result.file.delete()
+        return bytes
     }
 
     private suspend fun download(keybox: RepoColumnKeybox): String {
@@ -253,6 +265,10 @@ class ColumnKeyboxFetcher(
             throw IOException("当前没有可用网络，无法下载密钥材料")
         }
 
+        val resumeDir = File(ksuApp.cacheDir, "keybox_resume")
+        ResumableDownload.cleanupStale(resumeDir, 7L * 24 * 60 * 60 * 1000)
+        val partFile = ResumableDownload.partFile(resumeDir, "keybox|$url")
+
         // 候选顺序：粘性代理 → 其余代理 → 直连。keybox 地址通常不在 GitHub Release 白名单里，
         // 这时路由只返回原始地址，行为与以前完全一致。
         val (candidates, proxies) = downloadCandidates(url)
@@ -260,7 +276,7 @@ class ColumnKeyboxFetcher(
         for (candidate in candidates) {
             val proxied = ProxyUrl.entryOf(candidate, proxies)
             val bytes = try {
-                fetchBytes(candidate)
+                fetchBytes(candidate, partFile)
             } catch (e: CancellationException) {
                 // 取消不是失败：继续往上抛，否则向导里的「停止」再也停不下来。
                 throw e
@@ -307,26 +323,26 @@ class ColumnKeyboxFetcher(
     }
 
     /** 单个候选地址的一次取回；体积上限与 https 强制都在这里兜住。 */
-    private suspend fun fetchBytes(url: String): ByteArray {
-        return call(url).use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("下载密钥材料失败：HTTP ${response.code}")
-            }
-            // 只允许 https：重定向可能把请求带到 http，这种降级不能接受。
-            if (!response.request.url.isHttps) {
-                throw IOException("密钥地址被重定向到非 https 地址，已拒绝：${response.request.url}")
-            }
-            // 先看响应声明的长度，能省掉一次「读到 1 MiB 才发现超限」的流量。
-            val declared = response.body.contentLength()
-            if (declared > MAX_KEYBOX_BYTES) {
-                throw IOException("密钥材料超过 1 MiB（声明 $declared 字节），拒绝下载")
-            }
-            // peekBody 只多取 1 字节用来判断有没有超限，绝不整份读进内存。
-            val body = response.peekBody(MAX_KEYBOX_BYTES + 1).bytes()
-            if (body.size > MAX_KEYBOX_BYTES) {
-                throw IOException("密钥材料超过 1 MiB，拒绝下载")
-            }
-            body
+    private suspend fun fetchBytes(url: String, partFile: File): ByteArray {
+        val result = try {
+            ResumableDownload.downloadToPart(
+                client = client,
+                partFile = partFile,
+                maxBytes = MAX_KEYBOX_BYTES,
+                requestBuilder = { Request.Builder().url(url).build() },
+                validateResponse = { response ->
+                    // 只允许 https：重定向可能把请求带到 http，这种降级不能接受。
+                    if (!response.request.url.isHttps) {
+                        throw IOException("密钥地址被重定向到非 https 地址，已拒绝：${response.request.url}")
+                    }
+                },
+                onNonSuccess = { code, _ -> IOException("下载密钥材料失败：HTTP $code") },
+            )
+        } catch (e: DownloadLimitExceededException) {
+            throw IOException("密钥材料超过 1 MiB，拒绝下载")
         }
+        val bytes = result.file.readBytes()
+        result.file.delete()
+        return bytes
     }
 }

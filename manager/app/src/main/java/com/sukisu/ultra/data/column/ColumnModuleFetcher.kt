@@ -3,6 +3,8 @@ package com.sukisu.ultra.data.column
 import android.net.Uri
 import android.util.Log
 import com.sukisu.ultra.data.model.RepoColumnStep
+import com.sukisu.ultra.data.network.DownloadLimitExceededException
+import com.sukisu.ultra.data.network.ResumableDownload
 import com.sukisu.ultra.data.proxy.GithubProxyRouter
 import com.sukisu.ultra.data.proxy.ProxyEntry
 import com.sukisu.ultra.data.proxy.ProxyMode
@@ -450,6 +452,7 @@ class ColumnModuleFetcher(
         if (dir == null || (!dir.isDirectory && !dir.mkdirs())) {
             throw ColumnFetchException("无法创建下载目录：${destination.parentFile?.absolutePath ?: "（未知）"}")
         }
+        ResumableDownload.cleanupStale(dir, 7L * 24 * 60 * 60 * 1000)
 
         val (candidates, proxies) = downloadCandidates(url, verifiable = expectedSha256.isNotEmpty())
         var lastError: Exception? = null
@@ -510,54 +513,44 @@ class ColumnModuleFetcher(
         return candidates to proxies
     }
 
-    /** 单个候选地址的一次完整下载尝试；失败时自己清掉 `.part`，不留半截文件。 */
+    /** 单个候选地址的一次下载尝试；网络中断保留 `.part`，校验失败/超限才删除。 */
     private suspend fun downloadOne(repo: String, url: String, destination: File, expectedSha256: String) {
         val dir = destination.parentFile
             ?: throw ColumnFetchException("下载目录不可用：${destination.absolutePath}")
         val temp = File(dir, destination.name + ".part")
-        temp.delete()
-        val digest = MessageDigest.getInstance("SHA-256")
-        var total = 0L
+
+        guarded(repo, "下载模块包") {
+            try {
+                ResumableDownload.downloadToPart(
+                    client = downloadClient,
+                    partFile = temp,
+                    maxBytes = MAX_MODULE_BYTES,
+                    requestBuilder = { Request.Builder().url(url).build() },
+                    validateResponse = { response ->
+                        // 重定向后也必须还是 https：模块包会直接进刷入，不能在半路降级成明文。
+                        if (!response.request.url.toString().startsWith("https://", ignoreCase = true)) {
+                            throw ColumnFetchException("下载地址被重定向到非 https：${response.request.url}")
+                        }
+                    },
+                    onNonSuccess = { code, _ -> httpFailure(repo, code) },
+                    checkActive = { coroutineContext.ensureActive() },
+                )
+            } catch (e: DownloadLimitExceededException) {
+                temp.delete()
+                throw tooLargeFailure()
+            }
+        }
 
         try {
-            guarded(repo, "下载模块包") {
-                val request = Request.Builder().url(url).build()
-                downloadClient.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) throw httpFailure(repo, response.code)
-                    // 重定向后也必须还是 https：模块包会直接进刷入，不能在半路降级成明文。
-                    if (!response.request.url.toString().startsWith("https://", ignoreCase = true)) {
-                        throw ColumnFetchException("下载地址被重定向到非 https：${response.request.url}")
-                    }
-                    val declared = response.body.contentLength()
-                    if (declared > MAX_MODULE_BYTES) throw tooLargeFailure()
-
-                    response.body.byteStream().use { input ->
-                        temp.outputStream().buffered().use { output ->
-                            val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
-                            while (true) {
-                                // 长下载是用户最容易按「取消」的地方：每个缓冲区检查一次，
-                                // 真的能停下来，而不是等整个包下完。
-                                coroutineContext.ensureActive()
-                                val read = input.read(buffer)
-                                if (read < 0) break
-                                total += read
-                                if (total > MAX_MODULE_BYTES) throw tooLargeFailure()
-                                digest.update(buffer, 0, read)
-                                output.write(buffer, 0, read)
-                            }
-                            output.flush()
-                        }
-                    }
-                }
-            }
-
-            if (total == 0L) {
+            if (temp.length() == 0L) {
+                temp.delete()
                 throw ColumnFetchException("下载到的模块包是空的（0 字节），已中止")
             }
 
             if (expectedSha256.isNotEmpty()) {
-                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                val actual = sha256OfFile(temp)
                 if (!actual.equals(expectedSha256, ignoreCase = true)) {
+                    temp.delete()
                     throw ColumnFetchException(
                         "模块包 sha256 与索引登记值不一致：期望 $expectedSha256，实际 $actual" +
                             "（已删除下载内容，未安装）"
@@ -571,10 +564,26 @@ class ColumnModuleFetcher(
             if (!temp.renameTo(destination)) {
                 throw ColumnFetchException("无法把下载内容移动到 ${destination.absolutePath}")
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: ColumnFetchException) {
+            throw e
         } catch (e: Exception) {
-            temp.delete()
             throw e
         }
+    }
+
+    private fun sha256OfFile(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(DOWNLOAD_BUFFER_BYTES)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun tooLargeFailure() = ColumnFetchException(

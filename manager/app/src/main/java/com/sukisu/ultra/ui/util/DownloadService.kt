@@ -27,6 +27,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import com.sukisu.ultra.R
+import com.sukisu.ultra.data.network.DownloadLimitExceededException
+import com.sukisu.ultra.data.network.ResumableDownload
 import com.sukisu.ultra.data.proxy.ProxyUrl
 import com.sukisu.ultra.data.registry.DownloadVerificationException
 import com.sukisu.ultra.data.registry.ExpectedFile
@@ -77,6 +79,7 @@ class DownloadService : Service() {
         const val EXTRA_MODULE_URI = "moduleUri"
         const val EXTRA_EXPECTED_SIZE = "expectedSize"
         const val EXTRA_EXPECTED_SHA256 = "expectedSha256"
+        const val EXTRA_RESUME_KEY = "resumeKey"
 
         /**
          * 本次下载允许的最大字节数，-1 表示不限。
@@ -96,6 +99,7 @@ class DownloadService : Service() {
 
         private const val COMPLETION_NOTIFICATION_ID_BASE = 100000
         private const val REGISTRY_DOWNLOAD_MAX_AGE_MS = 24L * 60 * 60 * 1000
+        private const val UNVERIFIED_DOWNLOAD_DIR_NAME = "download_resume"
 
         /** 拿不到 Content-Length 时的落盘空间下限：至少留 128 MB 可用再写。 */
         private const val MIN_FALLBACK_FREE_BYTES = 128L * 1024 * 1024
@@ -153,6 +157,12 @@ class DownloadService : Service() {
         // 以及 MediaStore 里 IS_PENDING=1 的半截行（best-effort，失败只记日志）。
         runCatching { RegistryDownloadStore.cleanup(registryStoreRoot(), REGISTRY_DOWNLOAD_MAX_AGE_MS) }
             .onFailure { Log.w("DownloadService", "registry cleanup failed", it) }
+        runCatching {
+            ResumableDownload.cleanupStale(
+                File(cacheDir, UNVERIFIED_DOWNLOAD_DIR_NAME),
+                REGISTRY_DOWNLOAD_MAX_AGE_MS,
+            )
+        }.onFailure { Log.w("DownloadService", "unverified resume cleanup failed", it) }
         sweepStalePendingMediaStore()
     }
 
@@ -195,10 +205,11 @@ class DownloadService : Service() {
                 // 代理前缀是入队那一刻的快照，服务端不再重新读远程清单；中间候选失败不弹通知。
                 val proxyBase = intent.getStringExtra(EXTRA_PROXY_BASE)
                 val notifyOnFailure = intent.getBooleanExtra(EXTRA_NOTIFY_ON_FAILURE, true)
+                val resumeKey = intent.getStringExtra(EXTRA_RESUME_KEY)
                 startDownload(
                     downloadId, url, fileName, mimeType, cookie, userAgent,
                     completionAction, expected, proxyBase, silentFailure = !notifyOnFailure,
-                    maxBytes = maxBytes,
+                    maxBytes = maxBytes, resumeKey = resumeKey,
                 )
             }
 
@@ -294,6 +305,7 @@ class DownloadService : Service() {
         proxyBase: String?,
         silentFailure: Boolean,
         maxBytes: Long? = null,
+        resumeKey: String? = null,
     ) {
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             var pendingUri: Uri? = null
@@ -339,76 +351,89 @@ class DownloadService : Service() {
                     }
                     // 索引/服务端都给不出体积时，用 512 MB 硬上限兜底，避免无限流写满存储。
                     val effectiveMaxBytes = maxBytes ?: DEFAULT_MAX_BYTES
-                    val call = unverifiedClient(proxyBase).newCall(Request.Builder().url(url).apply {
-                        cookie?.takeIf { it.isNotEmpty() }?.let { addHeader("Cookie", it) }
-                        userAgent?.takeIf { it.isNotEmpty() }?.let { addHeader("User-Agent", it) }
-                    }.build())
-                    activeCalls[id] = call
-                    ensureActive()
-                    call.execute().use { resp ->
-                        if (!resp.isSuccessful) throw IOException("HTTP ${resp.code}")
-                        val body = resp.body
-                        val total = body.contentLength()
-                        // 先看 Content-Length：能提前拒掉就别把磁盘写满再报错。
-                        if (effectiveMaxBytes != null && total > effectiveMaxBytes) {
-                            throw DownloadVerificationException(
-                                DownloadVerificationException.Reason.SIZE_MISMATCH,
-                                "Download is larger than the $effectiveMaxBytes byte limit: $total bytes",
-                            )
-                        }
-
-                        // 落盘前预检剩余空间：已知体积按 1.2 倍余量要求；未知 Content-Length 给一个下限。
-                        val requiredBytes = when {
-                            total > 0 -> (total * 12 / 10).coerceAtLeast(total)
-                            else -> MIN_FALLBACK_FREE_BYTES
-                        }
-                        ensureActive()
-                        val destination = DownloadDestination.create(
-                            this@DownloadService,
-                            fileName,
-                            mimeType,
-                            requiredBytes = requiredBytes,
-                        )
-                        pendingUri = destination.uri
-                        displayName = destination.displayName
-
-                        destination.openOutputStream().use { fos ->
-                            val buf = ByteArray(64 * 1024)
-                            var soFar = 0L
-                            val progress = ProgressReporter(id, displayName, total)
-                            val source = body.byteStream()
-
-                            while (true) {
-                                ensureActive()
-                                val read = source.read(buf)
-                                if (read == -1) break
-                                fos.write(buf, 0, read)
-                                soFar += read
-                                // 服务器可以不发 Content-Length，所以边写边卡，超限立刻停。
-                                if (effectiveMaxBytes != null && soFar > effectiveMaxBytes) {
-                                    throw DownloadVerificationException(
-                                        DownloadVerificationException.Reason.SIZE_MISMATCH,
-                                        "Download is larger than the $effectiveMaxBytes byte limit",
+                    var liveReporter: ProgressReporter? = null
+                    val resumePart = ResumableDownload.partFile(
+                        File(cacheDir, UNVERIFIED_DOWNLOAD_DIR_NAME),
+                        resumeKey?.takeIf { it.isNotBlank() } ?: "$url|$fileName",
+                    )
+                    val result = try {
+                        ResumableDownload.downloadToPart(
+                            client = unverifiedClient(proxyBase),
+                            partFile = resumePart,
+                            maxBytes = effectiveMaxBytes,
+                            requestBuilder = { Request.Builder().url(url).apply {
+                                cookie?.takeIf { it.isNotEmpty() }?.let { addHeader("Cookie", it) }
+                                userAgent?.takeIf { it.isNotEmpty() }?.let { addHeader("User-Agent", it) }
+                            }.build() },
+                            onProgress = { soFar, total ->
+                                if (total > 0L) {
+                                    val reporter = liveReporter
+                                        ?: ProgressReporter(id, fileName, total).also { liveReporter = it }
+                                    if (soFar < total) reporter.report(soFar)
+                                }
+                            },
+                            checkActive = { ensureActive() },
+                            beforeWrite = { _, remainingBytes ->
+                                // 恢复落盘前预检：先看内部缓存能否装下剩余字节（已知按 1.2 倍余量，
+                                // 未知大小给一个下限），不足就在创建/截断 `.part` 前失败。
+                                val requiredBytes = if (remainingBytes > 0L) {
+                                    (remainingBytes * 12 / 10).coerceAtLeast(remainingBytes)
+                                } else {
+                                    MIN_FALLBACK_FREE_BYTES
+                                }
+                                val free = cacheDir.usableSpace
+                                if (free < requiredBytes) {
+                                    throw IOException(
+                                        "Not enough free space for $requiredBytes bytes on ${cacheDir.absolutePath}",
                                     )
                                 }
-                                progress.report(soFar)
-                            }
-                            // 拿到 Content-Length 时，写完必须与实际字节数对上：截断流按失败处理，
-                            // 半截文件由 finally 里的 pendingUri 兜底删除。校验路径由
-                            // DownloadVerifier.finish() 强卡，不走这里。
-                            if (total > 0 && soFar != total) {
-                                throw DownloadVerificationException(
-                                    DownloadVerificationException.Reason.SIZE_MISMATCH,
-                                    "Size mismatch: expected $total bytes, got $soFar",
-                                )
+                            },
+                            onCall = { activeCalls[id] = it },
+                            onNonSuccess = { code, _ -> IOException("HTTP $code") },
+                        )
+                    } catch (e: DownloadLimitExceededException) {
+                        throw DownloadVerificationException(
+                            DownloadVerificationException.Reason.SIZE_MISMATCH,
+                            "Download is larger than the $effectiveMaxBytes byte limit",
+                        )
+                    }
+                    ensureActive()
+                    val downloaded = result.file
+                    val total = if (result.totalBytes > 0L) result.totalBytes else downloaded.length()
+                    // 先落到私有 `.part` 续传，完整后再写入系统下载目录；写公共目录失败时保留 `.part` 供重试。
+                    val requiredBytes = (total * 12 / 10).coerceAtLeast(total)
+                    val destination = DownloadDestination.create(
+                        this@DownloadService,
+                        fileName,
+                        mimeType,
+                        requiredBytes = requiredBytes,
+                    )
+                    pendingUri = destination.uri
+                    displayName = destination.displayName
+                    // 续传阶段已经按网络字节报过进度了；复制阶段不要新建 0% 的进度器，
+                    // 否则进度条会从网络下载的百分比突然跳回 0%。
+                    val reporter = liveReporter ?: ProgressReporter(id, displayName, total)
+                    var copied = 0L
+                    destination.openOutputStream().use { fos ->
+                        downloaded.inputStream().use { input ->
+                            val buf = ByteArray(64 * 1024)
+                            while (true) {
+                                ensureActive()
+                                val read = input.read(buf)
+                                if (read == -1) break
+                                fos.write(buf, 0, read)
+                                copied += read
+                                if (liveReporter == null) reporter.report(copied)
                             }
                             fos.flush()
-                            transferred = soFar
                         }
-                        ensureActive()
-                        destination.publish()
-                        destination.uri
                     }
+                    ensureActive()
+                    destination.publish()
+                    transferred = copied
+                    reporter.report(total)
+                    downloaded.delete()
+                    destination.uri
                 }
                 ensureActive()
                 pendingUri = null

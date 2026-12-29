@@ -1,5 +1,9 @@
 package com.sukisu.ultra.data.backup
 
+import com.sukisu.ultra.data.network.DownloadLimitExceededException
+import com.sukisu.ultra.data.network.ResumableDownload
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 import okhttp3.Call
 import okhttp3.Callback
@@ -144,25 +148,32 @@ class WebDavBackupStorage(
 
     override suspend fun get(relativePath: String): Result<InputStream> = runCatchingCancellable {
         staging.cleanupStale()
-        val staged = staging.newFile("stage-", ".tmp")
+        val part = ResumableDownload.partFile(
+            staging.root,
+            "webdav|$baseUrl|$relativePath",
+        )
         try {
-            client.newCall(request(relativePath).get().build()).await().use { response ->
-                checkSuccess(response, HttpOperation.DOWNLOAD, relativePath)
-                // 下载落盘带上限（与 SAF 导入同一口径 [BackupLimits.MAX_IMPORT_BYTES]）：远端被塞一个
-                // 超大文件时当场抛 ImportTooLarge，而不是先把 staging 撑爆；超限后半截副本由下面的
-                // catch 统一删掉，不留孤儿。
-                response.body.byteStream().use { input ->
-                    staged.outputStream().use { output ->
-                        input.copyBoundedTo(output, BackupLimits.MAX_IMPORT_BYTES, relativePath)
+            val result = ResumableDownload.downloadToPart(
+                client = client,
+                partFile = part,
+                maxBytes = BackupLimits.MAX_IMPORT_BYTES,
+                requestBuilder = { Request.Builder().url(url(relativePath)).header("Authorization", auth).build() },
+                checkActive = { currentCoroutineContext().ensureActive() },
+                validateResponse = { response ->
+                    checkSuccess(response, HttpOperation.DOWNLOAD, relativePath)
+                },
+                onNonSuccess = { code, _ ->
+                    if (code == 401 || code == 403) {
+                        BackupAuthException(code, "DOWNLOAD $relativePath -> HTTP $code")
+                    } else {
+                        BackupReasonException(BackupReason.HttpFailed(HttpOperation.DOWNLOAD, relativePath, code))
                     }
-                }
-            }
+                },
+            )
             // 关流即删：只读路径不该在 cache 里留下整份归档副本。
-            staging.openAndDelete(staged)
-        } catch (e: Throwable) {
-            // 传输中断或被取消时也要把半截副本清掉，不能留给 6 小时后的 cleanupStale。
-            staged.delete()
-            throw e
+            staging.openAndDelete(result.file)
+        } catch (e: DownloadLimitExceededException) {
+            throw BackupReasonException(BackupReason.ImportTooLarge(relativePath, BackupLimits.MAX_IMPORT_BYTES))
         }
     }
 

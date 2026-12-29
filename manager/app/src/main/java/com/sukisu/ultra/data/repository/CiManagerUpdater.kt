@@ -14,6 +14,8 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.util.Log
 import com.sukisu.ultra.R
+import com.sukisu.ultra.data.network.DownloadLimitExceededException
+import com.sukisu.ultra.data.network.ResumableDownload
 import com.sukisu.ultra.data.proxy.GithubProxyRouter
 import com.sukisu.ultra.data.proxy.ProxyEntry
 import com.sukisu.ultra.data.proxy.ProxyMode
@@ -288,11 +290,15 @@ class CiManagerUpdater(private val context: Context) {
             )
         }
 
+        val partFile = ResumableDownload.partFile(
+            File(context.cacheDir, "manager-update"),
+            "manager-update|${originalUrl}|${update.versionCode}|${update.sha256}",
+        )
         var lastError: IOException? = null
         for (candidate in candidates) {
             val startedAt = System.nanoTime()
             try {
-                val bytes = downloadOne(candidate, destination, expectedSha256, onProgress)
+                val bytes = downloadOne(candidate, destination, expectedSha256, partFile, onProgress)
                 if (expectedSha256 != null) {
                     // 粘性记忆只记代理通道；直连没有 id 可记。
                     ProxyUrl.entryOf(candidate, entries)?.let { entry ->
@@ -303,7 +309,7 @@ class CiManagerUpdater(private val context: Context) {
                 }
                 return
             } catch (e: IOException) {
-                // 半截文件必须清掉：verifyApk 会把残留字节当成坏包，而且下一次尝试要重新截断写。
+                // 只清掉本轮完整输出文件；`.part` 由统一下载助手保留，换通道或下次重试继续续传。
                 destination.delete()
                 ProxyUrl.entryOf(candidate, entries)?.let { ProxyRuntime.prefs.recordFailure(it.id) }
                 if (candidates.size > 1) {
@@ -327,64 +333,63 @@ class CiManagerUpdater(private val context: Context) {
         url: String,
         destination: File,
         expectedSha256: String?,
+        partFile: File,
         onProgress: (downloadedBytes: Long, totalBytes: Long, bytesPerSecond: Long) -> Unit,
     ): Long {
-        val digest = expectedSha256?.let { MessageDigest.getInstance("SHA-256") }
-        var total = 0L
         // 进度采样：速度按「本次单通道下载」的起点算，节流到 200ms 一次，末尾再补报一次。
         val startedAt = SystemClock.elapsedRealtime()
-        var bytesPerSecond = 0L
         var lastReportAt = 0L
-        ksuApp.okhttpClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException(context.getString(R.string.ci_update_http_error, response.code))
-            }
-            val body = response.body
-            val contentLength = body.contentLength()
-            if (contentLength > MAX_APK_BYTES) {
-                throw IOException(context.getString(R.string.ci_update_archive_too_large))
-            }
-            body.byteStream().use { input ->
-                FileOutputStream(destination).use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val count = input.read(buffer)
-                        if (count < 0) break
-                        total += count
-                        if (total > MAX_APK_BYTES) {
-                            throw IOException(context.getString(R.string.ci_update_archive_too_large))
-                        }
-                        output.write(buffer, 0, count)
-                        digest?.update(buffer, 0, count)
+        val result = try {
+            runBlocking {
+                ResumableDownload.downloadToPart(
+                    client = ksuApp.okhttpClient,
+                    partFile = partFile,
+                    maxBytes = MAX_APK_BYTES,
+                    requestBuilder = { Request.Builder().url(url).build() },
+                    onProgress = { downloaded, total ->
                         val now = SystemClock.elapsedRealtime()
-                        val elapsed = (now - startedAt).coerceAtLeast(1L)
-                        bytesPerSecond = total * 1000 / elapsed
-                        if (now - lastReportAt >= 200L) {
+                        if (now - lastReportAt >= 200L || downloaded == total) {
                             lastReportAt = now
-                            onProgress(total, contentLength, bytesPerSecond)
+                            val elapsed = (now - startedAt).coerceAtLeast(1L)
+                            onProgress(downloaded, total, downloaded * 1000 / elapsed)
                         }
-                    }
-                    output.fd.sync()
-                    if (bytesPerSecond == 0L && total > 0L) {
-                        // Small files can finish between samples; report the average.
-                        val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)
-                        bytesPerSecond = total * 1000 / elapsed
-                    }
-                    onProgress(total, contentLength, bytesPerSecond)
-                }
+                    },
+                    onNonSuccess = { code, _ ->
+                        IOException(context.getString(R.string.ci_update_http_error, code))
+                    },
+                )
             }
+        } catch (e: DownloadLimitExceededException) {
+            throw IOException(context.getString(R.string.ci_update_archive_too_large))
         }
-        if (digest != null) {
-            val actual = digest.digest().joinToString("") { "%02x".format(it) }
-            val expected = expectedSha256.orEmpty()
+        val part = result.file
+        if (expectedSha256 != null) {
+            val actual = sha256Of(part)
             // 常量时间比较：哈希比对不需要防时序，但和仓库里其它校验保持一致。
-            if (!MessageDigest.isEqual(actual.toByteArray(), expected.toByteArray())) {
-                Log.w(TAG, "sha256 mismatch: expected=$expected actual=$actual url=$url")
-                // 文案复用「更新失败」：这里不加新字符串，避免只改两个文件的边界被撑开。
+            if (!MessageDigest.isEqual(actual.toByteArray(), expectedSha256.toByteArray())) {
+                Log.w(TAG, "sha256 mismatch: expected=$expectedSha256 actual=$actual url=$url")
+                part.delete()
                 throw IOException(context.getString(R.string.ci_update_download_failed))
             }
         }
-        return total
+        if (destination.exists() && !destination.delete()) {
+            throw IOException(context.getString(R.string.ci_update_download_failed))
+        }
+        if (!part.renameTo(destination)) {
+            try {
+                part.inputStream().use { input ->
+                    destination.outputStream().use { output -> input.copyTo(output) }
+                }
+                part.delete()
+            } catch (e: IOException) {
+                destination.delete()
+                throw e
+            }
+        }
+        val bytes = destination.length()
+        val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)
+        onProgress(bytes, bytes, bytes * 1000 / elapsed)
+        return bytes
     }
 
     /**
@@ -615,6 +620,13 @@ class CiManagerUpdater(private val context: Context) {
                     file.isFile && file.name.startsWith("manager-ci-") && file.name.endsWith(".apk")
                 }?.forEach { it.delete() }
             } catch (_: Exception) {
+            }
+            // 更新包续传分片保留 7 天；只清过期残留，避免每次回首页/重启就把可续传进度删掉。
+            runCatching {
+                ResumableDownload.cleanupStale(
+                    File(context.cacheDir, "manager-update"),
+                    7L * 24 * 60 * 60 * 1000,
+                )
             }
         }
 

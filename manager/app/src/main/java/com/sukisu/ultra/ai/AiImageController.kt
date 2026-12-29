@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.data.network.DownloadLimitExceededException
+import com.sukisu.ultra.data.network.ResumableDownload
 import com.sukisu.ultra.ui.util.sharedOkHttpBuilder
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -11,6 +13,8 @@ import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -155,7 +159,7 @@ object AiImageController {
         return this
     }
 
-    private fun executeImageRequest(config: AiConfig, request: Request, operation: String): File {
+    private suspend fun executeImageRequest(config: AiConfig, request: Request, operation: String): File {
         clientFor(config).newCall(request).execute().use { response ->
             val source = response.body.source()
             check(!source.request(MAX_RESPONSE_BYTES + 1)) { "Image response is too large" }
@@ -206,7 +210,7 @@ object AiImageController {
         return writeImage(bytes)
     }
 
-    private fun downloadImage(url: String, config: AiConfig): File {
+    private suspend fun downloadImage(url: String, config: AiConfig): File {
         // scheme 与内网口径跟随 provider 端点：provider 是 https 时只允许 https 图片；
         // provider 本身明文 http 时允许其返回 http 图片；provider 在内网时放行内网图片地址。
         val providerEndpoint = config.resolvedEndpoint()
@@ -225,16 +229,25 @@ object AiImageController {
                 ),
             )
             .build()
-        val request = Request.Builder().url(guarded).build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IllegalStateException("HTTP ${response.code} downloading image")
-            val body = response.body
-            val source = body.source()
-            check(!source.request(MAX_IMAGE_BYTES + 1)) { "Generated image is too large" }
-            val bytes = source.readByteArray()
-            check(bytes.size <= MAX_IMAGE_BYTES) { "Generated image is too large" }
-            return writeImage(bytes)
+        val resumeDir = File(aiContext.cacheDir, "ai_image_resume")
+        ResumableDownload.cleanupStale(resumeDir, 7L * 24 * 60 * 60 * 1000)
+        val part = ResumableDownload.partFile(resumeDir, "ai-image|$guarded")
+        val result = try {
+            ResumableDownload.downloadToPart(
+                client = client,
+                partFile = part,
+                maxBytes = MAX_IMAGE_BYTES,
+                requestBuilder = { Request.Builder().url(guarded).build() },
+                checkActive = { currentCoroutineContext().ensureActive() },
+                onNonSuccess = { code, _ -> IllegalStateException("HTTP $code downloading image") },
+            )
+        } catch (e: DownloadLimitExceededException) {
+            throw IllegalStateException("Generated image is too large")
         }
+        val bytes = result.file.readBytes()
+        result.file.delete()
+        check(bytes.size <= MAX_IMAGE_BYTES) { "Generated image is too large" }
+        return writeImage(bytes)
     }
 
     private fun writeImage(bytes: ByteArray): File {

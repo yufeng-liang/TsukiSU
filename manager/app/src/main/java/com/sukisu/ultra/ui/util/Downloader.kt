@@ -90,6 +90,10 @@ suspend fun download(
             fileName = fileName,
             onCompleted = onDownloaded,
             expected = expected,
+            resumeKey = buildString {
+                append("download|").append(fileName)
+                origins.forEach { append('|').append(it) }
+            },
             proxyBase = ProxyUrl.entryOf(candidate, proxies)?.baseUrl,
             // 只有最后一个候选才弹失败通知：串行撞 4 个代理、每个都弹一条，等于把用户埋掉。
             notifyOnFailure = index == candidates.lastIndex,
