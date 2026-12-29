@@ -42,6 +42,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlin.math.roundToInt
 
 /**
@@ -75,7 +76,7 @@ internal fun AiComposerQuickBarMaterial(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier
@@ -92,6 +93,7 @@ internal fun AiComposerQuickBarMaterial(
             Text(
                 text = modelLabel.ifBlank { stringResource(R.string.ai_model_not_selected) },
                 style = MaterialTheme.typography.labelMedium,
+                fontSize = 16.sp,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -103,18 +105,18 @@ internal fun AiComposerQuickBarMaterial(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        // 按钮固定 32dp、图标 18dp：比默认 48dp IconButton 明显更矮
+        // 按钮 36dp、图标 20dp、间距 8dp：图标更醒目，并为两个快捷按钮之间留出防误触空隙。
         IconButton(
             onClick = {
                 haptics.tap()
                 showThinking = true
             },
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(36.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Speed,
                 contentDescription = stringResource(R.string.ai_quick_thinking_title),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
                 tint = if (thinkingOn) {
                     MaterialTheme.colorScheme.primary
                 } else {
@@ -127,12 +129,12 @@ internal fun AiComposerQuickBarMaterial(
                 haptics.tap()
                 showSearch = true
             },
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(36.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Language,
                 contentDescription = stringResource(R.string.ai_quick_search_title),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
                 tint = if (searchOn) {
                     MaterialTheme.colorScheme.primary
                 } else {

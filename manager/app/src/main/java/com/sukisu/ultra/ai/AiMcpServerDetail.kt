@@ -12,6 +12,7 @@ import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -60,7 +61,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -307,8 +307,11 @@ private suspend fun setMcpToolEnabled(serverId: String, toolName: String, enable
 /** 详情页三组卡片共用的圆角，和设置页一致。 */
 private val McpCardShape = RoundedCornerShape(20.dp)
 
-/** 进入转场约 300ms，等它走完再把工具行显形，别让排版和动画抢同一帧。 */
+/** 进入转场约 300ms，等它走完再把工具行挂载，别让排版和动画抢同一帧。 */
 private const val MCP_TOOL_REVEAL_DELAY_MS = 420L
+
+/** 工具列表挂载后的淡入时长，避免延迟结束后整块突然弹出。 */
+private const val MCP_TOOL_FADE_IN_MS = 240
 
 // 自检工具（echo / local_status）由协议层过滤，不下发给模型，界面拿到的就是全部可见工具
 
@@ -1134,13 +1137,21 @@ private fun McpServerDetailPageMaterial(
             }
             // 自检工具（echo / local_status）已由协议层过滤，这里直接展示拿到的工具
             val visibleTools = tools
-            // 工具行逐帧显形：十几行文字都要排版，全塞进转场那几帧会把进入动画拖卡。
-            var toolsRevealed by remember(serverId) { mutableIntStateOf(0) }
+            // 工具行在进入转场走完后再挂载（十几行文字同时排版会拖卡进入动画），
+            // 挂载后由透明淡入，不再空着等一段时间再整块突然出现。
+            var toolsRevealed by remember(serverId) { mutableStateOf(false) }
             LaunchedEffect(serverId, visibleTools.size) {
-                toolsRevealed = 0
-                delay(MCP_TOOL_REVEAL_DELAY_MS)
-                toolsRevealed = visibleTools.size
+                toolsRevealed = false
+                if (visibleTools.isNotEmpty()) {
+                    delay(MCP_TOOL_REVEAL_DELAY_MS)
+                    toolsRevealed = true
+                }
             }
+            val toolsRevealAlpha = animateFloatAsState(
+                targetValue = if (toolsRevealed) 1f else 0f,
+                animationSpec = tween(durationMillis = MCP_TOOL_FADE_IN_MS),
+                label = "mcpToolsFadeIn",
+            )
             McpSectionMaterial(
                 title = stringResource(R.string.ai_mcp_tools_title),
                 contentSpacing = 12.dp,
@@ -1203,45 +1214,50 @@ private fun McpServerDetailPageMaterial(
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
-                } else {
-                    visibleTools.take(toolsRevealed).forEach { tool ->
-                        // 展开状态按工具名记：刷新列表后依旧保持
-                        val expanded = expandedTools[tool.name] == true
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) { haptics.select(); expandedTools[tool.name] = !expanded },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(tool.name, style = MaterialTheme.typography.bodyLarge)
-                                if (tool.description.isNotBlank()) {
-                                    // 默认两行，点整行看全文；maxLines 变化会让高度直接跳，交给 animateContentSize 平滑过渡
-                                    Text(
-                                        text = tool.description,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = if (expanded) Int.MAX_VALUE else 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.animateContentSize(
-                                            animationSpec = tween(durationMillis = 200),
-                                        ),
-                                    )
+                } else if (toolsRevealed) {
+                    Column(
+                        modifier = Modifier.graphicsLayer { alpha = toolsRevealAlpha.value },
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        visibleTools.forEach { tool ->
+                            // 展开状态按工具名记：刷新列表后依旧保持
+                            val expanded = expandedTools[tool.name] == true
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { haptics.select(); expandedTools[tool.name] = !expanded },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(tool.name, style = MaterialTheme.typography.bodyLarge)
+                                    if (tool.description.isNotBlank()) {
+                                        // 默认两行，点整行看全文；maxLines 变化会让高度直接跳，交给 animateContentSize 平滑过渡
+                                        Text(
+                                            text = tool.description,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = if (expanded) Int.MAX_VALUE else 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.animateContentSize(
+                                                animationSpec = tween(durationMillis = 200),
+                                            ),
+                                        )
+                                    }
                                 }
+                                AiExpressiveSwitch(
+                                    checked = tool.name !in disabled,
+                                    onCheckedChange = { checked ->
+                                        disabled = if (checked) disabled - tool.name else disabled + tool.name
+                                        scope.launch { setMcpToolEnabled(serverId, tool.name, checked) }
+                                    },
+                                )
                             }
-                            AiExpressiveSwitch(
-                                checked = tool.name !in disabled,
-                                onCheckedChange = { checked ->
-                                    disabled = if (checked) disabled - tool.name else disabled + tool.name
-                                    scope.launch { setMcpToolEnabled(serverId, tool.name, checked) }
-                                },
-                            )
                         }
-                    }
+                        }
                 }
             }
             error?.let {
@@ -1627,13 +1643,21 @@ private fun McpServerDetailPageMiuix(
             }
             // 自检工具（echo / local_status）已由协议层过滤，这里直接展示拿到的工具
             val visibleTools = tools
-            // 工具行逐帧显形：十几行文字都要排版，全塞进转场那几帧会把进入动画拖卡。
-            var toolsRevealed by remember(serverId) { mutableIntStateOf(0) }
+            // 工具行在进入转场走完后再挂载（十几行文字同时排版会拖卡进入动画），
+            // 挂载后由透明淡入，不再空着等一段时间再整块突然出现。
+            var toolsRevealed by remember(serverId) { mutableStateOf(false) }
             LaunchedEffect(serverId, visibleTools.size) {
-                toolsRevealed = 0
-                delay(MCP_TOOL_REVEAL_DELAY_MS)
-                toolsRevealed = visibleTools.size
+                toolsRevealed = false
+                if (visibleTools.isNotEmpty()) {
+                    delay(MCP_TOOL_REVEAL_DELAY_MS)
+                    toolsRevealed = true
+                }
             }
+            val toolsRevealAlpha = animateFloatAsState(
+                targetValue = if (toolsRevealed) 1f else 0f,
+                animationSpec = tween(durationMillis = MCP_TOOL_FADE_IN_MS),
+                label = "mcpToolsFadeIn",
+            )
             AiSettingsSectionMiuix(title = stringResource(R.string.ai_mcp_tools_title)) {
                 // 计数、重新连接与连接状态压在同一行：计数是主信息，动作与状态紧随其后
                 Row(
@@ -1689,45 +1713,50 @@ private fun McpServerDetailPageMiuix(
                         style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
-                } else {
-                    visibleTools.take(toolsRevealed).forEach { tool ->
-                        // 展开状态按工具名记：刷新列表后依旧保持
-                        val expanded = expandedTools[tool.name] == true
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null,
-                                ) { haptics.select(); expandedTools[tool.name] = !expanded },
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                MiuixText(tool.name, style = MiuixTheme.textStyles.body1)
-                                if (tool.description.isNotBlank()) {
-                                    // 默认两行，点整行看全文；maxLines 变化会让高度直接跳，交给 animateContentSize 平滑过渡
-                                    MiuixText(
-                                        text = tool.description,
-                                        style = MiuixTheme.textStyles.footnote1,
-                                        color = colorScheme.onSurfaceVariantSummary,
-                                        maxLines = if (expanded) Int.MAX_VALUE else 2,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.animateContentSize(
-                                            animationSpec = tween(durationMillis = 200),
-                                        ),
-                                    )
+                } else if (toolsRevealed) {
+                    Column(
+                        modifier = Modifier.graphicsLayer { alpha = toolsRevealAlpha.value },
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        visibleTools.forEach { tool ->
+                            // 展开状态按工具名记：刷新列表后依旧保持
+                            val expanded = expandedTools[tool.name] == true
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(
+                                        interactionSource = remember { MutableInteractionSource() },
+                                        indication = null,
+                                    ) { haptics.select(); expandedTools[tool.name] = !expanded },
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    MiuixText(tool.name, style = MiuixTheme.textStyles.body1)
+                                    if (tool.description.isNotBlank()) {
+                                        // 默认两行，点整行看全文；maxLines 变化会让高度直接跳，交给 animateContentSize 平滑过渡
+                                        MiuixText(
+                                            text = tool.description,
+                                            style = MiuixTheme.textStyles.footnote1,
+                                            color = colorScheme.onSurfaceVariantSummary,
+                                            maxLines = if (expanded) Int.MAX_VALUE else 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.animateContentSize(
+                                                animationSpec = tween(durationMillis = 200),
+                                            ),
+                                        )
+                                    }
                                 }
+                                MiuixSwitch(
+                                    checked = tool.name !in disabled,
+                                    onCheckedChange = { checked ->
+                                        disabled = if (checked) disabled - tool.name else disabled + tool.name
+                                        scope.launch { setMcpToolEnabled(serverId, tool.name, checked) }
+                                    },
+                                )
                             }
-                            MiuixSwitch(
-                                checked = tool.name !in disabled,
-                                onCheckedChange = { checked ->
-                                    disabled = if (checked) disabled - tool.name else disabled + tool.name
-                                    scope.launch { setMcpToolEnabled(serverId, tool.name, checked) }
-                                },
-                            )
                         }
-                    }
+                        }
                 }
             }
             error?.let {

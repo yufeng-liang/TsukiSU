@@ -711,7 +711,10 @@ private fun CoolapkTextActionMiuix(
 }
 
 /**
- * 状态徽标：未就绪是描边圆点，就绪变成实心圆加白色对勾。
+ * 状态徽标：未就绪是描边圆点，就绪变成实心圆加对勾。
+ *
+ * 对勾颜色取卡片容器底色，与酷安 MCP 详情页的 CheckCircle 镂空对勾一致：
+ * 暗色模式下呈深色对勾，浅色模式下仍是浅色对勾。
  *
  * 尺寸固定 24dp，切换只做颜色过渡与图标淡入淡出：卡片高度不随状态抖动，就绪后也更显眼。
  */
@@ -723,6 +726,8 @@ private fun CoolapkStateBadgeMiuix(ready: Boolean, color: Color) {
         label = "authBadgeFillMiuix",
     )
     val ring by animateColorAsState(targetValue = color, animationSpec = tween(220), label = "authBadgeRingMiuix")
+    // AiAppCard 默认底色就是 surfaceContainer，取同色即可还原「对勾镂空露出卡片底色」的效果
+    val checkTint = MiuixTheme.colorScheme.surfaceContainer
     Box(
         modifier = Modifier
             .size(24.dp)
@@ -740,7 +745,7 @@ private fun CoolapkStateBadgeMiuix(ready: Boolean, color: Color) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = checkTint,
                     modifier = Modifier.size(15.dp),
                 )
             } else {

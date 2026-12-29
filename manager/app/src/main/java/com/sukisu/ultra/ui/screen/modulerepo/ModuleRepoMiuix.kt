@@ -2115,7 +2115,7 @@ private fun ReleaseAssetRowMiuix(
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Icon(
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(20.dp),
                                     painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
                                     tint = pillContentColor,
                                     contentDescription = null,
@@ -2125,7 +2125,7 @@ private fun ReleaseAssetRowMiuix(
                                     text = stringResource(R.string.module_update_progress_percent, progress),
                                     color = pillContentColor,
                                     fontWeight = FontWeight.Medium,
-                                    style = MiuixTheme.textStyles.body2,
+                                    style = MiuixTheme.textStyles.body1,
                                 )
                             }
                         }

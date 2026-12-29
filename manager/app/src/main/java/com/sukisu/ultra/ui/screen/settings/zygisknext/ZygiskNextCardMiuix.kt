@@ -279,7 +279,7 @@ private fun CardActionSlotMiuix(
                             imageVector = Icons.Rounded.Download,
                             contentDescription = null,
                             tint = it,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(20.dp),
                         )
                         MiuixText(
                             modifier = Modifier.padding(start = 6.dp),
@@ -289,7 +289,7 @@ private fun CardActionSlotMiuix(
                             ),
                             color = it,
                             fontWeight = FontWeight.Medium,
-                            style = MiuixTheme.textStyles.body2,
+                            style = MiuixTheme.textStyles.body1,
                         )
                     }
                 }

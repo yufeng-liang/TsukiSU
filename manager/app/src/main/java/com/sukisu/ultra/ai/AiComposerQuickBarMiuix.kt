@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon
@@ -80,7 +81,7 @@ internal fun AiComposerQuickBarMiuix(
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(
             modifier = Modifier
@@ -97,6 +98,7 @@ internal fun AiComposerQuickBarMiuix(
             Text(
                 text = modelLabel.ifBlank { stringResource(R.string.ai_model_not_selected) },
                 style = MiuixTheme.textStyles.body2,
+                fontSize = 16.sp,
                 color = colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -113,12 +115,12 @@ internal fun AiComposerQuickBarMiuix(
                 haptics.tap()
                 showThinking = true
             },
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(36.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Speed,
                 contentDescription = stringResource(R.string.ai_quick_thinking_title),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
                 tint = if (thinkingOn) colorScheme.primary else colorScheme.onSurfaceVariantActions,
             )
         }
@@ -127,12 +129,12 @@ internal fun AiComposerQuickBarMiuix(
                 haptics.tap()
                 showSearch = true
             },
-            modifier = Modifier.size(32.dp),
+            modifier = Modifier.size(36.dp),
         ) {
             Icon(
                 imageVector = Icons.Rounded.Language,
                 contentDescription = stringResource(R.string.ai_quick_search_title),
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(20.dp),
                 tint = if (searchOn) colorScheme.primary else colorScheme.onSurfaceVariantActions,
             )
         }

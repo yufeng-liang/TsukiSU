@@ -71,6 +71,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.text.style.TextOverflow
 
 // 状态点配色与手动档小字字号统一放在 CoolapkThemeTokens.kt，两套皮肤共用同一份
@@ -838,7 +839,10 @@ private fun CoolapkTextAction(
 }
 
 /**
- * 状态徽标：未就绪是描边圆点，就绪变成实心圆加白色对勾。
+ * 状态徽标：未就绪是描边圆点，就绪变成实心圆加对勾。
+ *
+ * 对勾颜色取就绪状态面板的底色（绿色半透明层叠在卡片表面上的合成色），与酷安 MCP 详情页
+ * 的 CheckCircle 镂空对勾一致：暗色模式下呈深色对勾，浅色模式下仍是浅色对勾。
  *
  * 尺寸固定 24dp，切换只做颜色过渡与图标淡入淡出：卡片高度不随状态抖动，就绪后也更显眼。
  */
@@ -850,6 +854,8 @@ private fun CoolapkStateBadge(ready: Boolean, color: Color) {
         label = "authBadgeFill",
     )
     val ring by animateColorAsState(targetValue = color, animationSpec = tween(220), label = "authBadgeRing")
+    val checkTint = CoolapkDotReady.copy(alpha = 0.12f)
+        .compositeOver(MaterialTheme.colorScheme.surfaceContainerHigh)
     Box(
         modifier = Modifier
             .size(24.dp)
@@ -867,7 +873,7 @@ private fun CoolapkStateBadge(ready: Boolean, color: Color) {
                 Icon(
                     imageVector = Icons.Rounded.Check,
                     contentDescription = null,
-                    tint = Color.White,
+                    tint = checkTint,
                     modifier = Modifier.size(15.dp),
                 )
             } else {

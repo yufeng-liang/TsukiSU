@@ -1322,7 +1322,7 @@ private fun ModuleItem(
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         Icon(
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier.size(20.dp),
                                             imageVector = Icons.Outlined.Download,
                                             contentDescription = null,
                                             tint = pillContentColor,
