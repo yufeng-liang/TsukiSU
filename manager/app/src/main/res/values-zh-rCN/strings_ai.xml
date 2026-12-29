@@ -293,7 +293,7 @@
   <string name="ai_extension_feature_susfs_config">SuSFS 配置</string>
   <string name="ai_extension_feature_susfs_config_summary">路径、maps、kstat、uname、优先级过滤、启动项和备份。</string>
   <string name="ai_disclaimer_title">AI 助手免责声明</string>
-  <string name="ai_disclaimer_body">AI 助手可以读取管理器状态，并在你授权后修改主题、扩展或超级用户设置以及执行 root 相关操作。备份与恢复会写入共享目录，恢复分区快照会直接写块设备。AI 输出可能不准确、不完整或不安全，请在应用前自行核实。你需对使用本助手的方式及由此产生的所有后果自行负责；任何使用不当、误用或造成的损失均与开发者无关，由你本人承担。请仅在你有权管理的设备上使用，并遵守当地法律法规。</string>
+  <string name="ai_disclaimer_body">AI 助手由你自行配置的第三方大模型服务驱动，会读取设备信息、管理器状态、已安装模块、权限和部分日志，并把对话、附件与设备上下文发送给你选择的 AI 服务及已启用的 MCP 服务；请勿在对话中发送密码、验证码等敏感信息。\n\n经你授权后，它可以修改主题与拓展功能、超级用户/全局 su 设置，安装或卸载模块、操作内核模块、修改管理器设置与包名、切换 SELinux、清理 SU 日志、读写主题商店、创建或恢复备份（含云端 WebDAV），也可联网搜索、抓取网页、查询 GitHub 并调用 MCP 工具。\n\n**刷入或改动模块、内核模块、拓展功能**可能导致**设备无法开机（变砖）、Root 丢失或数据损坏**；恢复分区快照会**直接写入块设备**，快照不匹配同样可能无法开机。允许 root 工具、为应用授权 root、切换全局 su 或执行 shell 命令，可能让助手或应用获得**设备完全控制权**；错误操作可能**破坏系统、泄露数据**，修改包名或模块黑名单还可能导致**管理器无法启动或数据失联**。\n\nAI 输出可能不准确、不完整或具有误导性，请在确认执行前自行核实；不确定时拒绝或关闭对应权限即可。你需自行承担使用本助手产生的一切后果，请仅在有权管理的设备上使用，并遵守当地法律法规。</string>
   <string name="ai_disclaimer_check">我已阅读并同意以上免责声明，并自行承担相关风险。</string>
   <string name="ai_disclaimer_accept">同意并继续</string>
   <string name="ai_disclaimer_exit">退出</string>

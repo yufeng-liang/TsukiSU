@@ -422,7 +422,6 @@ fun ModuleUploadListMiuix(
                             Column(modifier = Modifier.fillMaxWidth()) {
                                 Box(
                                     modifier = Modifier
-                                        .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
                                         .onGloballyPositioned { coordinates ->
                                             with(density) {
                                                 val newOffsetY = coordinates.positionInWindow().y.toDp()

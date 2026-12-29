@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -84,12 +86,12 @@ fun ManageSourcesDialogMiuix(
         pendingDelete = null
     })
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.module_repo_manage_sources),
         onDismissRequest = onDismissRequest,
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .heightIn(max = MaxSourcesDialogHeight)
@@ -297,12 +299,12 @@ private fun RenameSourceDialogMiuix(
     onConfirm: (String) -> Unit,
 ) {
     var nameInput by rememberSaveable { mutableStateOf(source.name) }
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.module_repo_rename_source),
         onDismissRequest = onDismissRequest,
-        content = {
+        content = { onDismissRequest, dismissAfter ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 AppFloatingTextField(
                     glass = true,
@@ -320,7 +322,7 @@ private fun RenameSourceDialogMiuix(
                     )
                     GlassDialogButtonOrFallback(
                         text = stringResource(android.R.string.ok),
-                        onClick = { onConfirm(nameInput) },
+                        onClick = { dismissAfter { onConfirm(nameInput) } },
                         enabled = nameInput.isNotBlank(),
                         modifier = Modifier.weight(1f),
                         role = GlassDialogButtonRole.Primary,

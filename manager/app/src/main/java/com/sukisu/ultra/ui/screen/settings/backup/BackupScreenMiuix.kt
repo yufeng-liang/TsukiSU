@@ -17,15 +17,17 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedback
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.Alignment
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,6 +42,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,10 +63,14 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.AiCapsuleOption
+import com.sukisu.ultra.ai.AiChoiceCapsule
 import com.sukisu.ultra.data.backup.AutoBackupOutcome
 import com.sukisu.ultra.data.backup.BackupDefaults
 import com.sukisu.ultra.data.backup.BackupKind
@@ -80,6 +87,7 @@ import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.miuixReadableCheckboxColors
 import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
 import top.yukonga.miuix.kmp.basic.Card
@@ -120,7 +128,6 @@ import top.yukonga.miuix.kmp.preference.SliderPreference
 /** 不可用的操作降到这个不透明度：还是那个颜色，但一眼看得出点不动。 */
 private const val DISABLED_ALPHA = 0.38f
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun BackupMiuix(
     state: BackupUiState,
@@ -141,6 +148,33 @@ fun BackupMiuix(
     // 两个分页各有一份滚动位置：表单和清单的长度差得远，共用一份的话换页会停在
     // 对方那页的偏移上。
     val listState = if (state.tab == BackupTab.BACKUP) backupListState else restoreListState
+    // 两个分页共用同一个 scrollBehavior，但各有一份独立的 LazyListState。切页时如果不把顶栏的
+    // 折叠/滚动状态也按页保存和恢复，新页就会沿用上一页的状态：例如恢复页滑到底部后切回
+    // 备份页（备份页停在顶部），顶栏仍按「已收起/悬浮」画成透明，正文直接从顶栏后面透出来。
+    // 与模块详情页各 tab 的修法一致：按页快照 heightOffset/contentOffset，切页时互换。
+    val pageTopBarStates = remember { mutableStateMapOf<BackupTab, Pair<Float, Float>>() }
+    var topBarStateTab by remember { mutableStateOf(state.tab) }
+    val syncTopBarStateForTab: (BackupTab) -> Unit = { targetTab ->
+        val previousTab = topBarStateTab
+        if (targetTab != previousTab) {
+            val appBarState = scrollBehavior.state
+            pageTopBarStates[previousTab] = appBarState.heightOffset to appBarState.contentOffset
+            val restored = pageTopBarStates[targetTab]
+            appBarState.overscrollOffset = 0f
+            if (restored != null) {
+                appBarState.heightOffset = restored.first
+                appBarState.contentOffset = restored.second
+            } else {
+                appBarState.heightOffset = 0f
+                appBarState.contentOffset = 0f
+            }
+            topBarStateTab = targetTab
+        }
+    }
+    // 兜底：切页也可能来自 ViewModel（例如备份完成后跳去恢复页），不能只靠标签的点击回调。
+    LaunchedEffect(state.tab) {
+        syncTopBarStateForTab(state.tab)
+    }
 
     Scaffold(
         topBar = {
@@ -215,7 +249,13 @@ fun BackupMiuix(
                                         GlassTabRow(
                                             tabs = BackupTab.entries.map { tabLabel(it, state.groups.size) },
                                             selectedIndex = state.tab.ordinal,
-                                            onSelect = { actions.onSelectTab(BackupTab.entries[it]) },
+                                            onSelect = { index ->
+                                                val targetTab = BackupTab.entries[index]
+                                                // 在切页之前先同步顶栏状态，避免目标页第一帧还拿着上一页的
+                                                // 折叠状态（闪一下透明）。
+                                                syncTopBarStateForTab(targetTab)
+                                                actions.onSelectTab(targetTab)
+                                            },
                                             backdrop = pageGlassBackdrop,
                                         )
                                     }
@@ -358,42 +398,50 @@ private fun CloudCardMiuix(state: BackupUiState, actions: BackupActions) {
                         style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
                     )
-                    FlowRow(
-                        modifier = Modifier.padding(top = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        // 四个预设放不下一行会折成两行，而 FlowRow 的行间距默认是 0：
-                        // 折起来的第二行边框直接贴在上一行上，看着像重叠。
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        WebDavPresets.ALL.forEach { preset ->
-                            // 选中的那个用主色，其余保持灰底——不这样区分的话，点完预设
-                            // 用户只能从地址栏里的域名反推自己刚才点的是谁。
-                            //
-                            // 没选中的那几个里，记着可用配置的前面加一个小圆点：切到别家再切回来
-                            // 时，用户得能看出哪几家是自己填过的（见 RememberedDotMiuix）。
-                            //
-                            // 比标准按钮小一圈：它跟下面三个输入框是一组"填表"的东西，
-                            // 和页面底部那个「立即备份」同样体量会把表单的层级顶乱。
-                            val remembered = preset.id in state.cloudRememberedSlots && preset.id != state.cloudSlot
-                            Button(
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                    actions.onSelectPreset(preset)
-                                },
-                                colors = if (preset.id == state.cloudSlot) {
-                                    ButtonDefaults.buttonColorsPrimary()
-                                } else {
-                                    ButtonDefaults.buttonColors()
-                                },
-                                minWidth = 0.dp,
-                                minHeight = 34.dp,
-                                insideMargin = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                            ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    if (remembered) RememberedDotMiuix()
-                                    Text(text = stringResource(preset.labelRes), style = MiuixTheme.textStyles.footnote1)
-                                }
+                    // 把四个预设都排进一条胶囊选择器里，和 AI 设置页的「推理强度」同一套样式：
+                    // 点完预设能一眼看出当前选的是哪家，也不会像折行的 chip 那样占两行高度。
+                    // 有几家名字比较长，选项等宽时放不下，用跑马灯横向滚动显示完整名称。
+                    AiChoiceCapsule(
+                        options = WebDavPresets.ALL.map { preset ->
+                            AiCapsuleOption(preset.id, stringResource(preset.labelRes))
+                        },
+                        selected = state.cloudSlot,
+                        onSelect = { id ->
+                            WebDavPresets.byId(id)?.let { preset ->
+                                haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                actions.onSelectPreset(preset)
                             }
+                        },
+                        trackColor = colorScheme.surfaceContainerHighest,
+                        selectedIndicatorColor = colorScheme.primary,
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                    ) { option, isSelected ->
+                        // 没选中的那几个里，记着可用配置的前面加一个小圆点：切到别家再切回来
+                        // 时，用户得能看出哪几家是自己填过的（见 RememberedDotMiuix）。
+                        val remembered = option.value in state.cloudRememberedSlots &&
+                            option.value != state.cloudSlot
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center,
+                        ) {
+                            if (remembered) RememberedDotMiuix()
+                            Text(
+                                text = option.label,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isSelected) {
+                                    colorScheme.onPrimary
+                                } else {
+                                    colorScheme.onSurfaceVariantSummary
+                                },
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier
+                                    .weight(1f, fill = false)
+                                    .basicMarquee(),
+                            )
                         }
                     }
                     // 点预设只是把地址填好，"去哪生成应用密码/要先开什么"才是真正会卡住人的
@@ -574,6 +622,7 @@ private fun ModuleRowMiuix(state: BackupUiState, actions: BackupActions) {
             },
             // 半选时点一下就是"补全到全选"，和 Material 那边一致。
             onClick = { actions.onSetAllModules(!allSelected) },
+            colors = miuixReadableCheckboxColors(),
         )
         Column(Modifier.weight(1f).padding(start = 12.dp)) {
             Text(
@@ -639,6 +688,7 @@ internal fun SubEntryRowMiuix(
             state = if (checked) ToggleableState.On else ToggleableState.Off,
             onClick = { onCheckedChange(!checked) },
             enabled = enabled,
+            colors = miuixReadableCheckboxColors(),
         )
         Column(
             modifier = Modifier
@@ -741,6 +791,7 @@ private fun RetentionCardMiuix(state: BackupUiState, actions: BackupActions) {
                 RetentionSliderMiuix(
                     title = stringResource(R.string.backup_retention_module),
                     value = state.moduleRetention,
+                    min = RetentionLimit.MIN,
                     max = RetentionLimit.MAX,
                     onCommit = actions.onSetModuleRetention,
                 )
@@ -748,6 +799,7 @@ private fun RetentionCardMiuix(state: BackupUiState, actions: BackupActions) {
                     title = stringResource(R.string.backup_retention_partition),
                     summary = stringResource(R.string.backup_retention_partition_summary),
                     value = state.partitionRetention,
+                    min = RetentionLimit.MIN_PARTITION,
                     max = RetentionLimit.MAX_PARTITION,
                     onCommit = actions.onSetPartitionRetention,
                 )
@@ -756,11 +808,17 @@ private fun RetentionCardMiuix(state: BackupUiState, actions: BackupActions) {
     }
 }
 
-/** 一个额度滑块：标题、当前值、一条 1…[max] 的滑轨。 */
+/**
+ * 一个额度滑块：标题、当前值、一条 [min]…[max] 的离散滑轨。
+ *
+ * 照官方 demo 的「Steps with Key Points」写法：按整数档设置 [steps] 并打开 [SliderPreference.showKeyPoints]，
+ * 轨道上每一档都画一个小圆点，拖动时按档吸附并伴随 Step 触感。
+ */
 @Composable
 private fun RetentionSliderMiuix(
     title: String,
     value: Int,
+    min: Int,
     max: Int,
     onCommit: (Int) -> Unit,
     summary: String? = null,
@@ -775,8 +833,10 @@ private fun RetentionSliderMiuix(
         title = title,
         summary = summary,
         valueText = stringResource(R.string.backup_retention_count, dragging.floatValue.roundToInt()),
-        valueRange = RetentionLimit.MIN.toFloat()..max.toFloat(),
+        valueRange = min.toFloat()..max.toFloat(),
+        steps = max - min - 1,
         hapticEffect = SliderDefaults.SliderHapticEffect.Step,
+        showKeyPoints = true,
         insideMargin = PaddingValues(horizontal = 0.dp, vertical = 8.dp),
     )
 }

@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.settings.zygisknext
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -339,13 +341,13 @@ internal fun ZygiskNextInstallDialogMiuix(
     } else {
         stringResource(R.string.zygisk_next_install_prompt_message_no_version)
     }
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         show = true,
         title = stringResource(R.string.zygisk_next_install_prompt_title),
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         onDismissRequest = onDismiss,
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -357,13 +359,13 @@ internal fun ZygiskNextInstallDialogMiuix(
                 ) {
                     MiuixTextButton(
                         text = stringResource(R.string.zygisk_next_install_prompt_later),
-                        onClick = onDismiss,
+                        onClick = dismiss,
                         modifier = Modifier.weight(1f),
                         minHeight = 48.dp,
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
                     )
                     MiuixButton(
-                        onClick = onConfirm,
+                        onClick = { dismissAfter { onConfirm() } },
                         modifier = Modifier.weight(1f),
                         minHeight = 48.dp,
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 10.dp),

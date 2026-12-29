@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.colorpalette
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -2116,13 +2118,13 @@ fun ColorPaletteScreenMiuix(
         }
 
         if (showHomeTitleDialog) {
-            OverlayDialog(surface = miuixGlassDialogSurface(), 
+            MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
             motion = miuixGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.settings_home_title),
                 summary = stringResource(R.string.settings_home_title_hint),
                 onDismissRequest = { showHomeTitleDialog = false },
-                content = {
+                content = { dismiss, dismissAfter ->
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         AppFloatingTextField(
                             glass = true,
@@ -2135,14 +2137,14 @@ fun ColorPaletteScreenMiuix(
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             TextButton(
                                 text = stringResource(android.R.string.cancel),
-                                onClick = { showHomeTitleDialog = false },
+                                onClick = { dismiss() },
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(
                                 text = stringResource(android.R.string.ok),
                                 onClick = {
                                     actions.onSetCustomHomeTitle(homeTitleDraft)
-                                    showHomeTitleDialog = false
+                                    dismiss()
                                 },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -2154,24 +2156,24 @@ fun ColorPaletteScreenMiuix(
         }
 
         if (showResetThemeDialog.value) {
-            OverlayDialog(surface = miuixGlassDialogSurface(), 
+            MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
             motion = miuixGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.theme_reset_confirm_title),
                 summary = stringResource(R.string.theme_reset_confirm_message),
                 onDismissRequest = { showResetThemeDialog.value = false },
-                content = {
+                content = { dismiss, dismissAfter ->
                     Row(horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(
                             text = stringResource(android.R.string.cancel),
-                            onClick = { showResetThemeDialog.value = false },
+                            onClick = { dismiss() },
                             modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(20.dp))
                         DestructiveTextButton(
                             text = stringResource(R.string.theme_reset),
                             onClick = {
-                                showResetThemeDialog.value = false
+                                dismiss()
                                 actions.onResetBackgroundAppearance()
                             },
                             modifier = Modifier.weight(1f),
@@ -2182,24 +2184,24 @@ fun ColorPaletteScreenMiuix(
         }
 
         if (showClearAllDialog.value) {
-            OverlayDialog(surface = miuixGlassDialogSurface(), 
+            MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
             motion = miuixGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.theme_clear_all_confirm_title),
                 summary = stringResource(R.string.theme_clear_all_confirm_message),
                 onDismissRequest = { showClearAllDialog.value = false },
-                content = {
+                content = { dismiss, dismissAfter ->
                     Row(horizontalArrangement = Arrangement.SpaceBetween) {
                         TextButton(
                             text = stringResource(android.R.string.cancel),
-                            onClick = { showClearAllDialog.value = false },
+                            onClick = { dismiss() },
                             modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(20.dp))
                         DestructiveTextButton(
                             text = stringResource(R.string.theme_clear_all),
                             onClick = {
-                                showClearAllDialog.value = false
+                                dismiss()
                                 actions.onClearAllAppearance()
                             },
                             modifier = Modifier.weight(1f),

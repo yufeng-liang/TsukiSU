@@ -2,6 +2,8 @@
 
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleBorder
@@ -510,13 +512,13 @@ private fun WizardConfirmDialog(
     destructive: Boolean = false,
 ) {
     if (LocalUiMode.current == UiMode.Miuix) {
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             show = true,
             title = title,
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
             onDismissRequest = onDismiss,
-        ) {
+        ) { onDismiss, dismissAfter ->
             MiuixText(message, style = MiuixTheme.textStyles.body2)
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -530,13 +532,13 @@ private fun WizardConfirmDialog(
                 if (destructive) {
                     DestructiveTextButton(
                         text = confirmText,
-                        onClick = onConfirm,
+                        onClick = { dismissAfter { onConfirm() } },
                         modifier = Modifier.weight(1f),
                     )
                 } else {
                     MiuixTextButton(
                         confirmText,
-                        onClick = onConfirm,
+                        onClick = { dismissAfter { onConfirm() } },
                         modifier = Modifier.weight(1f),
                         colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                     )
@@ -3861,13 +3863,13 @@ private fun ColumnPreflightDialog(
     if (miuix) {
         // 玻璃档下这里必须是玻璃弹窗：预检框会用红色列出「将被覆盖」的项，
         // 实底 MD3 弹窗叠在 Miuix 玻璃页面上会显得像另一个 App。
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             show = true,
             title = stringResource(R.string.column_preflight_title),
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
             onDismissRequest = onDismiss,
-        ) {
+        ) { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3882,12 +3884,15 @@ private fun ColumnPreflightDialog(
             ) {
                 MiuixTextButton(
                     stringResource(R.string.column_preflight_cancel),
-                    onClick = dismissClick,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        dismiss()
+                    },
                     modifier = Modifier.weight(1f),
                 )
                 MiuixTextButton(
                     stringResource(R.string.column_preflight_continue),
-                    onClick = confirmClick,
+                    onClick = { dismissAfter { confirmClick() } },
                     modifier = Modifier.weight(1f),
                     colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                 )

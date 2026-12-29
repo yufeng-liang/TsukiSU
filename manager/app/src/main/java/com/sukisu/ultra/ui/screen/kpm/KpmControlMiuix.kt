@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.kpm
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -146,14 +148,15 @@ internal fun KpmMiuixControlDialog(
         }
     }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.kpm_control),
         summary = input.moduleId.orEmpty(),
         onDismissRequest = { if (!input.isExecuting) actions.onHideInputDialog() },
         insideMargin = DpSize(0.dp, 24.dp),
-        content = {
+        dismissEnabled = !input.isExecuting,
+        content = { dismiss, dismissAfter ->
             Column(modifier = Modifier.heightIn(max = 620.dp).imePadding()) {
                 Column(
                     modifier = Modifier
@@ -413,7 +416,7 @@ internal fun KpmMiuixControlDialog(
                 ) {
                     GlassDialogButtonOrFallback(
                         text = stringResource(R.string.cancel),
-                        onClick = actions.onHideInputDialog,
+                        onClick = dismiss,
                         enabled = !input.isExecuting,
                         modifier = Modifier.weight(1f),
                         role = GlassDialogButtonRole.Normal,

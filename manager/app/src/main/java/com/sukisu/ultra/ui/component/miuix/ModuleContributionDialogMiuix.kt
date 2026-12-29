@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.miuix
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -78,14 +80,15 @@ fun ModuleContributionDialogMiuix(
     onSubmit: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.module_contribution_dialog_title),
         onDismissRequest = { if (!form.isSubmitting) onDismissRequest() },
         // 纵向留 24dp（内容区只补左右）：否则表单和底部按钮会贴住对话框上下边框。
         insideMargin = DpSize(0.dp, 24.dp),
-        content = {
+        dismissEnabled = !form.isSubmitting,
+        content = { onDismissRequest, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -195,6 +198,7 @@ fun ModuleContributionDialogMiuix(
                             checked = form.consentChecked,
                             onCheckedChange = { if (!form.isSubmitting) onConsentChange(it) },
                             enabled = !form.isSubmitting,
+                            colors = miuixReadableCheckboxColors(),
                         )
                         Text(
                             modifier = Modifier.padding(start = 8.dp),

@@ -346,7 +346,6 @@ fun ModuleRepoScreenMiuix(
                         scrollBehavior = scrollBehavior, bottomContent = {
                             Box(
                                 modifier = Modifier
-                                    .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
                                     .onGloballyPositioned { coordinates ->
                                         with(density) {
                                             val newOffsetY = coordinates.positionInWindow().y.toDp()

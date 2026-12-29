@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.miuix
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -87,7 +89,7 @@ private fun EditDialog(
     val filter = remember(dialogTextFieldValue) { FilterNumber(dialogTextFieldValue) }
     var error by remember { mutableStateOf(false) }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(),
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(),
     motion = miuixGlassDialogMotion(),
         show = show,
         title = title,
@@ -96,7 +98,7 @@ private fun EditDialog(
             onDismissRequest()
             filter.setInputValue(dialogTextFieldValue.toString())
         },
-        content = {
+        content = { onDismissRequest, dismissAfter ->
             GlassTextFieldOrFallback(
                 glass = true,
                 modifier = Modifier.padding(bottom = 16.dp),

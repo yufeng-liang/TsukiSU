@@ -1,4 +1,6 @@
 package com.sukisu.ultra.ai
+
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
 import com.sukisu.ultra.R
 
 import com.sukisu.ultra.ai.api.AiSettingsTarget
@@ -137,12 +139,12 @@ internal fun AiComposerQuickBarMiuix(
     }
 
     if (showModels) {
-        OverlayDialog(surface = aiGlassDialogSurface(), 
+        MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_quick_models_title),
             onDismissRequest = { showModels = false },
-            content = {
+            content = { dismiss, dismissAfter ->
                 if (models.isEmpty()) {
                     Text(
                         text = stringResource(R.string.ai_quick_no_models),
@@ -163,7 +165,7 @@ internal fun AiComposerQuickBarMiuix(
                                     .clickable {
                                         haptics.select()
                                         onSelectModel(entry.id)
-                                        showModels = false
+                                        dismiss()
                                     }
                                     .padding(vertical = 12.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.CenterVertically,
@@ -196,15 +198,17 @@ internal fun AiComposerQuickBarMiuix(
                         text = stringResource(R.string.ai_settings),
                         onClick = {
                             haptics.tap()
-                            showModels = false
-                            onOpenSettings(AiSettingsTarget.Model)
+                            dismissAfter {
+                                showModels = false
+                                onOpenSettings(AiSettingsTarget.Model)
+                            }
                         },
                         modifier = Modifier.weight(1f),
                     )
                     Button(
                         onClick = {
                             haptics.tap()
-                            showModels = false
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColorsPrimary(),
@@ -229,12 +233,12 @@ internal fun AiComposerQuickBarMiuix(
         val feedback = LocalHapticFeedback.current
         val view = LocalView.current
         var lastIndex by remember { mutableIntStateOf(sliderValue.roundToInt()) }
-        OverlayDialog(surface = aiGlassDialogSurface(), 
+        MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_quick_thinking_title),
             onDismissRequest = { showThinking = false },
-            content = {
+            content = { dismiss, dismissAfter ->
                 // 档位名居中对齐，正好落在下方滑杆当前点附近；底部留 16dp，把大字和滑杆分开。
                 Text(
                     text = stringResource(currentMode.labelRes()),
@@ -290,7 +294,7 @@ internal fun AiComposerQuickBarMiuix(
                     Button(
                         onClick = {
                             haptics.tap()
-                            showThinking = false
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColorsPrimary(),
@@ -306,12 +310,12 @@ internal fun AiComposerQuickBarMiuix(
     }
 
     if (showSearch) {
-        OverlayDialog(surface = aiGlassDialogSurface(), 
+        MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_quick_search_title),
             onDismissRequest = { showSearch = false },
-            content = {
+            content = { dismiss, dismissAfter ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = stringResource(R.string.ai_search_enable),
@@ -353,15 +357,17 @@ internal fun AiComposerQuickBarMiuix(
                         text = stringResource(R.string.ai_settings),
                         onClick = {
                             haptics.tap()
-                            showSearch = false
-                            onOpenSettings(AiSettingsTarget.Search)
+                            dismissAfter {
+                                showSearch = false
+                                onOpenSettings(AiSettingsTarget.Search)
+                            }
                         },
                         modifier = Modifier.weight(1f),
                     )
                     Button(
                         onClick = {
                             haptics.tap()
-                            showSearch = false
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColorsPrimary(),

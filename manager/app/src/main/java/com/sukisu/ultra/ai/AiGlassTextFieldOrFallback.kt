@@ -20,8 +20,11 @@ import com.sukisu.ultra.ui.component.miuix.legacyOnTextLayout
 import com.sukisu.ultra.ui.component.miuix.legacyOutputTransformation
 import com.sukisu.ultra.ui.component.miuix.legacyTextFieldLineLimits
 import com.sukisu.ultra.ui.component.miuix.rememberBridgedTextFieldState
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import top.yukonga.miuix.kmp.basic.TextField
 import top.yukonga.miuix.kmp.glass.GlassTextField
+import top.yukonga.miuix.kmp.glass.GlassTextFieldDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /** AI 玻璃弹窗内可用的采样源，与 aiGlassDialogSurface 使用同一判定。 */
@@ -40,6 +43,7 @@ fun AiGlassTextFieldOrFallback(
     state: TextFieldState,
     glass: Boolean = false,
     modifier: Modifier = Modifier,
+    insideMargin: DpSize? = null,
     label: String = "",
     useLabelAsPlaceholder: Boolean = false,
     enabled: Boolean = true,
@@ -58,6 +62,7 @@ fun AiGlassTextFieldOrFallback(
         GlassTextField(
             state = state,
             modifier = modifier,
+            insideMargin = insideMargin ?: GlassTextFieldDefaults.InsideMargin,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,
@@ -76,6 +81,7 @@ fun AiGlassTextFieldOrFallback(
         TextField(
             state = state,
             modifier = modifier,
+            insideMargin = insideMargin ?: GlassTextFieldDefaults.InsideMargin,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,
@@ -105,6 +111,7 @@ fun AiGlassTextFieldOrFallback(
     onValueChange: (String) -> Unit,
     glass: Boolean = false,
     modifier: Modifier = Modifier,
+    insideMargin: DpSize? = null,
     label: String = "",
     useLabelAsPlaceholder: Boolean = false,
     enabled: Boolean = true,
@@ -131,6 +138,7 @@ fun AiGlassTextFieldOrFallback(
         GlassTextField(
             state = state,
             modifier = modifier,
+            insideMargin = insideMargin ?: GlassTextFieldDefaults.InsideMargin,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,
@@ -150,6 +158,7 @@ fun AiGlassTextFieldOrFallback(
         TextField(
             state = state,
             modifier = modifier,
+            insideMargin = insideMargin ?: GlassTextFieldDefaults.InsideMargin,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,
@@ -175,6 +184,7 @@ fun AiGlassTextFieldOrFallback(
     onValueChange: (TextFieldValue) -> Unit,
     glass: Boolean = false,
     modifier: Modifier = Modifier,
+    insideMargin: DpSize? = null,
     label: String = "",
     useLabelAsPlaceholder: Boolean = false,
     enabled: Boolean = true,
@@ -201,6 +211,7 @@ fun AiGlassTextFieldOrFallback(
         GlassTextField(
             state = state,
             modifier = modifier,
+            insideMargin = insideMargin ?: GlassTextFieldDefaults.InsideMargin,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,
@@ -220,6 +231,7 @@ fun AiGlassTextFieldOrFallback(
         TextField(
             state = state,
             modifier = modifier,
+            insideMargin = insideMargin ?: GlassTextFieldDefaults.InsideMargin,
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,

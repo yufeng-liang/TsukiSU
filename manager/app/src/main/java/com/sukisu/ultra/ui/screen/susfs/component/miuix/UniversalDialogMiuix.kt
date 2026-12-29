@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.susfs.component.miuix
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -78,11 +80,10 @@ fun UniversalDialogMiuix(
         showDialogState.value = showDialog
     }
 
-    if (showDialogState.value) {
-        // 这个弹窗里还可能嵌二级下拉，展开时全局层栈会变；在弹窗根部锁一次本页采样源，
-        // 让弹窗表面和里面的下拉用同一个层，避免一半透明一半正常。
-        val glassBackdrop = rememberPageGlassBackdrop()
-        OverlayDialog(
+    // 这个弹窗里还可能嵌二级下拉，展开时全局层栈会变；在弹窗根部锁一次本页采样源，
+    // 让弹窗表面和里面的下拉用同一个层，避免一半透明一半正常。
+    val glassBackdrop = rememberPageGlassBackdrop()
+        MiuixAnimatedOverlayDialog(
             surface = miuixGlassDialogSurface(glassBackdrop),
             motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
@@ -91,7 +92,7 @@ fun UniversalDialogMiuix(
                 onDismiss()
                 onReset?.invoke()
             },
-            content = {
+            content = { dismiss, dismissAfter ->
                 // 左右留白由 OverlayDialog 自带的 insideMargin（24dp）提供；
                 // 这里再补 24dp 会变成 60dp，输入框和按钮都比别的弹窗窄一圈。
                 val contentModifier = if (scrollable) {
@@ -140,10 +141,7 @@ fun UniversalDialogMiuix(
                     ) {
                         GlassDialogButtonOrFallback(
                             text = stringResource(cancelTextRes),
-                            onClick = {
-                                onDismiss()
-                                onReset?.invoke()
-                            },
+                            onClick = dismiss,
                             modifier = Modifier
                                 .weight(1f)
                                 .heightIn(min = 48.dp),
@@ -151,8 +149,10 @@ fun UniversalDialogMiuix(
                         )
                         val confirmAction = {
                             if (onConfirm()) {
-                                onDismiss()
-                                onReset?.invoke()
+                                dismissAfter {
+                                    onDismiss()
+                                    onReset?.invoke()
+                                }
                             }
                         }
                         val confirmModifier = Modifier
@@ -179,7 +179,6 @@ fun UniversalDialogMiuix(
                 }
             }
         )
-    }
 }
 
 @Composable

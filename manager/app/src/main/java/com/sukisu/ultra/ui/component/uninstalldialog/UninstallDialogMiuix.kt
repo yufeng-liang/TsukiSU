@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.uninstalldialog
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import android.widget.Toast
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -63,12 +65,12 @@ fun UninstallDialogMiuix(
         }
     }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = show,
         onDismissRequest = onDismissRequest,
         insideMargin = DpSize(0.dp, 0.dp),
-        content = {
+        content = { onDismissRequest, dismissAfter ->
             Text(
                 modifier = Modifier
                     .fillMaxWidth()

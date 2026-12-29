@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -51,13 +53,13 @@ internal fun ModuleUploadNoticeDialog(notice: UploadNotice, onDismiss: () -> Uni
             },
         )
 
-        UiMode.Miuix -> OverlayDialog(
+        UiMode.Miuix -> MiuixAnimatedOverlayDialog(
             show = true,
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
             title = notice.title,
             onDismissRequest = onDismiss,
-        ) {
+        ) { dismiss, dismissAfter ->
             // 横向留白交给 OverlayDialog 默认的 24dp insideMargin，不再叠一层 24dp（否则 48dp）。
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -69,7 +71,10 @@ internal fun ModuleUploadNoticeDialog(notice: UploadNotice, onDismiss: () -> Uni
                 )
                 MiuixTextButton(
                     text = ok,
-                    onClick = confirm,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        dismiss()
+                    },
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.textButtonColorsPrimary(),
                 )

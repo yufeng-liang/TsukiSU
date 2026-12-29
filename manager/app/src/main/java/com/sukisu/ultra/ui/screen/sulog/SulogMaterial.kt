@@ -67,6 +67,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
+import com.sukisu.ultra.ui.component.SearchEmptyHintMaterial
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.SearchAppBar
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
@@ -185,11 +186,19 @@ fun SulogScreenMaterial(
                             bottom = 16.dp + bottomPadding,
                         ),
                     ) {
-                        sulogEntriesSection(
-                            entries = state.visibleEntries,
-                            errorMessage = state.errorMessage,
-                            onEntryClick = { selectedEntry = it },
-                        )
+                        if (state.visibleEntries.isEmpty() && state.errorMessage == null && state.searchText.isNotBlank()) {
+                            item(key = "search_empty") {
+                                SearchEmptyHintMaterial(
+                                    text = stringResource(R.string.search_no_results, state.searchText),
+                                )
+                            }
+                        } else {
+                            sulogEntriesSection(
+                                entries = state.visibleEntries,
+                                errorMessage = state.errorMessage,
+                                onEntryClick = { selectedEntry = it },
+                            )
+                        }
                     }
                 },
             )

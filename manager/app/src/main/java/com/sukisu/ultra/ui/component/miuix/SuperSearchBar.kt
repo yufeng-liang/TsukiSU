@@ -255,7 +255,8 @@ fun SearchStatus.SearchPager(
         ) {
             when (searchStatus.resultStatus) {
                 SearchStatus.ResultStatus.DEFAULT -> defaultResult()
-                SearchStatus.ResultStatus.EMPTY -> {}
+                // EMPTY 也交给结果区：结果区自己负责展示「没有匹配结果」的提示。
+                SearchStatus.ResultStatus.EMPTY -> result()
                 SearchStatus.ResultStatus.LOAD -> {}
                 SearchStatus.ResultStatus.SHOW -> result()
             }
@@ -343,7 +344,8 @@ private fun GlassSearchPager(
         Box(modifier = Modifier.fillMaxSize().padding(top = contentTopPadding)) {
             when (searchStatus.resultStatus) {
                 SearchStatus.ResultStatus.DEFAULT -> defaultResult()
-                SearchStatus.ResultStatus.EMPTY, SearchStatus.ResultStatus.LOAD -> Unit
+                SearchStatus.ResultStatus.EMPTY -> result()
+                SearchStatus.ResultStatus.LOAD -> Unit
                 SearchStatus.ResultStatus.SHOW -> result()
             }
         }
@@ -364,7 +366,8 @@ fun SearchBar(
         query = searchStatus.searchText,
         onQueryChange = { onSearchStatusChange(searchStatus.copy(searchText = it)) },
         onSearch = {},
-        expanded = searchStatus.shouldExpand(),
+        // 收起动画播放期间保持展开态外观，避免搜索框在滑回原位途中突然变样。
+        expanded = !searchStatus.isCollapsed(),
         onExpandedChange = { expanded ->
             if (expanded && searchStatus.isCollapsed()) {
                 onSearchStatusChange(searchStatus.copy(current = SearchStatus.Status.EXPANDING))

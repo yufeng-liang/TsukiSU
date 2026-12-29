@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.dialog
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -55,11 +57,11 @@ import com.sukisu.ultra.ui.util.stableSystemBars
 fun LoadingDialogMiuix(
     showDialog: MutableState<Boolean>,
 ) {
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         show = showDialog.value,
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
-        content = {
+        content = { dismiss, dismissAfter ->
             // Consume the back gesture before the dialog's own handler
             val navEventState = rememberNavigationEventState(NavigationEventInfo.None)
             NavigationBackHandler(
@@ -99,7 +101,7 @@ fun ConfirmDialogMiuix(
     // 手机竖屏下 OverlayDialog 只给底部留了 outsideMargin，长内容会把整个弹窗顶到状态栏。
     // 这里给弹窗一个最大高度（窗口高度的 80%），超出部分由正文自己滚动，顶部始终留出余量。
     val maxDialogHeight = LocalWindowInfo.current.containerDpSize.height * 0.8f
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         show = showDialog.value,
         modifier = Modifier
             .windowInsetsPadding(WindowInsets.stableSystemBars.only(WindowInsetsSides.Top))
@@ -111,7 +113,7 @@ fun ConfirmDialogMiuix(
             dismiss()
             showDialog.value = false
         },
-        content = {
+        content = { dismissDialog, dismissAfter ->
             if (visuals.isLoading) {
                 Box(
                     modifier = Modifier.fillMaxWidth().padding(vertical = 20.dp),
@@ -122,7 +124,6 @@ fun ConfirmDialogMiuix(
             } else {
                 Layout(
                     content = {
-                        val dismissState = LocalDismissState.current
                         visuals.content?.let { content ->
                             when {
                                 // Registry content (and any HTML, which only comes from the registry) is rendered locked down.
@@ -141,11 +142,7 @@ fun ConfirmDialogMiuix(
                         ) {
                             GlassDialogButtonOrFallback(
                                 text = visuals.dismiss ?: stringResource(id = android.R.string.cancel),
-                                onClick = {
-                                    dismiss()
-                                    // 玻璃对话框可能没有关闭动画状态，兜底直接收起
-                                    if (dismissState != null) dismissState.invoke() else showDialog.value = false
-                                },
+                                onClick = dismissDialog,
                                 modifier = Modifier.weight(1f),
                                 role = GlassDialogButtonRole.Normal,
                             )
@@ -154,7 +151,7 @@ fun ConfirmDialogMiuix(
                                 text = visuals.confirm ?: stringResource(id = android.R.string.ok),
                                 onClick = {
                                     confirm()
-                                    if (dismissState != null) dismissState.invoke() else showDialog.value = false
+                                    dismissAfter { showDialog.value = false }
                                 },
                                 modifier = Modifier.weight(1f),
                                 role = if (visuals.isDestructive) {

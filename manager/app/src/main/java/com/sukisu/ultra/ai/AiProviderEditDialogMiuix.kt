@@ -1,4 +1,6 @@
 package com.sukisu.ultra.ai
+
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
 import com.sukisu.ultra.R
 
 import androidx.compose.foundation.layout.Arrangement
@@ -65,13 +67,13 @@ internal fun AiProviderEditDialogMiuix(
 
     val editable = provider
     if (confirmingDelete && editable != null && onDelete != null) {
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             surface = aiGlassDialogSurface(),
             motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_provider_delete_title),
             onDismissRequest = { confirmingDelete = false },
-            content = {
+            content = { dismiss, dismissAfter ->
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
                         text = stringResource(
@@ -88,7 +90,7 @@ internal fun AiProviderEditDialogMiuix(
                             text = stringResource(R.string.ai_close),
                             onClick = {
                                 haptics.tap()
-                                confirmingDelete = false
+                                dismiss()
                             },
                             modifier = Modifier.weight(1f),
                         )
@@ -96,7 +98,7 @@ internal fun AiProviderEditDialogMiuix(
                             text = stringResource(R.string.ai_delete_message_confirm),
                             onClick = {
                                 haptics.tap()
-                                onDelete(editable)
+                                dismissAfter { onDelete(editable) }
                             },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.textButtonColors(
@@ -110,14 +112,14 @@ internal fun AiProviderEditDialogMiuix(
         return
     }
 
-    OverlayDialog(surface = aiGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(
             if (provider == null) R.string.ai_provider_add_title else R.string.ai_provider_edit_title
         ),
         onDismissRequest = onDismiss,
-        content = {
+        content = { onDismiss, dismissAfter ->
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AiGlassTextFieldOrFallback(
                     glass = true,
@@ -254,14 +256,16 @@ internal fun AiProviderEditDialogMiuix(
                                 endpoint = endpoint,
                                 apiKey = apiKey,
                             )
-                            onConfirm(
-                                base.copy(
-                                    name = name.trim().ifBlank { suggestedName },
-                                    format = format,
-                                    endpoint = endpoint.trim(),
-                                    apiKey = apiKey.trim(),
+                            dismissAfter {
+                                onConfirm(
+                                    base.copy(
+                                        name = name.trim().ifBlank { suggestedName },
+                                        format = format,
+                                        endpoint = endpoint.trim(),
+                                        apiKey = apiKey.trim(),
+                                    )
                                 )
-                            )
+                            }
                         },
                         enabled = endpointValid,
                         modifier = Modifier.weight(1f),

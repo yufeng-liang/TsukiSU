@@ -4,6 +4,7 @@ package com.sukisu.ultra.ui.screen.superuser
 
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
+import com.sukisu.ultra.ui.component.SearchEmptyHintMaterial
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -375,13 +376,24 @@ fun SuperUserPagerMaterial(
                             bottom = 16.dp + bottomPadding
                         ),
                     ) {
-                        itemsIndexed(uiState.searchResults, key = { _, item -> item.uid }) { index, group ->
-                            SegmentedItem(index = index, count = uiState.searchResults.size) {
-                                SearchGroupItem(
-                                    group = group,
-                                    closeSearch = closeSearch,
-                                    onOpenProfile = actions.onOpenProfile,
+                        if (uiState.searchResults.isEmpty()) {
+                            item(key = "search_empty") {
+                                SearchEmptyHintMaterial(
+                                    text = stringResource(
+                                        R.string.search_no_results,
+                                        uiState.searchStatus.searchText,
+                                    ),
                                 )
+                            }
+                        } else {
+                            itemsIndexed(uiState.searchResults, key = { _, item -> item.uid }) { index, group ->
+                                SegmentedItem(index = index, count = uiState.searchResults.size) {
+                                    SearchGroupItem(
+                                        group = group,
+                                        closeSearch = closeSearch,
+                                        onOpenProfile = actions.onOpenProfile,
+                                    )
+                                }
                             }
                         }
                     }

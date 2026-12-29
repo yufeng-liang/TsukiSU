@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.susfs.component.miuix
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.annotation.SuppressLint
 import androidx.compose.foundation.background
@@ -49,8 +51,7 @@ fun FeatureStatusCardMiuix(
         showLogConfigDialogState.value = showLogConfigDialog
     }
 
-    if (showLogConfigDialogState.value) {
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
             show = showLogConfigDialogState.value,
@@ -59,7 +60,7 @@ fun FeatureStatusCardMiuix(
                 coroutineScope.launch { logEnabled = SuSFSManager.getEnableLogState() }
                 showLogConfigDialog = false
             },
-            content = {
+            content = { dismiss, dismissAfter ->
                 // 左右留白只由 OverlayDialog 的 insideMargin（24dp）提供：
                 // 这里再加 24dp 会让说明、开关、按钮一起缩到 60dp，比其他弹窗窄一圈。
                 Column(
@@ -120,7 +121,6 @@ fun FeatureStatusCardMiuix(
                 }
             }
         )
-    }
 
     val onCardClick: (() -> Unit)? = if (feature.canConfigure) {
         {

@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -14,15 +16,18 @@ import androidx.compose.animation.AnimatedContent
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -86,9 +91,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -106,6 +109,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.SolidColor
@@ -130,15 +134,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.zIndex
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.destructiveTextButtonColorsMiuix
+import com.sukisu.ultra.ui.component.miuix.miuixReadableCheckboxColors
+import com.sukisu.ultra.ui.screen.modulerepo.annotateDisclaimer
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.Badge
@@ -212,6 +220,54 @@ private fun AiChatFixedTitleRow(
             overflow = TextOverflow.Ellipsis,
         )
         actions()
+    }
+}
+
+/**
+ * 助手聊天页玻璃顶栏按钮：底板透明度跟随 [visibility]，图标本身始终满不透明。
+ *
+ * 官方 [GlassIconButton] 只有在 [GlassTopAppBar] 的槽位上下文里才会自动按顶栏滚动进度淡入；
+ * 聊天页顶栏是固定自绘 Row，按钮不在槽位上下文里，所以打开「按钮背景随滚动淡入」时把官方
+ * 底板关掉，改在内容下方画一层同材质、透明度由滚动进度驱动的玻璃底板；关闭开关或没有进度
+ * 时直接使用官方按钮。
+ */
+@Composable
+private fun AiGlassIconButton(
+    onClick: () -> Unit,
+    backdrop: Backdrop?,
+    visibility: (() -> Float)?,
+    content: @Composable () -> Unit,
+) {
+    if (visibility == null) {
+        GlassIconButton(onClick = onClick, backdrop = backdrop, content = content)
+        return
+    }
+    val isDark = colorScheme.background.luminance() < 0.5f
+    val buttonShape = remember { GlassShape(GlassTopAppBarDefaults.ButtonSize / 2) }
+    Box(
+        modifier = Modifier.size(GlassTopAppBarDefaults.ButtonSize),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .graphicsLayer { alpha = visibility().coerceIn(0f, 1f) }
+                .glassPanel(
+                    backdrop = backdrop,
+                    shape = buttonShape,
+                    style = GlassDefaults.style(isDark),
+                    material = GlassTopAppBarDefaults.buttonMaterial(),
+                    stroke = GlassTopAppBarDefaults.buttonStroke(),
+                    shading = false,
+                    fallback = Modifier.clip(buttonShape).background(GlassTopAppBarDefaults.buttonFill()),
+                ),
+        )
+        GlassIconButton(
+            onClick = onClick,
+            backdrop = backdrop,
+            surfaceAlpha = 0f,
+            content = content,
+        )
     }
 }
 
@@ -733,6 +789,23 @@ fun AiChatMiuix(
             sessionTitle
         }
         val glassPill = LocalAiFloatingPill.current
+        // 聊天页顶栏是固定小标题，没有大标题折叠进度；用列表相对顶部的滚动距离驱动
+        // 按钮底板淡入：静止在顶部时隐藏，滚动约 24dp 后底板完全显现，图标始终可见。
+        val pillFadeEnabled = LocalAiTopBarPillFade.current
+        val pillFadeRangePx = with(LocalDensity.current) { 24.dp.toPx() }
+        val pillVisibility: (() -> Float)? = remember(listState, pillFadeEnabled, pillFadeRangePx) {
+            if (!pillFadeEnabled) {
+                null
+            } else {
+                {
+                    if (listState.firstVisibleItemIndex > 0) {
+                        1f
+                    } else {
+                        (listState.firstVisibleItemScrollOffset / pillFadeRangePx).coerceIn(0f, 1f)
+                    }
+                }
+            }
+        }
         val backButton: @Composable () -> Unit = {
             MiuixBackButton(
                 onClick = {
@@ -756,7 +829,7 @@ fun AiChatMiuix(
             if (hasRunningBackgroundTask(state.flashState)) {
                 IconButton(onClick = { actions.onOpenBackgroundTasks() }) {
                     Icon(
-                        imageVector = Icons.Rounded.CheckCircle,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok),
                         contentDescription = stringResource(R.string.ai_background_tasks),
                         tint = colorScheme.onBackground,
                     )
@@ -764,7 +837,7 @@ fun AiChatMiuix(
             }
             IconButton(onClick = { actions.onOpenSettings(null) }) {
                 Icon(
-                    imageVector = Icons.Rounded.Tune,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Tune),
                     contentDescription = stringResource(R.string.ai_settings),
                     tint = colorScheme.onBackground,
                 )
@@ -772,12 +845,13 @@ fun AiChatMiuix(
         }
         if (glassTopBar) {
             val glassBack: @Composable () -> Unit = {
-                GlassIconButton(
+                AiGlassIconButton(
                     onClick = {
                         haptics.tap()
                         actions.onBack()
                     },
                     backdrop = blurBackdrop,
+                    visibility = pillVisibility,
                 ) {
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward, defaultSize = 28.dp),
@@ -794,41 +868,44 @@ fun AiChatMiuix(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    GlassIconButton(
+                    AiGlassIconButton(
                         onClick = {
                             haptics.tap()
                             showSessions = true
                         },
                         backdrop = blurBackdrop,
+                        visibility = pillVisibility,
                     ) {
                         Icon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.ListView, defaultSize = 28.dp),
                             contentDescription = stringResource(R.string.ai_sessions),
-                            tint = colorScheme.onSurface,
+                            tint = colorScheme.onBackground,
                             modifier = Modifier.size(28.dp),
                         )
                     }
                     if (hasRunningBackgroundTask(state.flashState)) {
-                        GlassIconButton(
+                        AiGlassIconButton(
                             onClick = { actions.onOpenBackgroundTasks() },
                             backdrop = blurBackdrop,
+                            visibility = pillVisibility,
                         ) {
                             Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Ok, defaultSize = 28.dp),
                                 contentDescription = stringResource(R.string.ai_background_tasks),
-                                tint = colorScheme.onSurface,
+                                tint = colorScheme.onBackground,
                                 modifier = Modifier.size(28.dp),
                             )
                         }
                     }
-                    GlassIconButton(
+                    AiGlassIconButton(
                         onClick = { actions.onOpenSettings(null) },
                         backdrop = blurBackdrop,
+                        visibility = pillVisibility,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.Tune,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Tune, defaultSize = 28.dp),
                             contentDescription = stringResource(R.string.ai_settings),
-                            tint = colorScheme.onSurface,
+                            tint = colorScheme.onBackground,
                             modifier = Modifier.size(28.dp),
                         )
                     }
@@ -859,11 +936,11 @@ fun AiChatMiuix(
             }
         } else if (floatingBarActive) {
             val floatingBack: @Composable () -> Unit = {
-                if (glassPill != null) glassPill { backButton() } else backButton()
+                if (glassPill != null) glassPill(pillVisibility) { backButton() } else backButton()
             }
             val floatingActions: @Composable () -> Unit = {
                 if (glassPill != null) {
-                    glassPill {
+                    glassPill(pillVisibility) {
                         Row(verticalAlignment = Alignment.CenterVertically) { actionButtons() }
                     }
                 } else {
@@ -1063,28 +1140,32 @@ fun AiChatMiuix(
         // 会话少的时候 sheet 也别缩成薄薄一条：内容列最低给到半屏
         // （OverlayDialog 的 modifier 作用在内容列上，撑高后整块表面跟着变高）
         val minSheetHeight = LocalConfiguration.current.screenHeightDp.dp / 2
-        OverlayDialog(surface = aiGlassDialogSurface(), 
+        MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
             modifier = Modifier.heightIn(min = minSheetHeight),
             show = true,
             onDismissRequest = closeSessions,
-            content = {
+            content = { closeSessions, dismissAfter ->
                 // 搜索默认收起：标题行左上角一枚图标按钮，点开才展开成玻璃搜索框，
                 // 平时不让一整行输入框白占高度。
+                // 折叠态（标题行）与展开态（搜索框）共用标题行的 48dp 高度，切换时只做淡入淡出，
+                // 头部高度不变，下方会话列表不会跟着上下跳动；搜索框用缩小内边距的紧凑样式
+                // （默认 16dp 上下内边距会撑到约 56dp），刚好装进 48dp。
                 var searchExpanded by remember { mutableStateOf(false) }
                 val searchFocus = remember { FocusRequester() }
                 val keyboard = LocalSoftwareKeyboardController.current
+                val headerHeight = 48.dp
                 // OverlayDialog 的 title 只接受字符串，无法内嵌徽章；这里自绘同等样式的
                 // 居中标题行，并在标题右侧用 Badge 显示会话数量。
-                Box(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp).animateContentSize()) {
+                Box(modifier = Modifier.fillMaxWidth().height(headerHeight)) {
                 RevealAnimatedVisibility(
                     visible = searchExpanded,
-                    modifier = Modifier.align(Alignment.TopStart),
+                    modifier = Modifier.align(Alignment.CenterStart),
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().height(headerHeight),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         AiGlassTextFieldOrFallback(
@@ -1095,6 +1176,7 @@ fun AiChatMiuix(
                             modifier = Modifier.weight(1f).focusRequester(searchFocus),
                             label = stringResource(R.string.ai_session_search_placeholder),
                             useLabelAsPlaceholder = true,
+                            insideMargin = DpSize(16.dp, 10.dp),
                             leadingIcon = {
                                 // miuix 的 leadingIcon 槽位本身不带内边距（图标直接贴在框线左端），
                                 // 按官方 SearchBar 的常量自己补：起点 16dp、图标与文字之间 8dp
@@ -1135,11 +1217,11 @@ fun AiChatMiuix(
                     }
                 RevealAnimatedVisibility(
                     visible = !searchExpanded,
-                    modifier = Modifier.align(Alignment.TopStart),
+                    modifier = Modifier.align(Alignment.CenterStart),
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
-                    Box(modifier = Modifier.fillMaxWidth()) {
+                    Box(modifier = Modifier.fillMaxWidth().height(headerHeight)) {
                         IconButton(
                             onClick = {
                                 haptics.tap()
@@ -1205,6 +1287,7 @@ fun AiChatMiuix(
                     }
                 }
             }
+                Spacer(Modifier.height(12.dp))
                 // 标题本地子串过滤：不建索引、不匹配正文，只在当前会话列表里筛标题。
                 val query = sessionQuery.trim()
                 val filteredSessions = state.sessions.filter {
@@ -1295,12 +1378,12 @@ fun AiChatMiuix(
     }
 
     sessionToDelete?.let { target ->
-        OverlayDialog(surface = aiGlassDialogSurface(), 
+        MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_session_delete_title),
             onDismissRequest = { sessionToDelete = null },
-            content = {
+            content = { dismiss, dismissAfter ->
                 Text(
                     text = stringResource(
                         R.string.ai_session_delete_message,
@@ -1317,16 +1400,18 @@ fun AiChatMiuix(
                         text = stringResource(R.string.ai_cancel),
                         onClick = {
                             haptics.tap()
-                            sessionToDelete = null
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
                         text = stringResource(R.string.ai_delete_message_confirm),
                         onClick = {
-                            actions.onDeleteSession(target.id)
-                            sessionToDelete = null
-                            closeSessions()
+                            dismissAfter {
+                                actions.onDeleteSession(target.id)
+                                sessionToDelete = null
+                                closeSessions()
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         colors = destructiveTextButtonColorsMiuix(),
@@ -1341,13 +1426,13 @@ fun AiChatMiuix(
         val renameTrimmed = renameDraft.trim()
         val renameBlank = renameTrimmed.isEmpty()
         val renameTooLong = renameTrimmed.length > AI_SESSION_TITLE_MAX_LENGTH
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             surface = aiGlassDialogSurface(),
             motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_session_rename_title),
             onDismissRequest = { sessionToRename = null },
-            content = {
+            content = { dismiss, dismissAfter ->
                 AiGlassTextFieldOrFallback(
                     value = renameDraft,
                     onValueChange = { renameDraft = it },
@@ -1377,7 +1462,7 @@ fun AiChatMiuix(
                         text = stringResource(R.string.ai_cancel),
                         onClick = {
                             haptics.tap()
-                            sessionToRename = null
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f),
                         role = GlassDialogButtonRole.Normal,
@@ -1388,7 +1473,7 @@ fun AiChatMiuix(
                         onClick = {
                             haptics.tap()
                             actions.onRenameSession(target.id, renameTrimmed)
-                            sessionToRename = null
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f),
                         role = GlassDialogButtonRole.Primary,
@@ -1403,12 +1488,12 @@ fun AiChatMiuix(
         // 「本次请求始终允许」对它们不展示，也不生效。
         val canRemember = pending.request.allowRemember
         var alwaysAllow by remember(pending.request) { mutableStateOf(false) }
-        OverlayDialog(surface = aiGlassDialogSurface(), 
+        MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_approval_title),
             onDismissRequest = actions.onDeny,
-            content = {
+            content = { dismiss, dismissAfter ->
                 Text(
                     text = pending.request.title,
                     style = MiuixTheme.textStyles.body1,
@@ -1434,17 +1519,30 @@ fun AiChatMiuix(
                 }
                 if (canRemember) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .squircleClip(cornerRadius = 10.dp)
+                            .toggleable(
+                                value = alwaysAllow,
+                                role = Role.Checkbox,
+                                onValueChange = {
+                                    haptics.tap()
+                                    alwaysAllow = it
+                                },
+                            )
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Checkbox(
                             checked = alwaysAllow,
-                            onCheckedChange = { alwaysAllow = it },
+                            onCheckedChange = null,
+                            colors = miuixReadableCheckboxColors(),
                         )
                         Text(
                             text = stringResource(R.string.ai_approval_always),
                             style = MiuixTheme.textStyles.body1,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -1454,13 +1552,15 @@ fun AiChatMiuix(
                 ) {
                     TextButton(
                         text = stringResource(R.string.ai_approval_deny),
-                        onClick = actions.onDeny,
+                        onClick = dismiss,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(
                         text = stringResource(R.string.ai_approval_allow),
                         onClick = {
-                            if (canRemember && alwaysAllow) actions.onApproveAlways else actions.onApprove()
+                            dismissAfter {
+                                if (canRemember && alwaysAllow) actions.onApproveAlways else actions.onApprove()
+                            }
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -1728,12 +1828,12 @@ private fun AiMessageBubbleMiuix(
                     val current = draftState.text.toString()
                     if (current != editingText) onUpdateEditingText(message.id, current)
                 }
-                OverlayDialog(surface = aiGlassDialogSurface(), 
+                MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
                 motion = aiGlassDialogMotion(),
                     show = true,
                     title = stringResource(R.string.ai_edit_message),
                     onDismissRequest = { onCancelEditMessage() },
-                    content = {
+                    content = { onCancelEditMessage, dismissAfter ->
                         AiGlassTextFieldOrFallback(
                             glass = true,
                             state = draftState,
@@ -1757,7 +1857,7 @@ private fun AiMessageBubbleMiuix(
                                 onClick = {
                                     haptics.tap()
                                     if (draftState.text.isNotBlank()) {
-                                        onEditResend(message.id, draftState.text.toString())
+                                        dismissAfter { onEditResend(message.id, draftState.text.toString()) }
                                     }
                                 },
                                 enabled = draftState.text.isNotBlank(),
@@ -1868,6 +1968,16 @@ private fun AiWelcomeMiuix(
 ) {
     // 欢迎页头像与首页一致：动态背景 + Logo Blend 星星，进入页面播 5 秒；切后台或离开页面即复位。
     val ambientActive = rememberAmbientResumedActive()
+    // 每点一次「换一批」page 自增，刷新图标顺势转一圈，让按钮本身有明确的点击反馈。
+    val refreshRotation = remember { Animatable(0f) }
+    LaunchedEffect(page) {
+        if (page != 0) {
+            refreshRotation.animateTo(
+                targetValue = refreshRotation.value + 360f,
+                animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+            )
+        }
+    }
     Column(
         // 欢迎页要在一屏内放下（含未配置横幅），因此纵向留白与间距都收紧。
         modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp),
@@ -1918,7 +2028,9 @@ private fun AiWelcomeMiuix(
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.ai_suggestions_refresh),
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { rotationZ = refreshRotation.value },
                     tint = colorScheme.onSecondaryVariant,
                 )
             }
@@ -2015,12 +2127,12 @@ internal fun AiUsageLineMiuix(
         }
     }
     if (showUsage) {
-        OverlayDialog(surface = aiGlassDialogSurface(), 
+        MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
             show = true,
             title = null,
             onDismissRequest = { showUsage = false },
-            content = {
+            content = { dismiss, dismissAfter ->
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2642,56 +2754,101 @@ internal fun AiDisclaimerDialogMiuix(
 ) {
     val haptics = rememberAiHaptics()
     var checked by remember { mutableStateOf(false) }
-    OverlayDialog(surface = aiGlassDialogSurface(), 
+    val scrollState = rememberScrollState()
+    // 到底了才算读完；正文短到不需要滚动时 canScrollForward 一开始就是 false，视为已读完。
+    val readToEnd by remember { derivedStateOf { !scrollState.canScrollForward } }
+    val emphasis = SpanStyle(
+        color = colorScheme.error,
+        fontWeight = FontWeight.Bold,
+    )
+    MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_disclaimer_title),
         onDismissRequest = onExit,
-        content = {
-            Text(
-                text = stringResource(R.string.ai_disclaimer_body),
-                style = MiuixTheme.textStyles.body2,
-                modifier = Modifier
-                    .heightIn(max = 260.dp)
-                    .verticalScroll(rememberScrollState()),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+        content = { onExit, dismissAfter ->
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Checkbox(
-                    checked = checked,
-                    onCheckedChange = { checked = it },
-                )
+                // 只有正文滚动；提示、勾选框与按钮固定在底部。
                 Text(
-                    text = stringResource(R.string.ai_disclaimer_check),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 260.dp)
+                        .verticalScroll(scrollState),
+                    text = annotateDisclaimer(
+                        stringResource(R.string.ai_disclaimer_body),
+                        emphasis,
+                    ),
                     style = MiuixTheme.textStyles.body2,
-                    modifier = Modifier.weight(1f),
+                    color = colorScheme.onSurfaceVariantSummary,
                 )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                TextButton(
-                    text = stringResource(R.string.ai_disclaimer_exit),
-                    onClick = {
-                        haptics.tap()
-                        onExit()
-                    },
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(
-                    text = stringResource(R.string.ai_disclaimer_accept),
-                    onClick = {
-                        haptics.tap()
-                        onAccept()
-                    },
-                    enabled = checked,
-                    modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                )
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    // 这一行一直占位（读完时留空）：否则它消失的瞬间下面整块会往上跳一下。
+                    Text(
+                        text = if (readToEnd) "" else stringResource(R.string.module_repo_disclaimer_scroll_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.primary,
+                    )
+                    // 整行可点：勾选文字本身也是开关热区；滚到底之前禁用，避免没看完就打勾。
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .squircleClip(cornerRadius = 10.dp)
+                            .toggleable(
+                                value = checked,
+                                enabled = readToEnd,
+                                role = Role.Checkbox,
+                                onValueChange = {
+                                    haptics.tap()
+                                    checked = it
+                                },
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = null,
+                            enabled = readToEnd,
+                            colors = miuixReadableCheckboxColors(),
+                        )
+                        Text(
+                            text = stringResource(R.string.ai_disclaimer_check),
+                            style = MiuixTheme.textStyles.body2,
+                            color = if (readToEnd) colorScheme.onSurface else colorScheme.onSurfaceVariantSummary,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        TextButton(
+                            text = stringResource(R.string.ai_disclaimer_exit),
+                            onClick = {
+                                haptics.tap()
+                                onExit()
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                        TextButton(
+                            text = stringResource(R.string.ai_disclaimer_accept),
+                            onClick = {
+                                haptics.tap()
+                                dismissAfter { onAccept() }
+                            },
+                            enabled = checked,
+                            modifier = Modifier.weight(1f),
+                            colors = ButtonDefaults.textButtonColorsPrimary(),
+                        )
+                    }
+                }
             }
         },
     )
@@ -2709,12 +2866,12 @@ internal fun AiRiskDialogMiuix(
     val phraseState = key(kind, phrase) { rememberTextFieldState("") }
     val phraseMatches = phrase == null ||
         phraseState.text.toString().trim().equals(phrase, ignoreCase = true)
-    OverlayDialog(surface = aiGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_risk_title),
         onDismissRequest = onDismiss,
-        content = {
+        content = { onDismiss, dismissAfter ->
             Text(
                 text = stringResource(kind.bodyRes),
                 style = MiuixTheme.textStyles.body2,
@@ -2734,13 +2891,26 @@ internal fun AiRiskDialogMiuix(
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 12.dp)
+                    .squircleClip(cornerRadius = 10.dp)
+                    .toggleable(
+                        value = checked,
+                        role = Role.Checkbox,
+                        onValueChange = {
+                            haptics.tap()
+                            checked = it
+                        },
+                    )
+                    .padding(vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Checkbox(
                     checked = checked,
-                    onCheckedChange = { checked = it },
+                    onCheckedChange = null,
+                    colors = miuixReadableCheckboxColors(),
                 )
                 Text(
                     text = stringResource(R.string.ai_risk_check),
@@ -2764,7 +2934,7 @@ internal fun AiRiskDialogMiuix(
                     text = stringResource(R.string.ai_risk_confirm),
                     onClick = {
                         haptics.tap()
-                        onConfirm()
+                        dismissAfter { onConfirm() }
                     },
                     enabled = checked && phraseMatches,
                     modifier = Modifier.weight(1f),

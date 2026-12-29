@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.dialog
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -90,13 +92,13 @@ private fun DownloadDialogMiuix(
     onDismiss: () -> Unit,
 ) {
     var url by remember { mutableStateOf("") }
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.download_dialog_title),
         onDismissRequest = onDismiss,
-        content = {
+        content = { onDismiss, dismissAfter ->
             Column(modifier = Modifier.fillMaxWidth()) {
                 AppFloatingTextField(
                     glass = true,
@@ -120,7 +122,7 @@ private fun DownloadDialogMiuix(
                     TextButton(
                         text = stringResource(android.R.string.ok),
                         enabled = isValidUrl(url.trim()),
-                        onClick = { onConfirm(url.trim()) },
+                        onClick = { dismissAfter { onConfirm(url.trim()) } },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColorsPrimary()
                     )

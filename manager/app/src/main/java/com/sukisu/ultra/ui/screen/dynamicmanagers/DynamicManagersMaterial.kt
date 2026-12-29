@@ -73,6 +73,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.AppIconImage
+import com.sukisu.ultra.ui.component.SearchEmptyHintMaterial
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.ExpressiveSwitch
 import com.sukisu.ultra.ui.component.material.TonalCard
@@ -289,6 +290,13 @@ internal fun DynamicManagersMaterial(
                     contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
+                    if (query.isNotEmpty() && filteredApps.isEmpty() && !busy && error == null) {
+                        item(key = "add_search_empty") {
+                            SearchEmptyHintMaterial(
+                                text = stringResource(R.string.search_no_results, query),
+                            )
+                        }
+                    }
                     items(
                         filteredApps,
                         key = { it.packageName },

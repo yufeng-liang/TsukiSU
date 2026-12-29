@@ -44,6 +44,12 @@ fun RevealAnimatedVisibility(
 ) {
     val state = remember { MutableTransitionState(visible) }
     LaunchedEffect(visible) { state.targetState = visible }
+    // 收起动画播完（或首帧就不可见）后不再向父布局发射任何节点。
+    // AnimatedVisibility 即使内容为空也会留下一个 0 高度的布局节点，放在
+    // Column(verticalArrangement = Arrangement.spacedBy(...)) 里时父布局仍会为它
+    // 保留一份间距：展开区收完后底部残留一截空白，看起来像没完全收起。
+    // 这里在彻底隐藏后直接不发射节点，父 Column 就不再把这份间距算进去。
+    if (!visible && !state.currentState && state.isIdle) return
     AnimatedVisibility(
         visibleState = state,
         modifier = modifier,

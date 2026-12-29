@@ -1,4 +1,6 @@
 package com.sukisu.ultra.ai
+
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
 import com.sukisu.ultra.R
 
 import top.yukonga.miuix.kmp.icon.MiuixIcons
@@ -1267,12 +1269,12 @@ private fun AiToolDetailDialogMiuix(
     onExportArtifact: (AiEditedFileArtifact) -> Unit,
 ) {
     val duration = rememberToolDurationMiuix(message, paused = false, clock = rememberAiElapsedClock(message.streaming))
-    OverlayDialog(surface = aiGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
         show = true,
         title = message.toolName ?: stringResource(R.string.ai_tool),
         onDismissRequest = onDismiss,
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()

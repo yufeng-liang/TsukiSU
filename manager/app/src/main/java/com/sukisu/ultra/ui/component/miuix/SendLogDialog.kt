@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.miuix
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
@@ -64,12 +66,12 @@ fun SendLogDialog(
             }
         }
     }
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = show,
         onDismissRequest = onDismissRequest,
         insideMargin = DpSize(0.dp, 0.dp),
-        content = {
+        content = { onDismissRequest, dismissAfter ->
             Text(
                 modifier = Modifier
                     .fillMaxWidth()

@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.susfs.component
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +22,7 @@ import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.AppIconImage
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.miuixReadableCheckboxColors
 import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import com.sukisu.ultra.ui.screen.susfs.util.AppInfo
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
@@ -45,7 +48,6 @@ fun AddAppPathDialog(
     onLoadApps: () -> Unit,
     existingSusPaths: Set<String> = emptySet(),
 ) {
-    if (!showDialog) return
     val miuix = LocalUiMode.current == UiMode.Miuix
     var query by remember { mutableStateOf("") }
     var selected by remember { mutableStateOf(emptySet<String>()) }
@@ -58,7 +60,13 @@ fun AddAppPathDialog(
     }
     val selectedPackages = available.filter { it.packageName in selected }.map { it.packageName }
     val enabled = !isLoading && !isLoadingApps
-    LaunchedEffect(Unit) { onLoadApps() }
+    LaunchedEffect(showDialog) {
+        if (showDialog) {
+            query = ""
+            selected = emptySet()
+            onLoadApps()
+        }
+    }
 
     val body: @Composable () -> Unit = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -110,7 +118,7 @@ fun AddAppPathDialog(
                                     Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            if (miuix) MiuixCheckbox(state = androidx.compose.ui.state.ToggleableState(checked), onClick = null, enabled = enabled)
+                            if (miuix) MiuixCheckbox(state = androidx.compose.ui.state.ToggleableState(checked), onClick = null, enabled = enabled, colors = miuixReadableCheckboxColors())
                             else Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
                         }
                     }
@@ -128,17 +136,17 @@ fun AddAppPathDialog(
     }
     val confirmText = stringResource(R.string.add) + if (selectedPackages.isNotEmpty()) " (${selectedPackages.size})" else ""
     if (miuix) {
-        OverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = true, title = stringResource(R.string.susfs_add_app_path), onDismissRequest = { if (!isLoading) onDismiss() }) {
+        MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = showDialog, title = stringResource(R.string.susfs_add_app_path), onDismissRequest = { if (!isLoading) onDismiss() }, dismissEnabled = !isLoading) { dismiss, dismissAfter ->
             // 横向留白交给 OverlayDialog 默认的 24dp insideMargin，不再叠一层 24dp。
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 body()
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MiuixTextButton(stringResource(R.string.cancel), onClick = onDismiss, enabled = !isLoading, modifier = Modifier.weight(1f))
+                    MiuixTextButton(stringResource(R.string.cancel), onClick = dismiss, enabled = !isLoading, modifier = Modifier.weight(1f))
                     MiuixTextButton(confirmText, onClick = { onConfirm(selectedPackages) }, enabled = enabled && selectedPackages.isNotEmpty(), modifier = Modifier.weight(1f), colors = MiuixButtonDefaults.textButtonColorsPrimary())
                 }
             }
         }
-    } else {
+    } else if (showDialog) {
         AlertDialog(
             onDismissRequest = { if (!isLoading) onDismiss() },
             title = { Text(stringResource(R.string.susfs_add_app_path)) },

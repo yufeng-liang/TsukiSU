@@ -6,7 +6,6 @@ import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
@@ -14,13 +13,14 @@ import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -185,47 +185,6 @@ internal fun AiMcpSettingsSection(
  * 两种认证方式只是请求头写法的差别（Bearer / X-API-Key），解析与拼装都交给
  * [detectMcpAuth] / [buildMcpHeaders]，M3 与 Miuix 共用同一套规则。
  */
-/**
- * 认证方式用的紧凑 chip：等宽、单行，文字不省略。
- *
- * Material 的 FilterChip 自带较大的左右内边距，三分宽时 X-API-Key 会被截断，
- * 所以这里自己画一层，只保留描边与选中填色。
- */
-@Composable
-private fun McpAuthChip(
-    text: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptics = rememberAiHaptics()
-    val colors = MaterialTheme.colorScheme
-    Surface(
-        modifier = modifier
-            .height(36.dp)
-            .squircleClip(10.dp)
-            .clickable(onClick = {
-                haptics.tap()
-                onClick()
-            }),
-        color = if (selected) colors.secondaryContainer else Color.Transparent,
-        contentColor = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
-        shape = RoundedCornerShape(10.dp),
-        border = if (selected) null else BorderStroke(1.dp, colors.outlineVariant),
-    ) {
-        Box(
-            modifier = Modifier.padding(horizontal = 12.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-            )
-        }
-    }
-}
-
 @Composable
 internal fun McpAuthFieldsMaterial(
     mode: McpAuthMode,
@@ -243,18 +202,29 @@ internal fun McpAuthFieldsMaterial(
         text = stringResource(R.string.ai_mcp_auth),
         style = MaterialTheme.typography.labelMedium,
     )
-    // 三档排一行：每枚只占自己文字的宽度，既不换行也不留多余空白。
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        McpAuthMode.entries.forEach { entry ->
-            McpAuthChip(
-                text = stringResource(entry.labelRes()),
-                selected = mode == entry,
-                onClick = { onModeChange(entry) },
-            )
-        }
+    // 与设置页「推理强度」同一套胶囊选择器：整条轨道 + 会滑到选中项的指示块。
+    AiChoiceCapsule(
+        options = McpAuthMode.entries.map { entry ->
+            AiCapsuleOption(entry, stringResource(entry.labelRes()))
+        },
+        selected = mode,
+        onSelect = onModeChange,
+        trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+        selectedIndicatorColor = MaterialTheme.colorScheme.primary,
+    ) { option, isSelected ->
+        Text(
+            text = option.label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (isSelected) {
+                MaterialTheme.colorScheme.onPrimary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
     if (mode == McpAuthMode.Custom) {
         AppFloatingTextField(

@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.module
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -76,14 +78,14 @@ fun ModuleInfoDialogMiuix(
     val pickBanner = rememberModuleBannerPicker(bannerState)
     val copied = stringResource(R.string.module_info_copied)
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = true,
         title = module.name,
         summary = stringResource(R.string.module_info_title),
         onDismissRequest = onDismiss,
         insideMargin = DpSize(0.dp, 20.dp),
-        content = {
+        content = { onDismiss, dismissAfter ->
             Column(modifier = Modifier.heightIn(max = 560.dp)) {
                 ModuleInfoBannerHeader(
                     module = module,

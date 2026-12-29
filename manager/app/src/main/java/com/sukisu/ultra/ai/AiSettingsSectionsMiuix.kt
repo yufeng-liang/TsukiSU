@@ -1,4 +1,6 @@
 package com.sukisu.ultra.ai
+
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 
@@ -44,11 +46,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -67,7 +72,6 @@ import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import top.yukonga.miuix.kmp.squircle.squircleClip
-import top.yukonga.miuix.kmp.squircle.squircleSurface
 
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
@@ -377,7 +381,7 @@ private fun SearchProviderDetailDialogMiuix(
         }
     }
 
-    OverlayDialog(surface = aiGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
         show = true,
         title = providerTitle(provider),
@@ -386,7 +390,7 @@ private fun SearchProviderDetailDialogMiuix(
             if (draftKey != config.keyOf(provider)) onKeyChange(draftKey)
             onDismiss()
         },
-        content = {
+        content = { onDismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -737,18 +741,25 @@ internal fun McpAuthFieldsMiuix(
         text = stringResource(R.string.ai_mcp_auth),
         style = MiuixTheme.textStyles.footnote1,
     )
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        McpAuthMode.entries.forEach { candidate ->
-            McpAuthChip(
-                selected = candidate == mode,
-                text = stringResource(candidate.labelRes()),
-                onClick = { onModeChange(candidate) },
-                modifier = Modifier.weight(1f),
-            )
-        }
+    // 与设置页「推理强度」同一套胶囊选择器：整条轨道 + 会滑到选中项的指示块。
+    AiChoiceCapsule(
+        options = McpAuthMode.entries.map { candidate ->
+            AiCapsuleOption(candidate, stringResource(candidate.labelRes()))
+        },
+        selected = mode,
+        onSelect = onModeChange,
+        trackColor = colorScheme.surfaceContainerHighest,
+        selectedIndicatorColor = colorScheme.primary,
+    ) { option, isSelected ->
+        Text(
+            text = option.label,
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (isSelected) colorScheme.onPrimary else colorScheme.onSurfaceVariantSummary,
+            fontSize = 14.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
     if (mode == McpAuthMode.Custom) {
         AiGlassTextFieldOrFallback(
@@ -815,36 +826,6 @@ internal fun McpAuthFieldsMiuix(
     )
 }
 
-/** 等宽的三选一 chip，和设置页其它 chip 同一套圆角与配色。 */
-@Composable
-private fun McpAuthChip(
-    selected: Boolean,
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val haptics = rememberAiHaptics()
-    Box(
-        modifier = modifier
-            .squircleSurface(
-                color = if (selected) colorScheme.primary else colorScheme.secondaryContainer,
-                cornerRadius = 14.dp,
-            )
-            .clickable(onClick = {
-                haptics.tap()
-                onClick()
-            })
-            .padding(vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = text,
-            style = MiuixTheme.textStyles.body2,
-            color = if (selected) colorScheme.onPrimary else colorScheme.onSecondaryContainer,
-        )
-    }
-}
-
 /** 导入弹窗（Miuix）：粘贴 MCP 配置 JSON，解析成功后回填表单或直接落库。 */
 @Composable
 private fun McpImportDialogMiuix(
@@ -852,15 +833,15 @@ private fun McpImportDialogMiuix(
     failed: Boolean,
     onTextChange: (String) -> Unit,
     onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
+    onConfirm: ((() -> Unit) -> Unit) -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    OverlayDialog(surface = aiGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_mcp_import_title),
         onDismissRequest = onDismiss,
-        content = {
+        content = { onDismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -904,7 +885,7 @@ private fun McpImportDialogMiuix(
                     text = stringResource(R.string.ai_mcp_import_confirm),
                     onClick = {
                         haptics.tap()
-                        onConfirm()
+                        onConfirm(dismissAfter)
                     },
                     enabled = text.isNotBlank(),
                     modifier = Modifier.weight(1f),
@@ -923,24 +904,24 @@ private fun McpAddChoiceDialogMiuix(
     onForm: () -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    OverlayDialog(surface = aiGlassDialogSurface(),
+    MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(),
     motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_mcp_add_choose_title),
         onDismissRequest = onDismiss,
-        content = {
+        content = { onDismiss, dismissAfter ->
             Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 McpAddChoiceRowMiuix(
                     icon = R.drawable.ai_ic_plus_file,
                     title = stringResource(R.string.ai_mcp_add_import),
                     subtitle = stringResource(R.string.ai_mcp_add_import_desc),
-                    onClick = onImport,
+                    onClick = { dismissAfter { onImport() } },
                 )
                 McpAddChoiceRowMiuix(
                     icon = R.drawable.ai_ic_mcp_manual,
                     title = stringResource(R.string.ai_mcp_add_form),
                     subtitle = stringResource(R.string.ai_mcp_add_form_desc),
-                    onClick = onForm,
+                    onClick = { dismissAfter { onForm() } },
                 )
             }
             // 约定底部「取消」：不选入口直接关掉向导，走 onDismiss。
@@ -1018,7 +999,7 @@ private fun McpAddServerFlowMiuix(onDismiss: () -> Unit, onSave: (AiMcpServer) -
             failed = importFailed,
             onTextChange = { importText = it; importFailed = false },
             onDismiss = { mode = McpAddServerMode.Choose },
-            onConfirm = {
+            onConfirm = { dismissAfter ->
                 val imported = importMcpServers(importText)
                 if (imported == null) {
                     importFailed = true
@@ -1031,13 +1012,17 @@ private fun McpAddServerFlowMiuix(onDismiss: () -> Unit, onSave: (AiMcpServer) -
                         ).show()
                     }
                     if (imported.servers.size == 1) {
-                        importText = ""
-                        importFailed = false
-                        prefill = imported.servers.first()
-                        mode = McpAddServerMode.Form
+                        dismissAfter {
+                            importText = ""
+                            importFailed = false
+                            prefill = imported.servers.first()
+                            mode = McpAddServerMode.Form
+                        }
                     } else {
-                        imported.servers.forEach(onSave)
-                        onDismiss()
+                        dismissAfter {
+                            imported.servers.forEach(onSave)
+                            onDismiss()
+                        }
                     }
                 }
             },
@@ -1069,12 +1054,12 @@ private fun McpServerAddDialogMiuix(
 
     val urlValid = url.isBlank() || isValidMcpUrl(url)
 
-    OverlayDialog(surface = aiGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_mcp_add),
         onDismissRequest = onDismiss,
-        content = {
+        content = { onDismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1141,15 +1126,17 @@ private fun McpServerAddDialogMiuix(
                     text = stringResource(R.string.ai_mcp_save),
                     onClick = {
                         haptics.tap()
-                        onSave(
-                            AiMcpServer(
-                                id = "mcp_" + System.currentTimeMillis(),
-                                name = name.trim(),
-                                url = url.trim(),
-                                enabled = enabled,
-                                headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
-                            ),
-                        )
+                        dismissAfter {
+                            onSave(
+                                AiMcpServer(
+                                    id = "mcp_" + System.currentTimeMillis(),
+                                    name = name.trim(),
+                                    url = url.trim(),
+                                    enabled = enabled,
+                                    headers = buildMcpHeaders(authMode, apiKey, extraHeaders),
+                                ),
+                            )
+                        }
                     },
                     enabled = name.isNotBlank() && isValidMcpUrl(url),
                     modifier = Modifier.weight(1f),

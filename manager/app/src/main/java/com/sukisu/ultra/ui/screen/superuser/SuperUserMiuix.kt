@@ -79,6 +79,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.AppInfo
 import com.sukisu.ultra.ui.component.AppIconImage
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
+import com.sukisu.ultra.ui.component.SearchEmptyHintMiuix
 import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
@@ -395,7 +396,6 @@ fun SuperUserPagerMiuix(
                         bottomContent = {
                             Box(
                                 modifier = Modifier
-                                    .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
                                     .onGloballyPositioned { coordinates ->
                                         with(density) {
                                             val newOffsetY = coordinates.positionInWindow().y.toDp()
@@ -493,38 +493,49 @@ fun SuperUserPagerMiuix(
                     item {
                         Spacer(Modifier.height(6.dp))
                     }
-                    items(uiState.searchResults, key = { it.uid }, contentType = { "group" }) { group ->
-                        val expanded = expandedSearchUids.value.contains(group.uid)
-                        RevealAnimatedVisibility(
-                            visible = uiState.searchResults.isNotEmpty(),
-                            enter = fadeIn() + expandVertically(),
-                            exit = fadeOut() + shrinkVertically()
-                        ) {
-                            Column {
-                                GroupItem(
-                                    group = group,
-                                    onToggleExpand = {
-                                        if (group.apps.size > 1) {
-                                            expandedSearchUids.value =
-                                                if (expanded) expandedSearchUids.value - group.uid else expandedSearchUids.value + group.uid
+                    if (uiState.searchResults.isEmpty()) {
+                        item(key = "search_empty") {
+                            SearchEmptyHintMiuix(
+                                text = stringResource(
+                                    R.string.search_no_results,
+                                    uiState.searchStatus.searchText,
+                                ),
+                            )
+                        }
+                    } else {
+                        items(uiState.searchResults, key = { it.uid }, contentType = { "group" }) { group ->
+                            val expanded = expandedSearchUids.value.contains(group.uid)
+                            RevealAnimatedVisibility(
+                                visible = uiState.searchResults.isNotEmpty(),
+                                enter = fadeIn() + expandVertically(),
+                                exit = fadeOut() + shrinkVertically()
+                            ) {
+                                Column {
+                                    GroupItem(
+                                        group = group,
+                                        onToggleExpand = {
+                                            if (group.apps.size > 1) {
+                                                expandedSearchUids.value =
+                                                    if (expanded) expandedSearchUids.value - group.uid else expandedSearchUids.value + group.uid
+                                            }
+                                        },
+                                    ) {
+                                        actions.onOpenProfile(group)
+                                    }
+                                    RevealAnimatedVisibility(
+                                        visible = expanded && group.apps.size > 1,
+                                        enter = expandVertically() + fadeIn(),
+                                        exit = shrinkVertically() + fadeOut()
+                                    ) {
+                                        Column {
+                                            group.apps.forEach { app ->
+                                                SimpleAppItem(
+                                                    app = app,
+                                                    matched = group.matchedIdentifiers.contains(app.displayIdentifier),
+                                                )
+                                            }
+                                            Spacer(Modifier.height(6.dp))
                                         }
-                                    },
-                                ) {
-                                    actions.onOpenProfile(group)
-                                }
-                                RevealAnimatedVisibility(
-                                    visible = expanded && group.apps.size > 1,
-                                    enter = expandVertically() + fadeIn(),
-                                    exit = shrinkVertically() + fadeOut()
-                                ) {
-                                    Column {
-                                        group.apps.forEach { app ->
-                                            SimpleAppItem(
-                                                app = app,
-                                                matched = group.matchedIdentifiers.contains(app.displayIdentifier),
-                                            )
-                                        }
-                                        Spacer(Modifier.height(6.dp))
                                     }
                                 }
                             }

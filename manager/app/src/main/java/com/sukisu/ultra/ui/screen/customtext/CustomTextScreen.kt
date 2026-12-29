@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.customtext
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -367,13 +369,13 @@ private fun CustomTextEditDialog(
 
     when (LocalUiMode.current) {
         UiMode.Miuix -> {
-            OverlayDialog(
+            MiuixAnimatedOverlayDialog(
                 surface = miuixGlassDialogSurface(),
                 motion = miuixGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.custom_text_edit_title) + " - " + stringResource(key.nameRes),
                 onDismissRequest = onDismiss,
-                content = {
+                content = { dismiss, dismissAfter ->
                     // 左右留白交给 OverlayDialog 的 insideMargin（24dp），
                     // 这里再补一层会变成 60dp，和别的弹窗对不齐。
                     Column(
@@ -421,13 +423,13 @@ private fun CustomTextEditDialog(
                         ) {
                             TextButton(
                                 text = stringResource(R.string.custom_text_restore_default),
-                                onClick = onRestoreDefault,
+                                onClick = { dismissAfter { onRestoreDefault() } },
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(
                                 text = stringResource(R.string.confirm),
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
-                                onClick = { onConfirm(assembled) },
+                                onClick = { dismissAfter { onConfirm(assembled) } },
                                 modifier = Modifier.weight(1f),
                             )
                         }

@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ai
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import com.sukisu.ultra.ai.api.AiSettingsTarget
 
 import androidx.compose.foundation.background
@@ -685,12 +687,12 @@ internal fun AiConfigEditorMiuix(
             color = colorScheme.onSurfaceVariantSummary,
         )
         if (promptExpanded) {
-            OverlayDialog(surface = aiGlassDialogSurface(), 
+            MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
             motion = aiGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.ai_system_prompt),
                 onDismissRequest = { promptExpanded = false },
-                content = {
+                content = { dismiss, dismissAfter ->
                     AiGlassTextFieldOrFallback(
                         glass = true,
                         value = draft.systemPrompt,
@@ -705,6 +707,7 @@ internal fun AiConfigEditorMiuix(
                         text = promptHint,
                         style = MiuixTheme.textStyles.footnote1,
                         color = colorScheme.onSurfaceVariantSummary,
+                        modifier = Modifier.padding(top = 8.dp, bottom = 12.dp),
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -723,7 +726,7 @@ internal fun AiConfigEditorMiuix(
                             text = stringResource(R.string.ai_done),
                             onClick = {
                                 haptics.tap()
-                                promptExpanded = false
+                                dismiss()
                             },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -957,12 +960,12 @@ internal fun AiConfigEditorMiuix(
     }
 
     providerPendingDelete?.let { provider ->
-        OverlayDialog(surface = aiGlassDialogSurface(), 
+        MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.ai_provider_delete_title),
             onDismissRequest = { providerPendingDelete = null },
-            content = {
+            content = { dismiss, dismissAfter ->
                 Text(
                     text = stringResource(
                         R.string.ai_provider_delete_message,
@@ -978,7 +981,7 @@ internal fun AiConfigEditorMiuix(
                         text = stringResource(R.string.ai_close),
                         onClick = {
                             haptics.tap()
-                            providerPendingDelete = null
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f),
                     )
@@ -987,7 +990,7 @@ internal fun AiConfigEditorMiuix(
                         onClick = {
                             haptics.tap()
                             deleteProvider(provider.id)
-                            providerPendingDelete = null
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.textButtonColors(
@@ -1286,13 +1289,13 @@ private fun AiModelPickerDialogMiuix(
     onPick: (String) -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    OverlayDialog(surface = aiGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
         show = true,
         // 标题自己画：右侧预留固定宽度的转圈槽位，加载结束只隐藏图标，标题位置不跳。
         title = null,
         onDismissRequest = onDismiss,
-        content = {
+        content = { onDismiss, dismissAfter ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1337,7 +1340,7 @@ private fun AiModelPickerDialogMiuix(
                     text = stringResource(R.string.ai_model_use),
                     onClick = {
                         haptics.tap()
-                        onPick(manualId.trim())
+                        dismissAfter { onPick(manualId.trim()) }
                     },
                     enabled = manualId.isNotBlank(),
                 )
@@ -1353,14 +1356,14 @@ private fun AiModelPickerDialogMiuix(
                     AiModelOptionRow(
                         text = noneLabel,
                         selected = selectedId.isBlank(),
-                        onClick = { onPick("") },
+                        onClick = { dismissAfter { onPick("") } },
                     )
                 }
                 options.forEach { model ->
                     AiModelOptionRow(
                         text = model.displayLabel().localizedModelLabel(),
                         selected = model.id == selectedId,
-                        onClick = { onPick(model.id) },
+                        onClick = { dismissAfter { onPick(model.id) } },
                     )
                 }
                 if (options.isEmpty()) {

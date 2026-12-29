@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.settings.backup
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -62,13 +64,14 @@ fun BackupProgressDialogMiuix(
     onCancel: () -> Unit,
 ) {
     val run = state.backupRun ?: return
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         show = true,
         // 还在跑的时候返回键不该把它关掉：关掉就再也看不到这次备份的进度和结果了。
         onDismissRequest = { if (run.done) onDismiss() },
-        content = {
+        dismissEnabled = run.done,
+        content = { dismiss, dismissAfter ->
             if (!run.done) {
                 val navEventState = rememberNavigationEventState(NavigationEventInfo.None)
                 NavigationBackHandler(
@@ -97,7 +100,7 @@ fun BackupProgressDialogMiuix(
                     text = stringResource(R.string.backup_done),
                     enabled = run.done,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    onClick = onDismiss,
+                    onClick = dismiss,
                     role = GlassDialogButtonRole.Primary,
                 )
             }

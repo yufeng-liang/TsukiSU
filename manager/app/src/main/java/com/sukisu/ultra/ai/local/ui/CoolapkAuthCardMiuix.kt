@@ -366,10 +366,14 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
         else -> stringResource(R.string.ai_coolapk_auth_offline_hint)
     }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        // 固定行统一用 spacedBy(8dp) 排版；展开区放到这个 Column 外面，
+        // 否则收起后 AnimatedVisibility 仍占一个 0 高度子项，底部会残留 8dp 间距，
+        // 看起来像没完全收起（与「查看 N 个步骤」同一处修法）。
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
         HorizontalDivider(
             modifier = Modifier.padding(vertical = 2.dp),
             thickness = 0.5.dp,
@@ -487,44 +491,54 @@ internal fun CoolapkAuthCardMiuix(modifier: Modifier = Modifier) {
                 color = colorScheme.primary,
             )
         }
+        }
 
-        // 展开收起带纵向伸缩与淡入淡出；三组材料各自独立，操作结果只挂在对应组下面
+        // 展开收起带纵向伸缩与淡入淡出；三组材料各自独立，操作结果只挂在对应组下面。
+        // 展开时顶部留 8dp，和上面的手动设置行保持原来 spacedBy(8dp) 的间距。
         RevealAnimatedVisibility(
             visible = manualExpanded,
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
-            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Column(
+                modifier = Modifier.padding(top = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
                 // 失败原因与原始值都收进这里：主卡片只留一行结论，诊断细节不挤占固定高度
                 failReason?.let { reason ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = stringResource(R.string.ai_coolapk_auth_ready_failed, reason),
-                            style = MiuixTheme.textStyles.footnote1,
-                            color = colorScheme.error,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Spacer(Modifier.weight(1f))
-                            CoolapkTextActionMiuix(
-                                text = stringResource(
-                                    if (techExpanded) {
-                                        R.string.ai_coolapk_auth_manual_collapse
-                                    } else {
-                                        R.string.ai_coolapk_auth_tech
-                                    },
-                                ),
-                                onClick = { techExpanded = !techExpanded },
+                    // 「技术详情」折叠区同样不能留在 spacedBy(2dp) 的 Column 里：
+                    // 否则技术详情收起后，失败原因块底部仍会多出 2dp 空白。
+                    Column {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = stringResource(R.string.ai_coolapk_auth_ready_failed, reason),
+                                style = MiuixTheme.textStyles.footnote1,
+                                color = colorScheme.error,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Spacer(Modifier.weight(1f))
+                                CoolapkTextActionMiuix(
+                                    text = stringResource(
+                                        if (techExpanded) {
+                                            R.string.ai_coolapk_auth_manual_collapse
+                                        } else {
+                                            R.string.ai_coolapk_auth_tech
+                                        },
+                                    ),
+                                    onClick = { techExpanded = !techExpanded },
+                                )
+                            }
                         }
                         // 技术原因只放原始值：失败 kind、诊断与卡住的那一步，不加新词；
-                        // 展开/收起同样走纵向伸缩，和上面的手动设置区一致
+                        // 展开/收起同样走纵向伸缩，和上面的手动设置区一致。
                         RevealAnimatedVisibility(
                             visible = techExpanded,
+                            modifier = Modifier.padding(top = 2.dp),
                             enter = expandVertically() + fadeIn(),
                             exit = shrinkVertically() + fadeOut(),
                         ) {

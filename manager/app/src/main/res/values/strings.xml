@@ -3292,6 +3292,7 @@
     <string name="module_repo_index_empty">No modules are listed in the store yet</string>
     <string name="module_repo_index_load_failed">Failed to load the index. Check your network and retry</string>
     <string name="module_repo_search_no_match">No modules match “%1$s”</string>
+    <string name="search_no_results">No results match “%1$s”</string>
     <string name="module_repo_search_clear">Clear search</string>
     <string name="module_comments_chars_left">%1$s left</string>
     <string name="module_my_comments_delete">Delete</string>

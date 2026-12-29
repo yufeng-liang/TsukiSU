@@ -78,6 +78,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.DialogSystemBarAppearance
 import com.sukisu.ultra.ui.component.AppIconImage
+import com.sukisu.ultra.ui.component.SearchEmptyHintMiuix
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
@@ -328,6 +329,13 @@ internal fun DynamicManagersMiuix(
                 )
             }
         }
+        if (query.isNotEmpty() && filteredApps.isEmpty() && !(busy && apps.isEmpty()) && error == null) {
+            item(key = "add_search_empty") {
+                SearchEmptyHintMiuix(
+                    text = stringResource(R.string.search_no_results, query),
+                )
+            }
+        }
         items(
             items = filteredApps,
             key = { "search_app_${it.packageName}" },
@@ -499,6 +507,13 @@ internal fun DynamicManagersMiuix(
                                         style = MiuixTheme.textStyles.footnote1,
                                         color = colorScheme.error,
                                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                            if (query.isNotEmpty() && filteredApps.isEmpty() && !(busy && apps.isEmpty()) && error == null) {
+                                item(key = "add_search_empty") {
+                                    SearchEmptyHintMiuix(
+                                        text = stringResource(R.string.search_no_results, query),
                                     )
                                 }
                             }

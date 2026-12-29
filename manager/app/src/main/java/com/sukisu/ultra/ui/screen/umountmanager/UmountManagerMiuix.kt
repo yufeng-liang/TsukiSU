@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.umountmanager
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -263,7 +265,7 @@ private fun AddUmountPathDialogMiuix(
     var flags by rememberSaveable { mutableStateOf("0") }
     val showDialog = remember { mutableStateOf(true) }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         title = stringResource(R.string.add_umount_path),
@@ -271,7 +273,7 @@ private fun AddUmountPathDialogMiuix(
             showDialog.value = false
             onDismiss()
         },
-        content = {
+        content = { dismiss, dismissAfter ->
             Column {
                 AppFloatingTextField(
                     glass = true,
@@ -310,8 +312,7 @@ private fun AddUmountPathDialogMiuix(
                     GlassDialogButtonOrFallback(
                         text = stringResource(android.R.string.cancel),
                         onClick = {
-                            showDialog.value = false
-                            onDismiss()
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f),
                         role = GlassDialogButtonRole.Normal,
@@ -320,8 +321,10 @@ private fun AddUmountPathDialogMiuix(
                         text = stringResource(android.R.string.ok),
                         onClick = {
                             val flagsInt = flags.toIntOrNull() ?: 0
-                            showDialog.value = false
-                            onConfirm(path, flagsInt)
+                            dismissAfter {
+                                showDialog.value = false
+                                onConfirm(path, flagsInt)
+                            }
                         },
                         enabled = path.isNotBlank(),
                         modifier = Modifier.weight(1f),

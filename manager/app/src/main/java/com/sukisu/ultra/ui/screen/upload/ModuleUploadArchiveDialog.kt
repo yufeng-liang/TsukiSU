@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -79,7 +81,7 @@ fun ModuleUploadArchiveDialog(
     val orphanSummary = stringResource(R.string.module_upload_clear_orphan_zip_summary, state.orphanCount)
 
     if (LocalUiMode.current == UiMode.Miuix) {
-        OverlayDialog(surface = miuixGlassDialogSurface(), 
+        MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
         motion = miuixGlassDialogMotion(),
             show = true,
             title = stringResource(R.string.module_upload_archive_title),
@@ -87,7 +89,7 @@ fun ModuleUploadArchiveDialog(
             // 纵向留 24dp（内容区只补左右）：否则表单和底部按钮会贴住对话框上下边框。
             // 不传的话默认 insideMargin 是 24dp，会和下面 Column 自带的 24dp 叠加成左右各 48dp。
             insideMargin = DpSize(0.dp, 24.dp),
-            content = {
+            content = { dismiss, dismissAfter ->
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -127,7 +129,7 @@ fun ModuleUploadArchiveDialog(
                             enabled = clearEnabled,
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                onClearArchived()
+                                dismissAfter { onClearArchived() }
                             },
                         )
                     }
@@ -147,14 +149,17 @@ fun ModuleUploadArchiveDialog(
                                 enabled = orphanEnabled,
                                 onClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                    onClearOrphans()
+                                    dismissAfter { onClearOrphans() }
                                 },
                             )
                         }
                     }
                     MiuixTextButton(
                         text = stringResource(R.string.close),
-                        onClick = close,
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            dismiss()
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         colors = MiuixButtonDefaults.textButtonColorsPrimary(),
                     )

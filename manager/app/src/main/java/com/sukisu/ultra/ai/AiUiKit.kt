@@ -1,4 +1,6 @@
 package com.sukisu.ultra.ai
+
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
 import com.sukisu.ultra.R
 
 import androidx.compose.foundation.Image
@@ -562,15 +564,16 @@ internal fun rememberAiConfirmDialog(
                 },
             )
 
-            AiUiMode.Miuix -> OverlayDialog(surface = aiGlassDialogSurface(), 
+            AiUiMode.Miuix -> MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
             motion = aiGlassDialogMotion(),
                 show = true,
                 title = handle.title,
-                // 防误触：OverlayDialog 的外部点击与返回键共用 onDismissRequest，
-                // 置空屏蔽外部点击，返回键改由下面的 OverlayNavigationBackHandler 接管。
-                onDismissRequest = null,
-            ) {
-                OverlayNavigationBackHandler(onBack = handle::dismiss) {
+                // 防误触：屏蔽外部点击与宿主返回键，返回键改由下面的
+                // OverlayNavigationBackHandler 接管，关闭时仍走容器退场动画。
+                onDismissRequest = handle::dismiss,
+                dismissOnOutsideTap = false,
+            ) { dismiss, dismissAfter ->
+                OverlayNavigationBackHandler(onBack = dismiss) {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         MiuixText(
                             text = handle.content,
@@ -583,13 +586,13 @@ internal fun rememberAiConfirmDialog(
                         ) {
                             AiGlassDialogButtonOrFallback(
                                 text = stringResource(android.R.string.cancel),
-                                onClick = handle::dismiss,
+                                onClick = dismiss,
                                 modifier = Modifier.weight(1f),
                                 role = GlassDialogButtonRole.Normal,
                             )
                             AiGlassDialogButtonOrFallback(
                                 text = handle.confirmLabel,
-                                onClick = handle::confirm,
+                                onClick = { dismissAfter { handle.confirm() } },
                                 modifier = Modifier.weight(1f),
                                 role = GlassDialogButtonRole.Destructive,
                             )

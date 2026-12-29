@@ -460,13 +460,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
             // 悬浮档的胶囊底：聊天页顶栏按钮借这份实现，跟 app 的悬浮栏同一套描边/高光。
-            val aiFloatingPill: AiFloatingPill = { content ->
+            val aiFloatingPill: AiFloatingPill = { visibility, content ->
                 FloatingTopBarPill(
                     color = floatingTopBarPillColor(MiuixTheme.colorScheme.surfaceContainerHigh),
                     shape = CircleShape,
                     borderColor = MiuixTheme.colorScheme.outline.copy(
                         alpha = if (LocalTopBarStyle.current.isGlass) 0.7f else 0.35f,
                     ),
+                    visibility = visibility,
                 ) {
                     content()
                 }

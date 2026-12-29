@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.susfs.component
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,6 +22,7 @@ import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.AppIconImage
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.miuixReadableCheckboxColors
 import com.sukisu.ultra.ui.component.miuix.GlassTextFieldOrFallback
 import com.sukisu.ultra.ui.screen.susfs.util.AppInfo
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
@@ -45,10 +48,14 @@ fun PriorityUidFilterDialog(
     selectedPackages: Set<String> = emptySet(),
     titleRes: Int = R.string.susfs_priority_uid_filter,
 ) {
-    if (!showDialog) return
     val miuix = LocalUiMode.current == UiMode.Miuix
     var query by remember { mutableStateOf("") }
     var selected by remember(selectedPackages) { mutableStateOf(selectedPackages) }
+    LaunchedEffect(showDialog) {
+        if (showDialog) {
+            query = ""
+        }
+    }
     val available = remember(apps) { apps.distinctBy { it.packageName } }
     val filtered = remember(available, query) {
         available.filter { it.appName.contains(query.trim(), true) || it.packageName.contains(query.trim(), true) }
@@ -106,7 +113,7 @@ fun PriorityUidFilterDialog(
                                     Text(app.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
-                            if (miuix) MiuixCheckbox(state = androidx.compose.ui.state.ToggleableState(checked), onClick = null, enabled = enabled)
+                            if (miuix) MiuixCheckbox(state = androidx.compose.ui.state.ToggleableState(checked), onClick = null, enabled = enabled, colors = miuixReadableCheckboxColors())
                             else Checkbox(checked = checked, onCheckedChange = null, enabled = enabled)
                         }
                     }
@@ -124,17 +131,17 @@ fun PriorityUidFilterDialog(
     }
     val confirmText = stringResource(R.string.susfs_save) + if (selectedList.isNotEmpty()) " (${selectedList.size})" else ""
     if (miuix) {
-        OverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = true, title = stringResource(titleRes), onDismissRequest = { if (!isLoading) onDismiss() }) {
+        MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = showDialog, title = stringResource(titleRes), onDismissRequest = { if (!isLoading) onDismiss() }, dismissEnabled = !isLoading) { dismiss, dismissAfter ->
             // 横向留白交给 OverlayDialog 默认的 24dp insideMargin，不再叠一层 24dp。
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 body()
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MiuixTextButton(stringResource(R.string.cancel), onClick = onDismiss, enabled = !isLoading, modifier = Modifier.weight(1f))
+                    MiuixTextButton(stringResource(R.string.cancel), onClick = dismiss, enabled = !isLoading, modifier = Modifier.weight(1f))
                     MiuixTextButton(confirmText, onClick = { onConfirm(selectedList) }, enabled = enabled, modifier = Modifier.weight(1f), colors = MiuixButtonDefaults.textButtonColorsPrimary())
                 }
             }
         }
-    } else {
+    } else if (showDialog) {
         com.sukisu.ultra.ui.component.material.ExpressiveDialog(
             onDismissRequest = { if (!isLoading) onDismiss() },
             title = { Text(stringResource(titleRes)) },

@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.susfs.component.miuix
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -275,14 +277,13 @@ private fun BackupDialogMiuix(
         showDialogState.value = showDialog
     }
 
-    if (showDialogState.value) {
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
             title = stringResource(R.string.susfs_backup_title),
             onDismissRequest = onDismiss,
-            content = {
+            content = { dismiss, dismissAfter ->
                 // 左右留白交给 OverlayDialog 的 insideMargin（24dp），
                 // 再补一层会变成 60dp，按钮和文字都比别的弹窗窄一圈。
                 Column(
@@ -316,7 +317,6 @@ private fun BackupDialogMiuix(
                 }
             }
         )
-    }
 }
 
 @Composable
@@ -332,14 +332,13 @@ private fun RestoreDialogMiuix(
         showDialogState.value = showDialog
     }
 
-    if (showDialogState.value) {
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
             title = stringResource(R.string.susfs_restore_title),
             onDismissRequest = onDismiss,
-            content = {
+            content = { dismiss, dismissAfter ->
                 // 同上：水平留白只由 insideMargin 提供，避免 12+24+24=60dp。
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -371,7 +370,6 @@ private fun RestoreDialogMiuix(
                 }
             }
         )
-    }
 }
 
 @Composable
@@ -383,19 +381,21 @@ private fun RestoreConfirmDialogMiuix(
     onConfirm: () -> Unit
 ) {
     val showDialogState = remember { mutableStateOf(showDialog && backupInfo != null) }
+    val lastBackupInfo = remember { mutableStateOf(backupInfo) }
+    if (backupInfo != null) lastBackupInfo.value = backupInfo
+    val info = backupInfo ?: lastBackupInfo.value ?: return
 
     LaunchedEffect(showDialog, backupInfo) {
         showDialogState.value = showDialog && backupInfo != null
     }
 
-    if (showDialogState.value && backupInfo != null) {
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
             title = stringResource(R.string.susfs_restore_confirm_title),
             onDismissRequest = onDismiss,
-            content = {
+            content = { dismiss, dismissAfter ->
                 // 同上：水平留白只由 insideMargin 提供，卡片与按钮才和别的弹窗同宽。
                 Column(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -414,16 +414,16 @@ private fun RestoreConfirmDialogMiuix(
                             Text(
                                 text = stringResource(
                                     R.string.susfs_backup_info_date,
-                                    dateFormat.format(Date(backupInfo.timestamp))
+                                    dateFormat.format(Date(info.timestamp))
                                 ),
                                 fontSize = MiuixTheme.textStyles.body2.fontSize
                             )
                             Text(
-                                text = stringResource(R.string.susfs_backup_info_device, backupInfo.deviceInfo),
+                                text = stringResource(R.string.susfs_backup_info_device, info.deviceInfo),
                                 fontSize = MiuixTheme.textStyles.body2.fontSize
                             )
                             Text(
-                                text = stringResource(R.string.susfs_backup_info_version, backupInfo.version),
+                                text = stringResource(R.string.susfs_backup_info_version, info.version),
                                 fontSize = MiuixTheme.textStyles.body2.fontSize
                             )
                         }
@@ -457,5 +457,4 @@ private fun RestoreConfirmDialogMiuix(
                 }
             }
         )
-    }
 }

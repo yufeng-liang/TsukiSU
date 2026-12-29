@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.modulerepo
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -30,6 +32,7 @@ import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import com.sukisu.ultra.ui.component.miuix.GlassDialogButtonOrFallback
+import com.sukisu.ultra.ui.component.miuix.miuixReadableCheckboxColors
 import top.yukonga.miuix.kmp.glass.GlassDialogButtonRole
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogSurface
 import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
@@ -64,14 +67,14 @@ fun RepoDisclaimerDialogMiuix(
     // 到底了才算读完；正文短到不需要滚动时 canScrollForward 一开始就是 false，视为已读完。
     val readToEnd by remember { derivedStateOf { !scrollState.canScrollForward } }
     val emphasis = SpanStyle(color = colorScheme.error, fontWeight = FontWeight.Bold)
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.module_repo_disclaimer_title),
         onDismissRequest = { onDismiss(committed) },
         // 纵向留 24dp（内容区只补左右）：否则正文与底部按钮会贴住对话框上下边框。
         insideMargin = DpSize(0.dp, 24.dp),
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -116,6 +119,7 @@ fun RepoDisclaimerDialogMiuix(
                             state = if (committed) ToggleableState.On else ToggleableState.Off,
                             onClick = { if (readToEnd) committed = !committed },
                             enabled = readToEnd,
+                            colors = miuixReadableCheckboxColors(),
                         )
                         Text(
                             modifier = Modifier.padding(start = 8.dp),
@@ -126,7 +130,7 @@ fun RepoDisclaimerDialogMiuix(
                     }
                     GlassDialogButtonOrFallback(
                         text = stringResource(R.string.module_repo_disclaimer_confirm),
-                        onClick = { onDismiss(committed) },
+                        onClick = dismiss,
                         enabled = committed,
                         modifier = Modifier.fillMaxWidth(),
                         role = GlassDialogButtonRole.Primary,

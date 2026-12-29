@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +31,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,6 +100,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
  */
 @Composable
 internal fun ModuleUploadRepoImportDialog(
+    show: Boolean = true,
     session: UploadSession?,
     uid: String,
     sessionMatchesUid: Boolean,
@@ -106,6 +110,7 @@ internal fun ModuleUploadRepoImportDialog(
 ) {
     if (LocalUiMode.current == UiMode.Miuix) {
         RepoImportDialogMiuix(
+            show = show,
             session = session,
             uid = uid,
             sessionMatchesUid = sessionMatchesUid,
@@ -113,7 +118,7 @@ internal fun ModuleUploadRepoImportDialog(
             onNeedVerify = onNeedVerify,
             onReady = onReady,
         )
-    } else {
+    } else if (show) {
         RepoImportDialogMaterial(
             session = session,
             uid = uid,
@@ -137,6 +142,14 @@ private class RepoImportDialogState {
     var candidates by mutableStateOf<List<ModuleContribution.RepoImportCandidate>>(emptyList())
 
     val isWorking: Boolean get() = phase == RepoImportPhase.WORKING
+
+    fun reset() {
+        repoUrl = ""
+        phase = RepoImportPhase.INPUT
+        error = null
+        ticket = null
+        candidates = emptyList()
+    }
 }
 
 /**
@@ -179,6 +192,13 @@ private class RepoImportController(
     private val sessionMatchesProvider: () -> Boolean,
     private val onReadyProvider: () -> (RemoteZip, ModuleContribution.RepoImportModule) -> Unit,
 ) {
+    private var job: kotlinx.coroutines.Job? = null
+
+    fun cancel() {
+        job?.cancel()
+        job = null
+    }
+
     /** 点「获取仓库包」/ 错误后重试：重新 prepare 建一张新票。 */
     fun start() {
         val url = state.repoUrl.trim()
@@ -194,7 +214,7 @@ private class RepoImportController(
         state.error = null
         state.candidates = emptyList()
         state.phase = RepoImportPhase.WORKING
-        scope.launch {
+        job = scope.launch {
             val result = ModuleContribution.repoImportPrepare(
                 repoUrl = url,
                 session = sessionProvider()!!.token,
@@ -225,7 +245,7 @@ private class RepoImportController(
         }
         state.error = null
         state.phase = RepoImportPhase.WORKING
-        scope.launch {
+        job = scope.launch {
             val result = ModuleContribution.repoImportChoose(
                 ticket = ticket,
                 session = session.token,
@@ -465,6 +485,7 @@ private fun RepoImportDialogMaterial(
         sessionMatchesUid = sessionMatchesUid,
         onReady = onReady,
     )
+    LaunchedEffect(Unit) { state.reset() }
     val haptic = LocalHapticFeedback.current
     val maxHeight = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.82f
     val errorText = state.error?.rendered().orEmpty()
@@ -660,6 +681,7 @@ private fun RepoImportDialogMaterial(
 
 @Composable
 private fun RepoImportDialogMiuix(
+    show: Boolean,
     session: UploadSession?,
     uid: String,
     sessionMatchesUid: Boolean,
@@ -675,18 +697,21 @@ private fun RepoImportDialogMiuix(
         sessionMatchesUid = sessionMatchesUid,
         onReady = onReady,
     )
+    LaunchedEffect(show) {
+        if (show) state.reset() else controller.cancel()
+    }
     val haptic = LocalHapticFeedback.current
     val maxHeight = androidx.compose.ui.platform.LocalWindowInfo.current.containerDpSize.height * 0.82f
     val errorText = state.error?.rendered().orEmpty()
 
-    OverlayDialog(
-        show = true,
+    MiuixAnimatedOverlayDialog(
+        show = show,
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         title = stringResource(R.string.module_upload_repo_import_dialog_title),
         onDismissRequest = onDismiss,
         insideMargin = DpSize(0.dp, 24.dp),
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -847,7 +872,7 @@ private fun RepoImportDialogMiuix(
                     text = stringResource(R.string.close),
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        onDismiss()
+                        dismiss()
                     },
                     modifier = Modifier.fillMaxWidth(),
                     colors = MiuixButtonDefaults.textButtonColorsPrimary(),

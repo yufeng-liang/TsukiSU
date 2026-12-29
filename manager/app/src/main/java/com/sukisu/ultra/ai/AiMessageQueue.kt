@@ -1,4 +1,6 @@
 package com.sukisu.ultra.ai
+
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import com.sukisu.ultra.R
 
@@ -354,12 +356,12 @@ private fun AiQueueEditDialogMiuix(
     onSave: (String) -> Unit,
 ) {
     var text by remember(message.id) { mutableStateOf(message.text) }
-    OverlayDialog(surface = aiGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.ai_queue_edit_title),
         onDismissRequest = onDismiss,
-        content = {
+        content = { onDismiss, dismissAfter ->
             AiGlassTextFieldOrFallback(
                 glass = true,
                 value = text,
@@ -396,7 +398,7 @@ private fun AiQueueEditDialogMiuix(
                 )
                 MiuixTextButton(
                     text = stringResource(R.string.ai_queue_save),
-                    onClick = { onSave(text) },
+                    onClick = { dismissAfter { onSave(text) } },
                     enabled = text.trim().isNotEmpty(),
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.textButtonColorsPrimary(),

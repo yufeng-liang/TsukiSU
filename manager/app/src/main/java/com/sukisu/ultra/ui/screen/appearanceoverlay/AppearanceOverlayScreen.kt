@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.appearanceoverlay
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -144,21 +146,21 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
 
     if (showClearConfirm) {
         when (LocalUiMode.current) {
-            UiMode.Miuix -> OverlayDialog(surface = miuixGlassDialogSurface(), 
+            UiMode.Miuix -> MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
             motion = miuixGlassDialogMotion(),
                 show = true,
                 title = stringResource(R.string.appearance_clear_all_confirm_title),
                 summary = stringResource(R.string.appearance_clear_all_confirm_message),
                 onDismissRequest = { showClearConfirm = false },
                 insideMargin = DpSize(0.dp, 24.dp),
-                content = {
+                content = { dismiss, dismissAfter ->
                     Row(
                         modifier = Modifier.padding(horizontal = 24.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         MiuixTextButton(
                             text = stringResource(R.string.cancel),
-                            onClick = { showClearConfirm = false },
+                            onClick = { dismiss() },
                             modifier = Modifier.weight(1f),
                         )
                         Spacer(Modifier.width(20.dp))
@@ -166,7 +168,7 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
                             text = stringResource(R.string.appearance_clear),
                             onClick = {
                                 viewModel.resetCustomAppearance()
-                                showClearConfirm = false
+                                dismiss()
                             },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.textButtonColorsPrimary(),

@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.flash
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
@@ -484,13 +486,13 @@ private fun JailbreakFlashWarningDialogMiuix(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(android.R.string.dialog_alert_title),
         onDismissRequest = onDismiss,
-    ) {
+    ) { onDismiss, dismissAfter ->
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -514,7 +516,7 @@ private fun JailbreakFlashWarningDialogMiuix(
                         stringResource(R.string.jailbreak_flash_warning_countdown, countdown)
                     else
                         stringResource(R.string.install_next),
-                    onClick = onConfirm,
+                    onClick = { dismissAfter { onConfirm() } },
                     enabled = countdown == 0,
                     modifier = Modifier.weight(1f),
                     colors = ButtonDefaults.textButtonColorsPrimary(),

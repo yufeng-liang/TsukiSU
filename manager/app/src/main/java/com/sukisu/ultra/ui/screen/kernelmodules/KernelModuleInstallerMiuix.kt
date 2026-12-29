@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.kernelmodules
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -40,6 +42,10 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -433,11 +439,15 @@ internal fun KernelModuleInstallerMiuix(
         }
     }
 
-    state.editor?.let { editor ->
+    var lastEditor by remember { mutableStateOf(state.editor) }
+    if (state.editor != null) lastEditor = state.editor
+    val editor = state.editor ?: lastEditor
+    if (editor != null) {
         MiuixEditorDialog(
             editor = editor,
             snapshot = state.snapshot,
             actions = actions,
+            visible = state.editor != null,
         )
     }
 }
@@ -1073,21 +1083,23 @@ private fun MiuixEditorDialog(
     editor: KmodEditorState,
     snapshot: KmodSnapshot?,
     actions: KernelModuleInstallerActions,
+    visible: Boolean = true,
 ) {
     val installing = editor.installing
     val haptic = LocalHapticFeedback.current
     val methodItems = KmodLoadMethods.map { kmodMethodLabel(it) }
     val stageItems = KmodBootStages.map { kmodBootStageLabel(it) }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
-        show = true,
+        show = visible,
         title = stringResource(
             if (editor.editing) R.string.kmod_editor_title_edit else R.string.kmod_editor_title_install,
         ),
         summary = editor.fileName.ifBlank { editor.name }.takeIf { it.isNotBlank() },
         onDismissRequest = { if (!installing) actions.onDismissEditor() },
-        content = {
+        dismissEnabled = !installing,
+        content = { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .heightIn(max = 620.dp)
@@ -1276,7 +1288,7 @@ private fun MiuixEditorDialog(
                         text = stringResource(R.string.cancel),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            actions.onDismissEditor()
+                            dismiss()
                         },
                         enabled = !installing,
                         modifier = Modifier.weight(1f),

@@ -29,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.sukisu.ultra.ui.component.SearchEmptyHintMaterial
 import com.sukisu.ultra.ui.component.material.CompactSheetDragHandle
 import com.sukisu.ultra.ui.component.material.SegmentedCheckboxItem
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
@@ -109,34 +110,43 @@ fun <T> MultiSelectDialog(
                 singleLine = true
             )
 
-            SegmentedColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .verticalScroll(rememberScrollState()),
-                content = filteredItems.map { item ->
-                    {
-                        SegmentedCheckboxItem(
-                            title = itemTitle(item),
-                            summary = itemSubtitle(item),
-                            colors = ListItemDefaults.segmentedColors().copy(
-                                containerColor = MaterialTheme.colorScheme.surface,
-                                contentColor = Color.Unspecified
-                            ),
-                            checked = selectedItems.contains(item),
-                            onCheckedChange = { isChecked ->
-                                val newSelection = selectedItems.toMutableSet()
-                                if (isChecked && newSelection.size < maxSelection) {
-                                    newSelection.add(item)
-                                } else if (!isChecked) {
-                                    newSelection.remove(item)
+            if (filteredItems.isEmpty() && searchQuery.isNotBlank()) {
+                SearchEmptyHintMaterial(
+                    text = androidx.compose.ui.res.stringResource(
+                        com.sukisu.ultra.R.string.search_no_results,
+                        searchQuery,
+                    ),
+                )
+            } else {
+                SegmentedColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(rememberScrollState()),
+                    content = filteredItems.map { item ->
+                        {
+                            SegmentedCheckboxItem(
+                                title = itemTitle(item),
+                                summary = itemSubtitle(item),
+                                colors = ListItemDefaults.segmentedColors().copy(
+                                    containerColor = MaterialTheme.colorScheme.surface,
+                                    contentColor = Color.Unspecified
+                                ),
+                                checked = selectedItems.contains(item),
+                                onCheckedChange = { isChecked ->
+                                    val newSelection = selectedItems.toMutableSet()
+                                    if (isChecked && newSelection.size < maxSelection) {
+                                        newSelection.add(item)
+                                    } else if (!isChecked) {
+                                        newSelection.remove(item)
+                                    }
+                                    onSelectionChange(newSelection)
                                 }
-                                onSelectionChange(newSelection)
-                            }
-                        )
+                            )
+                        }
                     }
-                }
-            )
+                )
+            }
         }
     }
 }

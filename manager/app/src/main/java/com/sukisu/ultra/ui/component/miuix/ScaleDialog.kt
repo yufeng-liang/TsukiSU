@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.miuix
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -27,13 +29,13 @@ fun ScaleDialog(
     volumeState: () -> Float,
     onVolumeChange: (Float) -> Unit,
 ) {
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.settings_page_scale),
         summary = "80% - 110%",
         onDismissRequest = onDismissRequest,
-        content = {
+        content = { onDismissRequest, dismissAfter ->
             var text by remember(show) {
                 mutableStateOf((volumeState() * 100).toInt().toString())
             }

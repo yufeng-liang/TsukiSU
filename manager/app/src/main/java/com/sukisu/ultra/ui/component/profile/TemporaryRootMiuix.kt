@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.profile
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -120,13 +122,13 @@ private fun TemporaryRootNoticeMiuix(text: String = stringResource(R.string.temp
 @Composable
 internal fun TemporaryRootGrantDialogMiuix(options: List<RootGrantOption>, onDismiss: () -> Unit, onChoose: (Long?) -> Unit) {
     var selectedIndex by remember(options) { mutableIntStateOf(options.indexOfLast { it.seconds != null && it.seconds != TemporaryRoot.UNTIL_REBOOT_SECONDS }.coerceAtLeast(0)) }
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.temporary_root_grant_title),
         onDismissRequest = onDismiss,
         insideMargin = DpSize(0.dp, 24.dp),
-    ) {
+    ) { dismiss, dismissAfter ->
         Column(Modifier.heightIn(max = 520.dp)) {
             // Keep actions outside the scrollable content for large text / landscape.
             Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
@@ -143,14 +145,14 @@ internal fun TemporaryRootGrantDialogMiuix(options: List<RootGrantOption>, onDis
             Row(Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 16.dp)) {
                 GlassDialogButtonOrFallback(
                     text = stringResource(android.R.string.cancel),
-                    onClick = onDismiss,
+                    onClick = dismiss,
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Normal,
                 )
                 Spacer(Modifier.width(16.dp))
                 GlassDialogButtonOrFallback(
                     text = stringResource(R.string.confirm),
-                    onClick = { onChoose(options[selectedIndex].seconds) },
+                    onClick = { dismissAfter { onChoose(options[selectedIndex].seconds) } },
                     modifier = Modifier.weight(1f),
                     role = GlassDialogButtonRole.Primary,
                 )
@@ -167,13 +169,13 @@ internal fun TemporaryRootCustomDurationMiuix(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.temporary_root_custom_duration),
         summary = stringResource(R.string.temporary_root_custom_range),
         onDismissRequest = onDismiss,
-    ) {
+    ) { dismiss, dismissAfter ->
         GlassTextFieldOrFallback(
             glass = true,
             value = input,
@@ -187,14 +189,14 @@ internal fun TemporaryRootCustomDurationMiuix(
         Row(Modifier.fillMaxWidth().padding(top = 16.dp)) {
             GlassDialogButtonOrFallback(
                 text = stringResource(android.R.string.cancel),
-                onClick = onDismiss,
+                onClick = dismiss,
                 modifier = Modifier.weight(1f),
                 role = GlassDialogButtonRole.Normal,
             )
             Spacer(Modifier.width(16.dp))
             GlassDialogButtonOrFallback(
                 text = stringResource(R.string.confirm),
-                onClick = onConfirm,
+                onClick = { dismissAfter { onConfirm() } },
                 enabled = valid,
                 modifier = Modifier.weight(1f),
                 role = GlassDialogButtonRole.Primary,

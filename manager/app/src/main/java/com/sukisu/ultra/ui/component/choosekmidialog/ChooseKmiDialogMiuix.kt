@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.choosekmidialog
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -45,7 +47,8 @@ fun ChooseKmiDialogMiuix(
         value = getCurrentKmi()
     }
     val currentSelection = rememberSaveable(currentKmi) { mutableStateOf(currentKmi) }
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    val externalDismiss = onDismissRequest
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.select_kmi),
@@ -55,7 +58,7 @@ fun ChooseKmiDialogMiuix(
             currentSelection.value = currentKmi
         },
         insideMargin = DpSize(0.dp, 24.dp),
-        content = {
+        content = { onDismissRequest, dismissAfter ->
             Column(modifier = Modifier.heightIn(max = 500.dp)) {
                 LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
                     items(supportedKMIs) { kmi ->
@@ -89,8 +92,10 @@ fun ChooseKmiDialogMiuix(
                     GlassDialogButtonOrFallback(
                         enabled = supportedKMIs.contains(currentSelection.value),
                         onClick = {
-                            onSelected(currentSelection.value)
-                            onDismissRequest()
+                            dismissAfter {
+                                onSelected(currentSelection.value)
+                                externalDismiss()
+                            }
                         },
                         text = stringResource(R.string.confirm),
                         modifier = Modifier.weight(1f),

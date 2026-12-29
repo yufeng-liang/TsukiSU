@@ -49,7 +49,10 @@ typealias AiFloatingBarBackground = @Composable (backdrop: LayerBackdrop?) -> Un
 
 val LocalAiFloatingBarBackground = staticCompositionLocalOf<AiFloatingBarBackground?> { null }
 
-typealias AiFloatingPill = @Composable (content: @Composable () -> Unit) -> Unit
+typealias AiFloatingPill = @Composable (
+    visibility: (() -> Float)?,
+    content: @Composable () -> Unit,
+) -> Unit
 
 val LocalAiFloatingPill = staticCompositionLocalOf<AiFloatingPill?> { null }
 

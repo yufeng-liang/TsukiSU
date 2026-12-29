@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.dynamicwallpaper
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -500,7 +502,7 @@ fun DynamicWallpaperScreenMiuix(
     }
 
     if (state.showRemoveConfirm) {
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
             show = true,
@@ -512,7 +514,7 @@ fun DynamicWallpaperScreenMiuix(
                 }
             ),
             onDismissRequest = actions.onDismissRemove,
-            content = {
+            content = { dismiss, dismissAfter ->
                 // 左右留白由 OverlayDialog 自带的 insideMargin（24dp）提供，
                 // 再补一层会变成 60dp，比其他弹窗窄一圈。
                 Column(
@@ -535,12 +537,12 @@ fun DynamicWallpaperScreenMiuix(
                     ) {
                         TextButton(
                             text = stringResource(android.R.string.cancel),
-                            onClick = actions.onDismissRemove,
+                            onClick = dismiss,
                             modifier = Modifier.weight(1f),
                         )
                         TextButton(
                             text = stringResource(R.string.dynamic_wallpaper_remove),
-                            onClick = actions.onConfirmRemove,
+                            onClick = { dismissAfter { actions.onConfirmRemove() } },
                             modifier = Modifier.weight(1f),
                             colors = ButtonDefaults.textButtonColors(
                                 color = colorScheme.error,

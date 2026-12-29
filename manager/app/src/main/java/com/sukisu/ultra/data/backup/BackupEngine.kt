@@ -24,7 +24,7 @@ class BackupEngine(
     private val sources: Map<BackupKind, BackupSource>,
     private val storages: List<BackupStorage>,
     private val retention: Int = 5,
-    private val partitionRetention: Int = 2,
+    private val partitionRetention: Int = 3,
     private val clock: () -> Instant = { Instant.now() },
 ) {
 

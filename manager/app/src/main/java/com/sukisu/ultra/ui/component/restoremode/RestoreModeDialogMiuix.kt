@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.restoremode
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -42,7 +44,7 @@ fun RestoreModeDialogMiuix(
     var selected by remember { mutableStateOf(RestoreMode.MERGE) }
     val destructive = selected == RestoreMode.OVERWRITE
 
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         show = show,
@@ -50,7 +52,7 @@ fun RestoreModeDialogMiuix(
         summary = stringResource(R.string.backup_restore_mode_intro),
         onDismissRequest = onDismissRequest,
         insideMargin = DpSize(0.dp, 24.dp),
-        content = {
+        content = { onDismissRequest, dismissAfter ->
             Column(modifier = Modifier.heightIn(max = 520.dp)) {
                 RestoreMode.entries.forEach { mode ->
                     RadioButtonPreference(
@@ -84,7 +86,7 @@ fun RestoreModeDialogMiuix(
                     )
                     Spacer(Modifier.width(20.dp))
                     GlassDialogButtonOrFallback(
-                        onClick = { onConfirm(selected) },
+                        onClick = { dismissAfter { onConfirm(selected) } },
                         text = stringResource(R.string.backup_restore),
                         modifier = Modifier.weight(1f),
                         // 覆盖会删本机独有的东西：按钮变红，和取消拉开距离。

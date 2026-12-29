@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.kernelFlash
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -52,7 +54,7 @@ fun KpmPatchSelectionDialogMiuix(
         }
     }
 
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         show = showDialog.value,
@@ -64,7 +66,7 @@ fun KpmPatchSelectionDialogMiuix(
             showDialog.value = false
             onDismiss()
         },
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -129,8 +131,7 @@ fun KpmPatchSelectionDialogMiuix(
                     TextButton(
                         text = stringResource(android.R.string.cancel),
                         onClick = {
-                            showDialog.value = false
-                            onDismiss()
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f)
                     )

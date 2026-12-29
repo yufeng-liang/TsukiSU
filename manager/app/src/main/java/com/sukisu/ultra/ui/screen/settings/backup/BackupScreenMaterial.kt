@@ -6,10 +6,9 @@ import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.background
+import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Row
@@ -25,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.ExpandMore
@@ -33,7 +31,6 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -61,10 +58,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ai.AiCapsuleOption
+import com.sukisu.ultra.ai.AiChoiceCapsule
 import com.sukisu.ultra.data.backup.AutoBackupOutcome
 import com.sukisu.ultra.data.backup.BackupDefaults
 import com.sukisu.ultra.data.backup.BackupKind
@@ -87,7 +88,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun BackupMaterial(
     state: BackupUiState,
@@ -280,41 +281,49 @@ private fun CloudPanelMaterial(state: BackupUiState, actions: BackupActions) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        FlowRow(
+        // 把四个预设都排进一条胶囊选择器里，和 AI 设置页的「推理强度」同一套样式：
+        // 点完预设能一眼看出当前选的是哪家，也不会像折行的 chip 那样占两行高度。
+        // 有几家名字比较长，选项等宽时放不下，用跑马灯横向滚动显示完整名称。
+        AiChoiceCapsule(
+            options = WebDavPresets.ALL.map { preset ->
+                AiCapsuleOption(preset.id, stringResource(preset.labelRes))
+            },
+            selected = state.cloudSlot,
+            onSelect = { id ->
+                WebDavPresets.byId(id)?.let { preset ->
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    actions.onSelectPreset(preset)
+                }
+            },
+            trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            selectedIndicatorColor = MaterialTheme.colorScheme.primary,
             modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            // 四个预设放不下一行会折成两行，而 FlowRow 的行间距默认是 0：
-            // 折起来的第二行边框直接贴在上一行上，看着像重叠。
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            WebDavPresets.ALL.forEach { preset ->
-                val selected = preset.id == state.cloudSlot
-                val remembered = preset.id in state.cloudRememberedSlots
-                // 选中的那个带勾并换成主色底——不这样区分的话，点完预设
-                // 用户只能从地址栏里的域名反推自己刚才点的是谁。
-                // 预设是"填个模板"的快捷方式，字比正文小一档：它跟下面三个输入框
-                // 是一组，和页面底部那个「立即备份」同样体量会把表单的层级顶乱。
-                //
-                // 没选中的那几个里，记着可用配置的加一个小圆点：切到别家再切回来时，
-                // 用户得能看出哪几家是自己填过的，否则只能挨个点开试。
-                FilterChip(
-                    selected = selected,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        actions.onSelectPreset(preset)
+        ) { option, isSelected ->
+            // 没选中的那几个里，记着可用配置的加一个小圆点：切到别家再切回来时，
+            // 用户得能看出哪几家是自己填过的，否则只能挨个点开试。
+            val remembered = option.value in state.cloudRememberedSlots &&
+                option.value != state.cloudSlot
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                if (remembered) RememberedDot()
+                Text(
+                    text = option.label,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.onPrimary
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
                     },
-                    label = {
-                        Text(stringResource(preset.labelRes), style = MaterialTheme.typography.labelMedium)
-                    },
-                    leadingIcon = when {
-                        selected -> {
-                            { Icon(Icons.Filled.Check, contentDescription = null) }
-                        }
-                        remembered -> {
-                            { RememberedDot() }
-                        }
-                        else -> null
-                    },
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .basicMarquee(),
                 )
             }
         }
@@ -652,6 +661,7 @@ private fun RetentionCardMaterial(state: BackupUiState, actions: BackupActions) 
                     RetentionSliderMaterial(
                         title = stringResource(R.string.backup_retention_module),
                         value = state.moduleRetention,
+                        min = RetentionLimit.MIN,
                         max = RetentionLimit.MAX,
                         onCommit = actions.onSetModuleRetention,
                     )
@@ -659,6 +669,7 @@ private fun RetentionCardMaterial(state: BackupUiState, actions: BackupActions) 
                         title = stringResource(R.string.backup_retention_partition),
                         summary = stringResource(R.string.backup_retention_partition_summary),
                         value = state.partitionRetention,
+                        min = RetentionLimit.MIN_PARTITION,
                         max = RetentionLimit.MAX_PARTITION,
                         onCommit = actions.onSetPartitionRetention,
                     )
@@ -678,14 +689,15 @@ private fun RetentionCardMaterial(state: BackupUiState, actions: BackupActions) 
 private fun RetentionSliderMaterial(
     title: String,
     value: Int,
+    min: Int,
     max: Int,
     onCommit: (Int) -> Unit,
     summary: String? = null,
 ) {
     val sliderState = rememberSliderState(
         value = value.toFloat(),
-        steps = max - RetentionLimit.MIN - 1,
-        trackRange = RetentionLimit.MIN.toFloat()..max.toFloat(),
+        steps = max - min - 1,
+        trackRange = min.toFloat()..max.toFloat(),
     )
     // 滑轨上没有刻度，手指滑过去既没有声音也没有阻力：只有每跨过一档震一下，用户才知道
     // "又过了一格、现在是第几格"（Miuix 那一版用的是它滑块自带的 Step 触感，这里是同一件事）。

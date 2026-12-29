@@ -42,6 +42,7 @@ import com.sukisu.ultra.ui.util.blockTaps
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.sukisu.ultra.ui.component.miuix.appCardGlassRim
+import com.sukisu.ultra.ui.component.miuix.miuixReadableCheckboxColors
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.Icon
@@ -213,6 +214,7 @@ fun BackupDetailMiuix(
                                     // 半选时点一下是"补全到全选"，和 Material 那边一致。
                                     onClick = { actions.onSetOriginEntries(origin, !picks.allSelected) },
                                     enabled = !busy,
+                                    colors = miuixReadableCheckboxColors(),
                                 )
                                 Column(Modifier.weight(1f).padding(start = 12.dp)) {
                                     Text(

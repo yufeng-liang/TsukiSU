@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.themeimport
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -132,14 +134,14 @@ fun ThemeOptionsDialog(
 
     when (if (forceMaterial) UiMode.Material else LocalUiMode.current) {
         UiMode.Miuix -> {
-            OverlayDialog(surface = miuixGlassDialogSurface(), 
+            MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
             motion = miuixGlassDialogMotion(),
                 show = true,
                 title = title,
                 summary = message,
                 onDismissRequest = onDismissRequest,
                 insideMargin = DpSize(0.dp, 24.dp),
-                content = {
+                content = { onDismissRequest, dismissAfter ->
                     Column(modifier = Modifier.heightIn(max = 500.dp)) {
                         LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
                             if (formatVersion != null) {
@@ -316,7 +318,7 @@ fun ThemeOptionsDialog(
                         if (onUpload != null) {
                             TextButton(
                                 text = stringResource(R.string.theme_upload_to_store),
-                                onClick = { onUpload(options) },
+                                onClick = { dismissAfter { onUpload(options) } },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 24.dp),
@@ -334,7 +336,7 @@ fun ThemeOptionsDialog(
                             Spacer(Modifier.width(20.dp))
                             TextButton(
                                 text = stringResource(R.string.confirm),
-                                onClick = { onConfirm(options) },
+                                onClick = { dismissAfter { onConfirm(options) } },
                                 modifier = Modifier.weight(1f),
                                 colors = ButtonDefaults.textButtonColorsPrimary(),
                             )

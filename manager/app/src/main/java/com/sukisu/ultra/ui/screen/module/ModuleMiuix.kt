@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.module
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -114,6 +116,7 @@ import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.ObserveAsEvents
 import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
+import com.sukisu.ultra.ui.component.SearchEmptyHintMiuix
 import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCallbacks
 import com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextCardMiuix
@@ -553,7 +556,6 @@ fun ModulePagerMiuix(
                         bottomContent = {
                             Box(
                                 modifier = Modifier
-                                    .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
                                     .onGloballyPositioned { coordinates ->
                                         with(density) {
                                             val newOffsetY = coordinates.positionInWindow().y.toDp()
@@ -589,25 +591,39 @@ fun ModulePagerMiuix(
                 searchBarTopPadding = dynamicTopPadding,
             ) {
                 val imeBottomPadding = WindowInsets.ime.asPaddingValues().calculateBottomPadding()
-                ModuleList(
-                    listState = searchResultListState,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .overScrollVertical(),
-                    modules = uiState.searchResults,
-                    updateInfoMap = uiState.updateInfo,
-                    actions = actions,
-                    onModuleAddShortcut = ::onModuleAddShortcut,
-                    onShowInfo = { onShowInfo(it) },
-                    contentPadding = PaddingValues(
-                        top = 6.dp,
-                        start = 0.dp,
-                        end = 0.dp,
-                        bottom = maxOf(bottomInnerPadding, imeBottomPadding),
-                    ),
-                    updatingModuleId = updatingModuleId,
-                    updateProgress = updateProgress,
-                )
+                if (uiState.searchResults.isEmpty()) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.TopCenter,
+                    ) {
+                        SearchEmptyHintMiuix(
+                            text = stringResource(
+                                R.string.search_no_results,
+                                uiState.searchStatus.searchText,
+                            ),
+                        )
+                    }
+                } else {
+                    ModuleList(
+                        listState = searchResultListState,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .overScrollVertical(),
+                        modules = uiState.searchResults,
+                        updateInfoMap = uiState.updateInfo,
+                        actions = actions,
+                        onModuleAddShortcut = ::onModuleAddShortcut,
+                        onShowInfo = { onShowInfo(it) },
+                        contentPadding = PaddingValues(
+                            top = 6.dp,
+                            start = 0.dp,
+                            end = 0.dp,
+                            bottom = maxOf(bottomInnerPadding, imeBottomPadding),
+                        ),
+                        updatingModuleId = updatingModuleId,
+                        updateProgress = updateProgress,
+                    )
+                }
             }
         },
         snackbarHost = {
@@ -681,10 +697,10 @@ fun ModulePagerMiuix(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(
-                                top = verticalPadding.calculateTopPadding(),
+                                top = verticalPadding.calculateTopPadding() + 6.dp,
                                 bottom = bottomInnerPadding
                             ),
-                        contentAlignment = Alignment.Center
+                        contentAlignment = Alignment.TopCenter
                     ) {
                         if (showZygiskNextCard) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
@@ -850,12 +866,12 @@ private fun ModuleShortcutDialog(
         Toast.makeText(context, resources.getString(R.string.module_shortcut_scheme_copied), Toast.LENGTH_SHORT).show()
     }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = show,
         title = stringResource(R.string.module_shortcut_title),
         onDismissRequest = onDismissRequest,
-        content = {
+        content = { onDismissRequest, dismissAfter ->
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),

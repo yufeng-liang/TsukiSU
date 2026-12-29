@@ -60,8 +60,8 @@ object RetentionPolicy {
      * 仓库源，用户改回来就是了。写死在这里而不是塞进设置页，避免额度卡片多一行没人动的滑块。
      *
      * 管理器设置、AI 设置、AI 聊天历史落在 else 分支，即**跟随模块额度**：它们都是小 JSON，
-     * 一份也就几十 KB，没必要再给设置页加滑块；但这句话必须写在这里——用户把「模块保留份数」
-     * 调到 1 时，这三类也只剩 1 份。
+     * 一份也就几十 KB，没必要再给设置页加滑块；但这句话必须写在这里——模块额度同时决定了
+     * 这三类归档最多保留几份。
      */
     fun keepFor(kind: BackupKind, moduleKeep: Int, partitionKeep: Int): Int = when (kind) {
         BackupKind.PARTITION -> RetentionLimit.clampPartition(partitionKeep)
@@ -73,25 +73,24 @@ object RetentionPolicy {
 /**
  * 保留额度的取值范围。
  *
- * 下限取 1 而不是 0：0 会让下一次备份把刚写进去的那一份当场删掉，用户看到的是"点了立即备份，
- * 什么都没留下"，而界面上并没有任何一个地方写着"我设成了 0"。真想不留备份，关掉备份就是了，
- * 不需要靠一个把结果自我删除的额度来表达。
+ * 下限不再取 1：模块类备份至少留 [MIN] 份，分区快照至少留 [MIN_PARTITION] 份，
+ * 避免用户把额度调得过小、下一次备份就把刚写进去的那一份当场删掉。真想不留备份，关掉备份就是了。
  */
 object RetentionLimit {
-    const val MIN = 1
-    const val MAX = 20
+    /** 模块（以及跟随它的设置/聊天归档）与分区快照各自的上下限。 */
+    const val MIN = 5
+    const val MAX = 13
 
     /**
      * 分区快照每次备份产出两张（boot 约 96MB + init_boot 约 8MB，压缩后约 20MB），
-     * 留 10 次就是 200MB 起步，上限比模块更紧。
+     * 上限比模块更紧。
      */
-    const val MAX_PARTITION = 10
+    const val MIN_PARTITION = 3
+    const val MAX_PARTITION = 7
 
-    fun clamp(value: Int, max: Int = MAX): Int = value.coerceIn(MIN, max)
+    fun clampModule(value: Int): Int = value.coerceIn(MIN, MAX)
 
-    fun clampModule(value: Int): Int = clamp(value, MAX)
-
-    fun clampPartition(value: Int): Int = clamp(value, MAX_PARTITION)
+    fun clampPartition(value: Int): Int = value.coerceIn(MIN_PARTITION, MAX_PARTITION)
 }
 
 /**

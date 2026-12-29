@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.upload
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -109,15 +111,16 @@ private fun UploadOutcomeDialogMiuix(
     val outcome = state.outcome
     val haptic = LocalHapticFeedback.current
     val maxHeight = LocalWindowInfo.current.containerDpSize.height * 0.62f
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         show = true,
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         // 提交在飞时不提供关闭：只能点弹窗里的「取消本次上传」。
         // 成功结果也不响应点外部 / 返回：PR 链接和收录进度都在这里，误触关掉要重新找回；
         // 失败结果可以点外部关，反正底部按钮还能再传一次。
-        onDismissRequest = if (inFlight || outcome is UploadOutcome.Success) null else onDismiss,
-        content = {
+        onDismissRequest = onDismiss,
+        dismissOnOutsideTap = !(inFlight || outcome is UploadOutcome.Success),
+        content = { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -136,7 +139,7 @@ private fun UploadOutcomeDialogMiuix(
                         inFlight -> UploadingBodyMiuix(state)
                         outcome is UploadOutcome.Success -> SuccessBodyMiuix(
                             outcome = outcome,
-                            onOpenStore = onOpenStore,
+                            onOpenStore = { dismissAfter { onOpenStore() } },
                         )
 
                         outcome is UploadOutcome.Failure -> FailureBodyMiuix(outcome)
@@ -162,7 +165,7 @@ private fun UploadOutcomeDialogMiuix(
                             .height(46.dp),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onDismiss()
+                            dismiss()
                         },
                         cornerRadius = 12.dp,
                         colors = ButtonDefaults.buttonColorsPrimary(),

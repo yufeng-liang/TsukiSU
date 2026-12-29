@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.susfs.component
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -123,13 +125,13 @@ fun SlotInfoDialog(
         }
     }
     if (miuix) {
-        OverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = true, title = stringResource(R.string.susfs_slot_info_title), onDismissRequest = onDismiss) {
+        MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = true, title = stringResource(R.string.susfs_slot_info_title), onDismissRequest = onDismiss) { dismiss, dismissAfter ->
             // 横向留白交给 OverlayDialog 默认的 24dp insideMargin，不再叠一层 24dp。
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 body()
                 Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
                     MiuixTextButton(stringResource(R.string.refresh), onClick = onRefresh, enabled = !isLoadingSlotInfo, modifier = Modifier.weight(1f))
-                    MiuixTextButton(stringResource(android.R.string.ok), onClick = onDismiss, modifier = Modifier.weight(1f), colors = MiuixButtonDefaults.textButtonColorsPrimary())
+                    MiuixTextButton(stringResource(android.R.string.ok), onClick = dismiss, modifier = Modifier.weight(1f), colors = MiuixButtonDefaults.textButtonColorsPrimary())
                 }
             }
         }

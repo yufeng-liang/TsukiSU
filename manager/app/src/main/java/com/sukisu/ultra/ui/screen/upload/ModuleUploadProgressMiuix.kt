@@ -16,6 +16,8 @@
 
 package com.sukisu.ultra.ui.screen.upload
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -231,13 +233,13 @@ internal fun UploadProgressDialogMiuix(
     onOpenStore: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = true,
         // 不传 title：库签名是 title: String? = null，为 null 时压根不画标题行（传 "" 才会画一行空标题）。
         // 标题行自绘在内容顶部，「标题 + 右边转圈」才能同一行，也不会有空标题行白占 24dp。
         onDismissRequest = onDismiss,
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .heightIn(max = MaxProgressDialogHeight)
@@ -366,7 +368,7 @@ internal fun UploadProgressDialogMiuix(
                         text = stringResource(R.string.close),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                            onDismiss()
+                            dismiss()
                         },
                     )
                 }

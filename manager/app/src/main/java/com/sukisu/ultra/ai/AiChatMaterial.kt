@@ -17,9 +17,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.clickable
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.animateContentSize
 import androidx.compose.material3.CardDefaults
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
@@ -119,6 +121,7 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -153,8 +156,11 @@ import androidx.compose.ui.zIndex
 // RenderEffect.createBlurEffect 做高斯模糊，叠加到前景下；同时自己维护渐变遮罩与背景采样失效
 // 时机，工作量与一套小型玻璃容器相当，当前没有必要为此拆两套。
 // 引擎入口已收敛到 AiBackdrop.kt，本文件不再直接 import miuix blur 包。
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.destructiveTextButtonColors
+import com.sukisu.ultra.ui.screen.modulerepo.annotateDisclaimer
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import java.io.File
 import com.sukisu.ultra.ui.util.stableStatusBars
@@ -878,35 +884,66 @@ fun AiChatMaterial(
             ) {
                 // 搜索默认收起：标题行左上角一枚图标按钮，点开才展开成输入框，
                 // 平时不让一整行输入框白占高度。
+                // 折叠态（标题行）与展开态（搜索框）共用标题行的 48dp 高度，切换时只做淡入淡出，
+                // 头部高度不变，下方会话列表不会跟着上下跳动；搜索框也按 48dp 定制成紧凑胶囊，
+                // 不再用默认 56dp 的 OutlinedTextField。
                 var searchExpanded by remember { mutableStateOf(false) }
                 val searchFocus = remember { FocusRequester() }
                 val keyboard = LocalSoftwareKeyboardController.current
-                Box(modifier = Modifier.fillMaxWidth().animateContentSize()) {
+                val headerHeight = 48.dp
+                Box(modifier = Modifier.fillMaxWidth().height(headerHeight)) {
                 RevealAnimatedVisibility(
                     visible = searchExpanded,
-                    modifier = Modifier.align(Alignment.TopStart),
+                    modifier = Modifier.align(Alignment.CenterStart),
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().offset(y = (-4).dp),
+                        modifier = Modifier.fillMaxWidth().height(headerHeight),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        OutlinedTextField(
-                            value = sessionQuery,
-                            onValueChange = { sessionQuery = it },
-                            singleLine = true,
-                            modifier = Modifier.weight(1f).focusRequester(searchFocus),
-                            leadingIcon = {
+                        Surface(
+                            modifier = Modifier.weight(1f).height(headerHeight),
+                            shape = RoundedCornerShape(24.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 Icon(
                                     imageVector = Icons.Rounded.Search,
                                     contentDescription = null,
                                     modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
-                            },
-                            placeholder = { Text(stringResource(R.string.ai_session_search_placeholder)) },
-                            shape = MaterialTheme.shapes.large,
-                        )
+                                Spacer(Modifier.width(8.dp))
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (sessionQuery.isEmpty()) {
+                                        Text(
+                                            text = stringResource(R.string.ai_session_search_placeholder),
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = sessionQuery,
+                                        onValueChange = { sessionQuery = it },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        ),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        modifier = Modifier.fillMaxWidth().focusRequester(searchFocus),
+                                    )
+                                }
+                            }
+                        }
                         IconButton(
                             onClick = {
                                 haptics.tap()
@@ -928,14 +965,14 @@ fun AiChatMaterial(
                     }
                 RevealAnimatedVisibility(
                     visible = !searchExpanded,
-                    modifier = Modifier.align(Alignment.TopStart),
+                    modifier = Modifier.align(Alignment.CenterStart),
                     enter = fadeIn(),
                     exit = fadeOut(),
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .offset(y = (-4).dp),
+                            .height(headerHeight),
                     ) {
                         IconButton(
                             onClick = {
@@ -1894,6 +1931,16 @@ private fun AiWelcomeMaterial(
 ) {
     // 欢迎页头像与首页一致：动态背景 + Logo Blend 星星，进入页面播 5 秒；切后台或离开页面即复位。
     val ambientActive = rememberAmbientResumedActive()
+    // 每点一次「换一批」page 自增，刷新图标顺势转一圈，让按钮本身有明确的点击反馈。
+    val refreshRotation = remember { Animatable(0f) }
+    LaunchedEffect(page) {
+        if (page != 0) {
+            refreshRotation.animateTo(
+                targetValue = refreshRotation.value + 360f,
+                animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing),
+            )
+        }
+    }
     Column(
         modifier = modifier.fillMaxWidth().padding(vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -1945,7 +1992,9 @@ private fun AiWelcomeMaterial(
                 Icon(
                     imageVector = Icons.Rounded.Refresh,
                     contentDescription = stringResource(R.string.ai_suggestions_refresh),
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer { rotationZ = refreshRotation.value },
                 )
             }
             Text(
@@ -2341,19 +2390,29 @@ private fun AiApprovalDialogMaterial(
                 }
                 if (canRemember) {
                     Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .toggleable(
+                                value = alwaysAllow,
+                                role = Role.Checkbox,
+                                onValueChange = {
+                                    haptics.tap()
+                                    alwaysAllow = it
+                                },
+                            )
+                            .padding(vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Checkbox(
                             checked = alwaysAllow,
-                            onCheckedChange = {
-                                haptics.tap()
-                                alwaysAllow = it
-                            },
+                            onCheckedChange = null,
                         )
                         Text(
                             text = stringResource(R.string.ai_approval_always),
                             style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
                         )
                     }
                 }
@@ -2379,34 +2438,75 @@ internal fun AiDisclaimerDialogMaterial(
 ) {
     var checked by remember { mutableStateOf(false) }
     val haptics = rememberAiHaptics()
+    val scrollState = rememberScrollState()
+    // 到底了才算读完；正文短到不需要滚动时 canScrollForward 一开始就是 false，视为已读完。
+    val readToEnd by remember { derivedStateOf { !scrollState.canScrollForward } }
+    val emphasis = SpanStyle(
+        color = MaterialTheme.colorScheme.error,
+        fontWeight = FontWeight.Bold,
+    )
     AiExpressiveDialog(
         onDismissRequest = onExit,
         title = { Text(stringResource(R.string.ai_disclaimer_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // 只有正文滚动；提示、勾选框与确认按钮固定在底部。
                 Text(
-                    text = stringResource(R.string.ai_disclaimer_body),
-                    style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier
+                        .fillMaxWidth()
                         .heightIn(max = 260.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .verticalScroll(scrollState),
+                    text = annotateDisclaimer(
+                        stringResource(R.string.ai_disclaimer_body),
+                        emphasis,
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Checkbox(
-                        checked = checked,
-                        onCheckedChange = {
-                            haptics.tap()
-                            checked = it
-                        },
-                    )
+                    // 这一行一直占位（读完时留空）：否则它消失的瞬间下面整块会往上跳一下。
                     Text(
-                        text = stringResource(R.string.ai_disclaimer_check),
-                        style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.weight(1f),
+                        text = if (readToEnd) "" else stringResource(R.string.module_repo_disclaimer_scroll_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
                     )
+                    // 整行可点：勾选文字本身也是开关热区；滚到底之前禁用，避免没看完就打勾。
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(10.dp))
+                            .toggleable(
+                                value = checked,
+                                enabled = readToEnd,
+                                role = Role.Checkbox,
+                                onValueChange = {
+                                    haptics.tap()
+                                    checked = it
+                                },
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = checked,
+                            onCheckedChange = null,
+                            enabled = readToEnd,
+                        )
+                        Text(
+                            text = stringResource(R.string.ai_disclaimer_check),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (readToEnd) {
+                                MaterialTheme.colorScheme.onSurface
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         },
@@ -2467,15 +2567,24 @@ internal fun AiRiskDialogMaterial(
                     )
                 }
                 Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .toggleable(
+                            value = checked,
+                            role = Role.Checkbox,
+                            onValueChange = {
+                                haptics.tap()
+                                checked = it
+                            },
+                        )
+                        .padding(vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Checkbox(
                         checked = checked,
-                        onCheckedChange = {
-                            haptics.tap()
-                            checked = it
-                        },
+                        onCheckedChange = null,
                     )
                     Text(
                         text = stringResource(R.string.ai_risk_check),

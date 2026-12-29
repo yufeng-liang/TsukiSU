@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.settings.backup
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -47,13 +49,14 @@ fun RestoreProgressDialogMiuix(
     // 弹窗打开期间定死一种重启方式：label 和点击用的是同一个值，不跟设置实时漂移。
     val softReboot = isSoftRebootPreferred()
     val rebootLabel = stringResource(if (softReboot) R.string.reboot_soft else R.string.reboot)
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         show = true,
         // 还在跑的时候返回键不该把它关掉：关掉就看不到进度，也没法取消。
         onDismissRequest = { if (run.done) onDismiss() },
-        content = {
+        dismissEnabled = run.done,
+        content = { dismiss, dismissAfter ->
             if (!run.done) {
                 val navEventState = rememberNavigationEventState(NavigationEventInfo.None)
                 NavigationBackHandler(
@@ -136,7 +139,9 @@ fun RestoreProgressDialogMiuix(
                     GlassDialogButtonOrFallback(
                         text = rebootLabel,
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                        onClick = { onReboot(if (softReboot) "soft_reboot" else "") },
+                        onClick = {
+                            dismissAfter { onReboot(if (softReboot) "soft_reboot" else "") }
+                        },
                         role = GlassDialogButtonRole.Primary,
                     )
                 }
@@ -144,7 +149,7 @@ fun RestoreProgressDialogMiuix(
                     text = stringResource(R.string.backup_done),
                     enabled = run.done,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                    onClick = onDismiss,
+                    onClick = dismiss,
                     role = GlassDialogButtonRole.Primary,
                 )
             }

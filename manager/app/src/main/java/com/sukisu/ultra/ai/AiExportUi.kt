@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.miuixReadableCheckboxColors
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
@@ -141,6 +142,7 @@ internal fun AiMultiImageShareDialogMiuix(
                         MiuixCheckbox(
                             checked = checked,
                             onCheckedChange = { onToggle(path) },
+                            colors = miuixReadableCheckboxColors(),
                         )
                         MiuixText(
                             text = path.substringAfterLast('/').ifBlank { stringResource(R.string.ai_share_image_name, index + 1) },

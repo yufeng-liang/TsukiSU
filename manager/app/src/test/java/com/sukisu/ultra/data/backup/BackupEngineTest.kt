@@ -793,20 +793,30 @@ class BackupEngineTest {
     fun `retention deletes the oldest archives beyond the keep count`() {
         runBlocking {
             val storage = FakeStorage("local")
-            // 预置两份旧备份，索引里带不同 sha，避免被去重跳过
-            storage.files[ArchiveNaming.INDEX_FILE] = BackupManifest.renderEntries(
-                listOf(
-                    BackupEntry(BackupKind.MODULE, "old1", "module_old1_1_20261001_000000.zip", null, 1, "s1", "2026-10-01T00:00:00Z"),
-                    BackupEntry(BackupKind.MODULE, "old2", "module_old2_1_20261002_000000.zip", null, 1, "s2", "2026-10-02T00:00:00Z"),
+            // 预置 5 份旧备份（等于新的最小保留额度），索引里带不同 sha，避免被去重跳过
+            val oldEntries = (1..5).map { day ->
+                BackupEntry(
+                    BackupKind.MODULE,
+                    "old$day",
+                    "module_old${day}_1_2026100${day}_000000.zip",
+                    null,
+                    1,
+                    "s$day",
+                    "2026-10-0${day}T00:00:00Z",
                 )
-            ).toByteArray()
-            storage.files["module_old1_1_20261001_000000.zip"] = "x".toByteArray()
-            storage.files["module_old2_1_20261002_000000.zip"] = "y".toByteArray()
+            }
+            storage.files[ArchiveNaming.INDEX_FILE] = BackupManifest.renderEntries(oldEntries).toByteArray()
+            oldEntries.forEach { entry ->
+                storage.files[entry.fileName] = "x".toByteArray()
+            }
 
-            engine(listOf(storage), moduleSource(artifact("new", "s3")), retention = 2).backup(BackupKind.MODULE)
+            engine(listOf(storage), moduleSource(artifact("new", "s9")), retention = RetentionLimit.MIN)
+                .backup(BackupKind.MODULE)
 
+            // 新备份占掉一个名额，最旧的那份被裁掉，其余 4 份旧备份保留。
             assertFalse(storage.files.containsKey("module_old1_1_20261001_000000.zip"))
             assertTrue(storage.files.containsKey("module_old2_1_20261002_000000.zip"))
+            assertTrue(storage.files.containsKey("module_old5_1_20261005_000000.zip"))
             assertTrue(storage.files.containsKey("module_new_1_20261008_120000.zip"))
         }
     }

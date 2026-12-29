@@ -146,6 +146,7 @@ import com.sukisu.ultra.data.repository.isSoftRebootPreferred
 import com.sukisu.ultra.ui.component.ObserveAsEvents
 import com.sukisu.ultra.ui.component.ProgressFillCapsule
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
+import com.sukisu.ultra.ui.component.SearchEmptyHintMaterial
 import com.sukisu.ultra.ui.component.dialog.ConfirmResult
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.dialog.rememberLoadingDialog
@@ -554,19 +555,33 @@ fun ModulePagerMaterial(
                         searchListState,
                         uiState.searchStatus.searchText,
                     ) { latestSearchResults.value }
-                    ModuleList(
-                        bottomInnerPadding = bottomPadding,
-                        modifier = Modifier.fillMaxSize(),
-                        listState = searchListState,
-                        displayModules = uiState.searchResults,
-                        updateInfoMap = uiState.updateInfo,
-                        actions = actions,
-                        onModuleAddShortcut = { module, type -> onModuleAddShortcut(module, type) },
-                        onShowInfo = { onShowInfo(it) },
-                        closeSearch = closeSearch,
-                        updatingModuleId = updatingModuleId,
-                        updateProgress = updateProgress,
-                    )
+                    if (uiState.searchResults.isEmpty()) {
+                        Box(
+                            modifier = Modifier.fillMaxSize(),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                            SearchEmptyHintMaterial(
+                                text = stringResource(
+                                    R.string.search_no_results,
+                                    uiState.searchStatus.searchText,
+                                ),
+                            )
+                        }
+                    } else {
+                        ModuleList(
+                            bottomInnerPadding = bottomPadding,
+                            modifier = Modifier.fillMaxSize(),
+                            listState = searchListState,
+                            displayModules = uiState.searchResults,
+                            updateInfoMap = uiState.updateInfo,
+                            actions = actions,
+                            onModuleAddShortcut = { module, type -> onModuleAddShortcut(module, type) },
+                            onShowInfo = { onShowInfo(it) },
+                            closeSearch = closeSearch,
+                            updatingModuleId = updatingModuleId,
+                            updateProgress = updateProgress,
+                        )
+                    }
                 }
             )
         },
@@ -626,7 +641,7 @@ fun ModulePagerMaterial(
             if (showZygiskNextCard) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.TopCenter,
                 ) {
                     ZygiskNextCardMaterial(
                         state = zygiskNextState,

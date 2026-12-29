@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.appearance
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.graphics.Color as AndroidColor
 import androidx.compose.foundation.Canvas
@@ -196,13 +198,13 @@ fun AppearanceColorPickerDialog(
     }
 
     if (miuix) {
-        OverlayDialog(surface = miuixGlassDialogSurface(), 
+        MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
         motion = miuixGlassDialogMotion(),
             show = true,
             title = title,
             onDismissRequest = onDismissRequest,
             insideMargin = DpSize(0.dp, 24.dp),
-            content = {
+            content = { onDismissRequest, dismissAfter ->
                 Column(modifier = Modifier.padding(horizontal = 24.dp)) {
                     body()
                     Spacer(Modifier.height(12.dp))
@@ -210,7 +212,7 @@ fun AppearanceColorPickerDialog(
                         if (clearable) {
                             MiuixTextButton(
                                 text = stringResource(R.string.appearance_override_clear),
-                                onClick = onClear,
+                                onClick = { dismissAfter { onClear() } },
                                 modifier = Modifier.weight(1f),
                             )
                         }
@@ -221,7 +223,7 @@ fun AppearanceColorPickerDialog(
                         )
                         MiuixTextButton(
                             text = stringResource(R.string.appearance_picker_apply),
-                            onClick = { onConfirm(currentColor) },
+                            onClick = { dismissAfter { onConfirm(currentColor) } },
                             modifier = Modifier.weight(1f),
                             enabled = !hexError,
                             colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),

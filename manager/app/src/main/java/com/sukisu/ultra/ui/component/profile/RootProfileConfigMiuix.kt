@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.profile
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -184,14 +186,14 @@ private fun GroupsPanel(
 
     val currentSelection = remember(selected) { mutableStateOf(selected.toSet()) }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         title = stringResource(R.string.profile_groups),
         summary = "${currentSelection.value.size} / 32",
         onDismissRequest = { showDialog.value = false },
         insideMargin = DpSize(0.dp, 24.dp),
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(modifier = Modifier.heightIn(max = 500.dp)) {
                 LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
                     items(groups) { group ->
@@ -221,7 +223,7 @@ private fun GroupsPanel(
                     GlassDialogButtonOrFallback(
                         onClick = {
                             currentSelection.value = selected.toSet()
-                            showDialog.value = false
+                            dismiss()
                         },
                         text = stringResource(android.R.string.cancel),
                         modifier = Modifier.weight(1f),
@@ -231,7 +233,7 @@ private fun GroupsPanel(
                     GlassDialogButtonOrFallback(
                         onClick = {
                             closeSelection(currentSelection.value)
-                            showDialog.value = false
+                            dismiss()
                         },
                         text = stringResource(R.string.confirm),
                         modifier = Modifier.weight(1f),
@@ -293,13 +295,13 @@ private fun RootProfileFlagPanel(
 
     val currentSelection = remember(selected) { mutableStateOf(selected.toSet()) }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         title = stringResource(R.string.profile_flags),
         onDismissRequest = { showDialog.value = false },
         insideMargin = DpSize(0.dp, 24.dp),
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(modifier = Modifier.heightIn(max = 500.dp)) {
                 LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
                     items(caps) { cap ->
@@ -328,7 +330,7 @@ private fun RootProfileFlagPanel(
                 ) {
                     GlassDialogButtonOrFallback(
                         onClick = {
-                            showDialog.value = false
+                            dismiss()
                             currentSelection.value = selected.toSet()
                         },
                         text = stringResource(android.R.string.cancel),
@@ -339,7 +341,7 @@ private fun RootProfileFlagPanel(
                     GlassDialogButtonOrFallback(
                         onClick = {
                             closeSelection(currentSelection.value.toList())
-                            showDialog.value = false
+                            dismiss()
                         },
                         text = stringResource(R.string.confirm),
                         modifier = Modifier.weight(1f),
@@ -381,13 +383,13 @@ private fun CapsPanel(
 
     val currentSelection = remember(selected) { mutableStateOf(selected.toSet()) }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         title = stringResource(R.string.profile_capabilities),
         onDismissRequest = { showDialog.value = false },
         insideMargin = DpSize(0.dp, 24.dp),
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(modifier = Modifier.heightIn(max = 500.dp)) {
                 LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
                     items(caps) { cap ->
@@ -416,7 +418,7 @@ private fun CapsPanel(
                 ) {
                     GlassDialogButtonOrFallback(
                         onClick = {
-                            showDialog.value = false
+                            dismiss()
                             currentSelection.value = selected.toSet()
                         },
                         text = stringResource(android.R.string.cancel),
@@ -427,7 +429,7 @@ private fun CapsPanel(
                     GlassDialogButtonOrFallback(
                         onClick = {
                             closeSelection(currentSelection.value)
-                            showDialog.value = false
+                            dismiss()
                         },
                         text = stringResource(R.string.confirm),
                         modifier = Modifier.weight(1f),
@@ -488,12 +490,12 @@ private fun SELinuxPanel(
         }
     }
 
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = showDialog.value,
         title = stringResource(R.string.profile_selinux_context),
         onDismissRequest = { showDialog.value = false },
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(modifier = Modifier.heightIn(max = 500.dp)) {
                 Column(modifier = Modifier.weight(1f, fill = false)) {
                     AppFloatingTextField(
@@ -533,7 +535,7 @@ private fun SELinuxPanel(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     GlassDialogButtonOrFallback(
-                        onClick = { showDialog.value = false },
+                        onClick = { dismiss() },
                         text = stringResource(android.R.string.cancel),
                         modifier = Modifier.weight(1f),
                         role = GlassDialogButtonRole.Normal,
@@ -542,7 +544,7 @@ private fun SELinuxPanel(
                     GlassDialogButtonOrFallback(
                         onClick = {
                             onSELinuxChange(domain, rules)
-                            showDialog.value = false
+                            dismiss()
                         },
                         text = stringResource(R.string.confirm),
                         enabled = isDomainValid && isRulesValid && !isRulesChecking,

@@ -77,6 +77,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import top.yukonga.miuix.kmp.basic.Button
 import top.yukonga.miuix.kmp.basic.ButtonDefaults
 import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.miuixReadableCheckboxColors
 import top.yukonga.miuix.kmp.basic.Card
 import top.yukonga.miuix.kmp.basic.Checkbox
 import top.yukonga.miuix.kmp.basic.CircularProgressIndicator
@@ -528,6 +529,7 @@ fun ModuleUploadIdentityMiuix(
                                         androidx.compose.ui.state.ToggleableState.Off
                                     },
                                     onClick = null,
+                                    colors = miuixReadableCheckboxColors(),
                                 )
                                 Text(
                                     modifier = Modifier.padding(start = 10.dp),

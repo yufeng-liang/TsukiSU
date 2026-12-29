@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.component.appearance
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleBorder
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import android.os.Build
@@ -71,8 +73,6 @@ fun AppearanceOverlayDialog(
     onApply: (AppearanceOverlayData) -> Unit,
     onReset: () -> Unit,
 ) {
-    if (!show) return
-
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
@@ -92,12 +92,15 @@ fun AppearanceOverlayDialog(
     var error by remember { mutableStateOf<String?>(null) }
     var pendingExport by rememberSaveable { mutableStateOf("") }
 
-    fun apply() {
+    fun apply(dismissAction: ((() -> Unit) -> Unit)? = null) {
         AppearanceOverlayStore.parse(text)
             .onSuccess {
                 error = null
-                onApply(it.data)
-                onDismissRequest()
+                val finish = {
+                    onApply(it.data)
+                    onDismissRequest()
+                }
+                if (dismissAction == null) finish() else dismissAction(finish)
             }
             .onFailure {
                 error = resources.getString(
@@ -184,14 +187,14 @@ fun AppearanceOverlayDialog(
     }
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> OverlayDialog(surface = miuixGlassDialogSurface(), 
+        UiMode.Miuix -> MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
         motion = miuixGlassDialogMotion(),
-            show = true,
+            show = show,
             title = stringResource(R.string.appearance_overlay_dialog_title),
             summary = stringResource(R.string.appearance_overlay_dialog_message),
             onDismissRequest = onDismissRequest,
             insideMargin = DpSize(0.dp, 24.dp),
-            content = {
+            content = { onDismissRequest, dismissAfter ->
                 Column(modifier = Modifier.heightIn(max = 520.dp)) {
                     LazyColumn(modifier = Modifier.weight(1f, fill = false)) {
                         item { editor() }
@@ -209,7 +212,7 @@ fun AppearanceOverlayDialog(
                         Spacer(Modifier.width(20.dp))
                         MiuixTextButton(
                             text = stringResource(R.string.appearance_overlay_apply),
-                            onClick = { apply() },
+                            onClick = { apply(dismissAfter) },
                             modifier = Modifier.weight(1f),
                             colors = top.yukonga.miuix.kmp.basic.ButtonDefaults.textButtonColorsPrimary(),
                         )
@@ -219,7 +222,7 @@ fun AppearanceOverlayDialog(
             },
         )
 
-        UiMode.Material -> ExpressiveDialog(
+        UiMode.Material -> if (show) ExpressiveDialog(
             onDismissRequest = onDismissRequest,
             title = { MaterialText(stringResource(R.string.appearance_overlay_dialog_title)) },
             text = { editor() },

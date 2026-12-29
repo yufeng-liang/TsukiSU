@@ -112,30 +112,30 @@ class BackupPoliciesTest {
 
     @Test
     fun `keep quota differs per kind`() {
-        assertEquals(5, RetentionPolicy.keepFor(BackupKind.MODULE, moduleKeep = 5, partitionKeep = 2))
-        assertEquals(2, RetentionPolicy.keepFor(BackupKind.PARTITION, moduleKeep = 5, partitionKeep = 2))
+        assertEquals(5, RetentionPolicy.keepFor(BackupKind.MODULE, moduleKeep = 5, partitionKeep = 3))
+        assertEquals(3, RetentionPolicy.keepFor(BackupKind.PARTITION, moduleKeep = 5, partitionKeep = 3))
         // 仓库源配置写死 1 份：整批替换的小 JSON，历史没有回退价值，也不进设置页的额度滑块。
         // 三类设置/聊天归档沿用模块的保留额度：一次只写一条，额度就是「留几次」。
-        assertEquals(5, RetentionPolicy.keepFor(BackupKind.APP_SETTINGS, moduleKeep = 5, partitionKeep = 2))
-        assertEquals(5, RetentionPolicy.keepFor(BackupKind.AI_SETTINGS, moduleKeep = 5, partitionKeep = 2))
-        assertEquals(5, RetentionPolicy.keepFor(BackupKind.AI_CHAT, moduleKeep = 5, partitionKeep = 2))
-        assertEquals(1, RetentionPolicy.keepFor(BackupKind.APP_SETTINGS, moduleKeep = 0, partitionKeep = 2))
-        assertEquals(RetentionLimit.MAX, RetentionPolicy.keepFor(BackupKind.AI_CHAT, moduleKeep = 999, partitionKeep = 2))
-        assertEquals(1, RetentionPolicy.keepFor(BackupKind.REPO_CONFIG, moduleKeep = 5, partitionKeep = 2))
+        assertEquals(5, RetentionPolicy.keepFor(BackupKind.APP_SETTINGS, moduleKeep = 5, partitionKeep = 3))
+        assertEquals(5, RetentionPolicy.keepFor(BackupKind.AI_SETTINGS, moduleKeep = 5, partitionKeep = 3))
+        assertEquals(5, RetentionPolicy.keepFor(BackupKind.AI_CHAT, moduleKeep = 5, partitionKeep = 3))
+        assertEquals(5, RetentionPolicy.keepFor(BackupKind.APP_SETTINGS, moduleKeep = 0, partitionKeep = 3))
+        assertEquals(RetentionLimit.MAX, RetentionPolicy.keepFor(BackupKind.AI_CHAT, moduleKeep = 999, partitionKeep = 3))
+        assertEquals(1, RetentionPolicy.keepFor(BackupKind.REPO_CONFIG, moduleKeep = 5, partitionKeep = 3))
         assertEquals(1, RetentionPolicy.keepFor(BackupKind.REPO_CONFIG, moduleKeep = 0, partitionKeep = 0))
     }
 
     @Test
     fun `keep quota is clamped to the retention limits`() {
-        // 偏好项是从磁盘读出来的：手改过、从旧版本升上来都可能越界。额度 0 会让下一次备份
-        // 把刚写进去的那一份当场删掉，上限则是给磁盘一个说得清的边界。
-        assertEquals(1, RetentionPolicy.keepFor(BackupKind.MODULE, moduleKeep = 0, partitionKeep = 2))
-        assertEquals(1, RetentionPolicy.keepFor(BackupKind.PARTITION, moduleKeep = 5, partitionKeep = -3))
+        // 偏好项是从磁盘读出来的：手改过、从旧版本升上来都可能越界。低于下限会按各自主类别的
+        // 起算值兜底，上限则是给磁盘一个说得清的边界。
+        assertEquals(5, RetentionPolicy.keepFor(BackupKind.MODULE, moduleKeep = 0, partitionKeep = 3))
+        assertEquals(3, RetentionPolicy.keepFor(BackupKind.PARTITION, moduleKeep = 5, partitionKeep = -3))
         assertEquals(
             RetentionLimit.MAX,
-            RetentionPolicy.keepFor(BackupKind.MODULE, moduleKeep = 999, partitionKeep = 2),
+            RetentionPolicy.keepFor(BackupKind.MODULE, moduleKeep = 999, partitionKeep = 3),
         )
-        // 分区快照上限更紧：一次 104MB，20 次就是 2GB。
+        // 分区快照上限更紧：一次 104MB，上限 7 份。
         assertEquals(
             RetentionLimit.MAX_PARTITION,
             RetentionPolicy.keepFor(BackupKind.PARTITION, moduleKeep = 5, partitionKeep = 999),
@@ -144,25 +144,28 @@ class BackupPoliciesTest {
 
     @Test
     fun `retention limits clamp into range`() {
-        assertEquals(1, RetentionLimit.clampModule(0))
-        assertEquals(1, RetentionLimit.clampModule(-7))
+        assertEquals(5, RetentionLimit.clampModule(0))
+        assertEquals(5, RetentionLimit.clampModule(-7))
         assertEquals(RetentionLimit.MAX, RetentionLimit.clampModule(1000))
         assertEquals(RetentionLimit.MAX_PARTITION, RetentionLimit.clampPartition(1000))
         assertEquals(5, RetentionLimit.clampModule(5))
+        assertEquals(13, RetentionLimit.clampModule(13))
+        assertEquals(3, RetentionLimit.clampPartition(0))
+        assertEquals(7, RetentionLimit.clampPartition(7))
     }
 
     @Test
     fun `the retention for a run is read at that moment, not cached`() {
-        // 引擎曾经是 `by lazy` 的，连当时的额度一起被缓存：用户在设置页把保留份数从 5 改成 2，
+        // 引擎曾经是 `by lazy` 的，连当时的额度一起被缓存：用户在设置页把保留份数从 5 改成 7，
         // 本次会话里下一次备份还是按 5 裁——看着改了不生效。额度必须每次现读。
-        var moduleKeep = 2
-        var bootKeep = 1
-        assertEquals(2 to 1, backupRetentionNow({ moduleKeep }, { bootKeep }))
+        var moduleKeep = 5
+        var bootKeep = 3
+        assertEquals(5 to 3, backupRetentionNow({ moduleKeep }, { bootKeep }))
 
         moduleKeep = 7
-        bootKeep = 3
+        bootKeep = 4
 
-        assertEquals(7 to 3, backupRetentionNow({ moduleKeep }, { bootKeep }))
+        assertEquals(7 to 4, backupRetentionNow({ moduleKeep }, { bootKeep }))
     }
 
 }

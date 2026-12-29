@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.susfs.component.miuix
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleBackground
 import android.annotation.SuppressLint
 import android.content.pm.PackageInfo
@@ -279,8 +281,7 @@ fun AddPathDialogMiuix(
         showDialogState.value = showDialog
     }
 
-    if (showDialogState.value) {
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
@@ -289,7 +290,7 @@ fun AddPathDialogMiuix(
                 onDismiss()
                 newPath = ""
             },
-            content = {
+            content = { dismiss, dismissAfter ->
                 // 左右留白由 OverlayDialog 自带的 insideMargin（24dp）提供；
                 // 这里再补 24dp 会变成 60dp，比其他弹窗窄一圈。
                 Column(
@@ -311,8 +312,7 @@ fun AddPathDialogMiuix(
                     ) {
                         Button(
                             onClick = {
-                                onDismiss()
-                                newPath = ""
+                                dismiss()
                             },
                             modifier = Modifier
                                 .weight(1f)
@@ -342,7 +342,6 @@ fun AddPathDialogMiuix(
                 }
             }
         )
-    }
 }
 
 @Composable
@@ -418,17 +417,16 @@ fun AddKstatStaticallyDialogMiuix(
         newKstatBlksize = ""
     }
 
-    if (showDialog) {
-        OverlayDialog(
+        MiuixAnimatedOverlayDialog(
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
-            show = true,
+            show = showDialog,
             title = stringResource(if (initialConfig.isNotEmpty()) R.string.edit_kstat_statically_title else R.string.add_kstat_statically_title),
             onDismissRequest = {
                 onDismiss()
                 resetFields()
             }
-        ) {
+        ) { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -505,8 +503,7 @@ fun AddKstatStaticallyDialogMiuix(
                     MiuixTextButton(
                         text = stringResource(R.string.cancel),
                         onClick = {
-                            onDismiss()
-                            resetFields()
+                            dismiss()
                         },
                         enabled = !isLoading,
                         modifier = Modifier.weight(1f)
@@ -540,7 +537,6 @@ fun AddKstatStaticallyDialogMiuix(
                 }
             }
         }
-    }
 }
 
 @Composable

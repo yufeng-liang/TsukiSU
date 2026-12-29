@@ -20,7 +20,7 @@ import android.provider.MediaStore
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
@@ -659,7 +659,7 @@ private fun AiShareDialogContentMaterial(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                AnimatedVisibility(
+                RevealAnimatedVisibility(
                     visible = settingsExpanded,
                     enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(160)),
                     exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120)),
@@ -934,7 +934,7 @@ private fun AiShareDialogContentMiuix(
                     tint = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
             }
-            AnimatedVisibility(
+            RevealAnimatedVisibility(
                 visible = settingsExpanded,
                 enter = expandVertically(animationSpec = tween(220)) + fadeIn(animationSpec = tween(160)),
                 exit = shrinkVertically(animationSpec = tween(180)) + fadeOut(animationSpec = tween(120)),

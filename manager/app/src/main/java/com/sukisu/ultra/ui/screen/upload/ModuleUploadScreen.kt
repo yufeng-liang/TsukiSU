@@ -448,8 +448,9 @@ fun ModuleUploadScreen(
 
     // 「从 GitHub 仓库获取」弹窗：只挂在列表路由。ready 后把远程包交给 VM 进表单；
     // 缺会话时关弹窗并切到身份步骤（不吊销已有令牌）。
-    if (showRepoImport && !isFormRoute) {
+    run {
         ModuleUploadRepoImportDialog(
+            show = showRepoImport && !isFormRoute,
             session = formState.session,
             uid = formState.uid,
             sessionMatchesUid = formState.sessionMatchesUid,

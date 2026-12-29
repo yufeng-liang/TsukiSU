@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.kpm
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import android.content.Context
 import androidx.compose.foundation.background
@@ -407,30 +409,32 @@ private fun KpmMiuixModule(module: KpmModule, busy: Boolean, actions: KpmActions
 @Composable
 private fun KpmMiuixDialogs(state: KpmUiState, actions: KpmActions) {
     val haptic = LocalHapticFeedback.current
-    if (state.showInstallModeDialog) OverlayDialog(surface = miuixGlassDialogSurface(), 
+    var lastModuleName by remember { mutableStateOf(state.tempModuleName.orEmpty()) }
+    if (state.tempModuleName != null) lastModuleName = state.tempModuleName.orEmpty()
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
-        show = true, title = stringResource(R.string.kpm_install_mode), onDismissRequest = actions.onDismissInstallDialog,
-        content = {
+        show = state.showInstallModeDialog, title = stringResource(R.string.kpm_install_mode), onDismissRequest = actions.onDismissInstallDialog,
+        content = { dismiss, dismissAfter ->
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(state.tempModuleName.orEmpty(), fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
+                Text(state.tempModuleName ?: lastModuleName, fontWeight = FontWeight.SemiBold, color = colorScheme.onSurface)
                 Text(stringResource(R.string.kpm_load_description), color = colorScheme.onSurfaceVariantSummary)
                 TextButton(text = stringResource(R.string.kpm_install_mode_load), onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     actions.onConfirmInstall(false)
                 },
-                    enabled = !state.isBusy, modifier = Modifier.fillMaxWidth())
+                    enabled = !state.isBusy && state.showInstallModeDialog, modifier = Modifier.fillMaxWidth())
                 Text(stringResource(R.string.kpm_embed_description), color = colorScheme.onSurfaceVariantSummary)
                 TextButton(text = stringResource(R.string.kpm_install_mode_embed), onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                     actions.onConfirmInstall(true)
                 },
-                    enabled = !state.isBusy, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
+                    enabled = !state.isBusy && state.showInstallModeDialog, modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.textButtonColorsPrimary())
                 if (state.isBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 TextButton(text = stringResource(R.string.cancel), onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                    actions.onDismissInstallDialog()
+                    dismiss()
                 },
-                    enabled = !state.isBusy, modifier = Modifier.fillMaxWidth())
+                    enabled = !state.isBusy && state.showInstallModeDialog, modifier = Modifier.fillMaxWidth())
             }
         }
     )

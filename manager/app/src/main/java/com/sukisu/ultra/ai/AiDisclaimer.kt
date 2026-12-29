@@ -39,7 +39,7 @@ fun AiCapability.riskKind(): AiRiskKind? = AiCapabilityRegistry.of(this).risk
  */
 object AiDisclaimer {
 
-    const val VERSION = 2
+    const val VERSION = 4
 
     private const val PREFS = "ai_assistant"
     private const val KEY_ACCEPTED_VERSION = "disclaimer_accepted_version"

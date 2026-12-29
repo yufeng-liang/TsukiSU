@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.kernelFlash.component
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -72,7 +74,7 @@ fun SlotSelectionDialogMiuix(
         }
     }
 
-    OverlayDialog(
+    MiuixAnimatedOverlayDialog(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         show = showDialog.value,
@@ -83,7 +85,7 @@ fun SlotSelectionDialogMiuix(
             showDialog.value = false
             onDismiss()
         },
-        content = {
+        content = { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -213,8 +215,7 @@ fun SlotSelectionDialogMiuix(
                     TextButton(
                         text = stringResource(android.R.string.cancel),
                         onClick = {
-                            showDialog.value = false
-                            onDismiss()
+                            dismiss()
                         },
                         modifier = Modifier.weight(1f)
                     )

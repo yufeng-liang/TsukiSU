@@ -27,9 +27,9 @@ object BackupDefaults {
 
     /**
      * 分区快照每次两张（boot 约 96MB + init_boot 约 8MB，压缩后一次约 20MB），
-     * 按默认的 2 份算约 40MB；上限 10 份（见 [RetentionLimit.MAX_PARTITION]）约 200MB。
+     * 按默认的 3 份算约 60MB；上限 7 份（见 [RetentionLimit.MAX_PARTITION]）约 140MB。
      */
-    const val PARTITION_RETENTION = 2
+    const val PARTITION_RETENTION = 3
 
     /**
      * 分区快照默认压缩。

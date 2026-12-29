@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.appicon
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -443,13 +445,13 @@ private fun DeletePackDialog(
     onDismiss: () -> Unit,
     onConfirm: (AppIconPack) -> Unit,
 ) {
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = true,
         title = stringResource(R.string.app_icon_delete_pack_title),
         summary = pack.name,
         onDismissRequest = onDismiss,
-        content = {
+        content = { onDismiss, dismissAfter ->
             Row(horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(
                     text = stringResource(android.R.string.cancel),
@@ -459,7 +461,7 @@ private fun DeletePackDialog(
                 Spacer(Modifier.width(20.dp))
                 DestructiveTextButton(
                     text = stringResource(R.string.confirm),
-                    onClick = { onConfirm(pack) },
+                    onClick = { dismissAfter { onConfirm(pack) } },
                     modifier = Modifier.weight(1f),
                 )
             }

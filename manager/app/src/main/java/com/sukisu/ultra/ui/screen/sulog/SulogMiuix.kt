@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.sulog
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -64,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.ScrollToTopOnChange
+import com.sukisu.ultra.ui.component.SearchEmptyHintMiuix
 import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
@@ -246,7 +249,6 @@ fun SulogScreenMiuix(
                         bottomContent = {
                             Box(
                                 modifier = Modifier
-                                    .alpha(if (searchStatus.isCollapsed()) 1f else 0f)
                                     .onGloballyPositioned { coordinates ->
                                         with(density) {
                                             val newOffsetY = coordinates.positionInWindow().y.toDp()
@@ -291,11 +293,19 @@ fun SulogScreenMiuix(
                     item {
                         Spacer(Modifier.height(6.dp))
                     }
-                    sulogEntriesSection(
-                        entries = state.visibleEntries,
-                        errorMessage = state.errorMessage,
-                        onEntryClick = { selectedEntry = it },
-                    )
+                    if (state.visibleEntries.isEmpty() && state.errorMessage == null && state.searchText.isNotBlank()) {
+                        item(key = "search_empty") {
+                            SearchEmptyHintMiuix(
+                                text = stringResource(R.string.search_no_results, state.searchText),
+                            )
+                        }
+                    } else {
+                        sulogEntriesSection(
+                            entries = state.visibleEntries,
+                            errorMessage = state.errorMessage,
+                            onEntryClick = { selectedEntry = it },
+                        )
+                    }
                     item {
                         Spacer(Modifier.height(imeBottomPadding))
                     }
@@ -597,12 +607,12 @@ private fun SulogDetailDialog(
     var lastEntry by remember { mutableStateOf(entry) }
     if (entry != null) lastEntry = entry
     val displayEntry = lastEntry ?: return
-    OverlayDialog(surface = miuixGlassDialogSurface(), 
+    MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
         show = show,
         title = sulogEntryTitle(displayEntry),
         onDismissRequest = onDismiss,
-        content = {
+        content = { onDismiss, dismissAfter ->
             Column {
                 SelectionContainer(
                     modifier = Modifier

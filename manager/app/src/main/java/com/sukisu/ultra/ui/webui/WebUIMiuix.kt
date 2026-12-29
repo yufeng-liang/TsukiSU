@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.webui
 
+import com.sukisu.ultra.ui.component.miuix.MiuixAnimatedOverlayDialog
+
 import android.content.Intent
 import androidx.activity.result.ActivityResultLauncher
 import androidx.compose.foundation.layout.Arrangement
@@ -36,19 +38,21 @@ fun HandleWebUIEventMiuix(
     when (val event = webUIState.uiEvent) {
         is WebUIEvent.ShowAlert -> {
             val showDialog = remember(event) { mutableStateOf(true) }
-            OverlayDialog(
+            MiuixAnimatedOverlayDialog(
                 surface = miuixGlassDialogSurface(),
                 motion = miuixGlassDialogMotion(),
                 show = showDialog.value,
-                content = {
+                content = { dismiss, dismissAfter ->
                     Column {
                         Text(event.message)
                         Spacer(Modifier.height(12.dp))
                         TextButton(
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
-                                webUIState.onAlertResult()
-                                showDialog.value = false
+                                dismissAfter {
+                                    webUIState.onAlertResult()
+                                    showDialog.value = false
+                                }
                             },
                             text = stringResource(R.string.confirm),
                             colors = ButtonDefaults.textButtonColorsPrimary()
@@ -60,12 +64,12 @@ fun HandleWebUIEventMiuix(
 
         is WebUIEvent.ShowConfirm -> {
             val showDialog = remember(event) { mutableStateOf(true) }
-            OverlayDialog(
+            MiuixAnimatedOverlayDialog(
                 surface = miuixGlassDialogSurface(),
                 motion = miuixGlassDialogMotion(),
                 show = showDialog.value,
                 onDismissRequest = { webUIState.onConfirmResult(false) },
-                content = {
+                content = { dismiss, dismissAfter ->
                     Column {
                         Text(event.message)
                         Spacer(Modifier.height(12.dp))
@@ -75,8 +79,10 @@ fun HandleWebUIEventMiuix(
                         ) {
                             TextButton(
                                 onClick = {
-                                    webUIState.onConfirmResult(false)
-                                    showDialog.value = false
+                                    dismissAfter {
+                                        webUIState.onConfirmResult(false)
+                                        showDialog.value = false
+                                    }
                                 },
                                 text = stringResource(android.R.string.cancel),
                                 modifier = Modifier.weight(1f),
@@ -84,8 +90,10 @@ fun HandleWebUIEventMiuix(
                             Spacer(modifier = Modifier.width(20.dp))
                             TextButton(
                                 onClick = {
-                                    webUIState.onConfirmResult(true)
-                                    showDialog.value = false
+                                    dismissAfter {
+                                        webUIState.onConfirmResult(true)
+                                        showDialog.value = false
+                                    }
                                 },
                                 text = stringResource(R.string.confirm),
                                 modifier = Modifier.weight(1f),
@@ -100,12 +108,12 @@ fun HandleWebUIEventMiuix(
         is WebUIEvent.ShowPrompt -> {
             val showDialog = remember(event) { mutableStateOf(true) }
             val promptText = remember(event) { mutableStateOf(event.defaultValue) }
-            OverlayDialog(
+            MiuixAnimatedOverlayDialog(
                 surface = miuixGlassDialogSurface(),
                 motion = miuixGlassDialogMotion(),
                 show = showDialog.value,
                 onDismissRequest = { webUIState.onPromptResult(null) },
-                content = {
+                content = { dismiss, dismissAfter ->
                     Column {
                         // 与 Material 皮肤对齐：prompt 文案作为浮动标签，不再在输入框上方重复展示。
                         AppFloatingTextField(
@@ -124,8 +132,10 @@ fun HandleWebUIEventMiuix(
                         ) {
                             TextButton(
                                 onClick = {
-                                    webUIState.onPromptResult(null)
-                                    showDialog.value = false
+                                    dismissAfter {
+                                        webUIState.onPromptResult(null)
+                                        showDialog.value = false
+                                    }
                                 },
                                 text = stringResource(android.R.string.cancel),
                                 modifier = Modifier.weight(1f),
@@ -133,8 +143,10 @@ fun HandleWebUIEventMiuix(
                             Spacer(modifier = Modifier.width(20.dp))
                             TextButton(
                                 onClick = {
-                                    webUIState.onPromptResult(promptText.value)
-                                    showDialog.value = false
+                                    dismissAfter {
+                                        webUIState.onPromptResult(promptText.value)
+                                        showDialog.value = false
+                                    }
                                 },
                                 text = stringResource(R.string.confirm),
                                 modifier = Modifier.weight(1f),
