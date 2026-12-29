@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -25,8 +26,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.sukisu.ultra.ui.LocalUiMode
+import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.miuix.effect.BgEffectBackground
 import com.sukisu.ultra.ui.theme.isInDarkTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.blur.BlendColorEntry
 import top.yukonga.miuix.kmp.blur.BlurBlendMode
 import top.yukonga.miuix.kmp.blur.BlurColors
@@ -152,6 +156,21 @@ internal fun rememberLogoBlendColors(): List<BlendColorEntry> {
                 BlendColorEntry(Color(0xff1af200), BlurBlendMode.Lab),
             )
         }
+    }
+}
+
+/**
+ * 帮助页「问 AI」卡片挂 oneShotSource 时的底色：
+ * - 动态 shader 可用时与 [BgEffectBackground] 底层表面色一致（shader blob 外只露出这层底色）；
+ * - 回退静态品牌渐变时取渐变中间色近似整体主色，避免蓝紫卡片在展开头被中性表面色洗白。
+ */
+@Composable
+internal fun ambientAiCardOneShotContainerColor(): Color {
+    if (!rememberDynamicBgEffectEnabled()) return AiBrandFallbackGradient[1]
+    return if (LocalUiMode.current == UiMode.Material) {
+        MaterialTheme.colorScheme.surfaceContainer
+    } else {
+        MiuixTheme.colorScheme.surface
     }
 }
 

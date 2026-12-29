@@ -203,9 +203,8 @@ internal class AiImageOneShotController(
         )
 
     suspend fun playEnter() {
-        if (started) return
+        if (!aiImageShouldRunEnter(dismissing, closed, origin != null, started, progress.value)) return
         started = true
-        if (origin == null) return
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
@@ -241,6 +240,18 @@ internal class AiImageOneShotController(
         }
     }
 }
+
+/**
+ * 与 [oneShotShouldRunEnter] 同一条护栏：容器尺寸/insets 变化会重启 LaunchedEffect，
+ * 中途被取消的展开动画必须能重新接上，否则 started=true 但进度停在 0，大图只剩遮罩/空白。
+ */
+internal fun aiImageShouldRunEnter(
+    dismissing: Boolean,
+    closed: Boolean,
+    hasOrigin: Boolean,
+    started: Boolean,
+    progress: Float,
+): Boolean = !dismissing && !closed && hasOrigin && (!started || progress < 1f)
 
 /** 看图展开遮罩是否仍需要显示（进入未完成、正在收起、或进度尚未到全屏）。 */
 internal fun aiImageOverlayVisible(
@@ -287,10 +298,9 @@ internal fun rememberAiImageOneShot(
             onDismissed = { currentOnDismiss() },
         )
     }
-    LaunchedEffect(controller, containerSize) {
-        if (controller.origin != null && containerSize != IntSize.Zero) {
-            controller.playEnter()
-        }
+    val readyToEnter = controller.origin != null && containerSize != IntSize.Zero
+    LaunchedEffect(controller, readyToEnter) {
+        if (readyToEnter) controller.playEnter()
     }
     return controller
 }

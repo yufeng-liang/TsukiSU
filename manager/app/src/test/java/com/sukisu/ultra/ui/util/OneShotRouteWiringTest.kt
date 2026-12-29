@@ -452,6 +452,54 @@ class OneShotRouteWiringTest {
     }
 
     @Test
+    fun oneShotEnterEffectsAreNotRestartedByLayoutGeometryChanges() {
+        val root = sourceRoot()
+        val cardDialog = File(root, "ui/util/OneShotCardDialog.kt").readText()
+        assertTrue(
+            "卡片弹窗的进入动画只能依赖是否有目标 bounds，不能依赖 Rect 本身（布局更新会取消动画）",
+            cardDialog.contains("LaunchedEffect(controller, targetBounds != null)"),
+        )
+        assertFalse(
+            "卡片弹窗不能再以 targetBounds Rect 作为 LaunchedEffect key",
+            Regex("""LaunchedEffect\(controller,\s*targetBounds\)""").containsMatchIn(cardDialog),
+        )
+        assertTrue(
+            "卡片弹窗 playEnter 必须走可恢复守卫，取消后仍能重新接上动画",
+            cardDialog.contains("oneShotShouldRunEnter(dismissing, closed, origin != null, started, progress.value)"),
+        )
+
+        val imageOneShot = File(root, "ai/AiImageOneShot.kt").readText()
+        assertTrue(
+            "看图进入动画只能依赖 readyToEnter，不能随 containerSize 变化反复重启",
+            imageOneShot.contains("LaunchedEffect(controller, readyToEnter)"),
+        )
+        assertFalse(
+            "看图进入动画不能再以 containerSize 作为 LaunchedEffect key",
+            Regex("""LaunchedEffect\(controller,\s*containerSize\)""").containsMatchIn(imageOneShot),
+        )
+        assertTrue(
+            "看图 playEnter 必须走可恢复守卫，取消后仍能重新接上动画",
+            imageOneShot.contains("aiImageShouldRunEnter(dismissing, closed, origin != null, started, progress.value)"),
+        )
+    }
+
+    @Test
+    fun helpAskAiCardsBindUniqueOneShotSourcesInBothThemes() {
+        val root = sourceRoot()
+        val source = File(root, "ui/screen/help/AppHelpScreen.kt").readText()
+        val callRegex = Regex("""\boneShotSource\s*\(""")
+        val calls = callRegex.findAll(source).map { match -> balancedArgs(source, match.range.last) }.toList()
+        for (key in listOf("help-ask-ai-card-miuix", "help-ask-ai-card-material")) {
+            val args = calls.singleOrNull { it.contains("\"$key\"") }
+            assertNotNull("帮助页问 AI 卡片缺少稳定的 oneShotSource sourceKey：$key", args)
+            val text = args ?: continue
+            assertTrue("$key 必须绑定到 Route.AiAssistant", Regex("""\broute\s*=\s*Route\.AiAssistant\b""").containsMatchIn(text))
+            assertTrue("$key 必须使用卡片真实形状 shape", Regex("""\bshape\s*=\s*shape\b""").containsMatchIn(text))
+            assertTrue("$key 必须显式提供卡片底色", Regex("""\bcontainerColor\s*=\s*ambientAiCardOneShotContainerColor\(\)""").containsMatchIn(text))
+        }
+    }
+
+    @Test
     fun oneShotModifiersShortCircuitWhenStyleIsNotOneShot() {
         val root = sourceRoot()
         val transitionSource = File(root, "ui/util/OneShotTransition.kt").readText()

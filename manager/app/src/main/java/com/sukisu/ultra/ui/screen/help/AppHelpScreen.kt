@@ -117,6 +117,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.AiAmbientCardBackdrop
+import com.sukisu.ultra.ai.ambientAiCardOneShotContainerColor
 import com.sukisu.ultra.ai.AiCardArrowMaterial
 import com.sukisu.ultra.ai.AiCardArrowMiuix
 import com.sukisu.ultra.ai.AiChatPrefill
@@ -145,6 +146,7 @@ import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
 import com.sukisu.ultra.ui.util.BlurredBar
+import com.sukisu.ultra.ui.util.oneShotSource
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.util.syncAfterListScroll
 import com.sukisu.ultra.ui.util.rememberProgressiveBarBlurModifier
@@ -1138,6 +1140,12 @@ private fun AskAiCardMiuix(active: Boolean, onAsk: () -> Unit) {
     AiAmbientCardBackdrop(
         modifier = Modifier
             .fillMaxWidth()
+            .oneShotSource(
+                route = Route.AiAssistant,
+                containerColor = ambientAiCardOneShotContainerColor(),
+                shape = shape,
+                sourceKey = "help-ask-ai-card-miuix",
+            )
             .askAiCardPress(
                 press = press,
                 shape = shape,
@@ -1145,6 +1153,7 @@ private fun AskAiCardMiuix(active: Boolean, onAsk: () -> Unit) {
                 onClick = onAsk,
             ),
         active = active,
+        shape = shape,
     ) { logoBlendModifier ->
         Row(
             modifier = Modifier
@@ -1753,6 +1762,12 @@ private fun AskAiCardMaterial(active: Boolean, onAsk: () -> Unit) {
     AiAmbientCardBackdrop(
         modifier = Modifier
             .fillMaxWidth()
+            .oneShotSource(
+                route = Route.AiAssistant,
+                containerColor = ambientAiCardOneShotContainerColor(),
+                shape = shape,
+                sourceKey = "help-ask-ai-card-material",
+            )
             .askAiCardPress(
                 press = press,
                 shape = shape,
@@ -1760,6 +1775,7 @@ private fun AskAiCardMaterial(active: Boolean, onAsk: () -> Unit) {
                 onClick = onAsk,
             ),
         active = active,
+        shape = shape,
     ) { logoBlendModifier ->
         Row(
             modifier = Modifier

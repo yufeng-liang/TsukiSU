@@ -220,6 +220,21 @@ internal fun oneShotScrimAlpha(progress: Float, maxScrimAlpha: Float): Float {
 
 internal enum class OneShotCloseAction { DISMISS, ANIMATE_BACK }
 
+/**
+ * 是否还需要播放「展开」动画。
+ *
+ * 展开动画所在的 LaunchedEffect 可能因布局/系统栏 insets 变化而重组：
+ * 只要还没到 1f 且没在收起/关闭，就允许重新接上 animateTo；
+ * 否则中途被取消一次后 started 已经置 true，进度会永远停在 0（弹窗只剩源卡片色的空底板）。
+ */
+internal fun oneShotShouldRunEnter(
+    dismissing: Boolean,
+    closed: Boolean,
+    hasOrigin: Boolean,
+    started: Boolean,
+    progress: Float,
+): Boolean = !dismissing && !closed && hasOrigin && (!started || progress < 1f)
+
 /** 关闭决策：只有动画已开始、有可用目标且调用方允许动画时才缩回，否则直接关闭。 */
 internal fun decideOneShotCloseAction(
     animate: Boolean,
@@ -248,9 +263,8 @@ internal class OneShotCardDialogController(
     private var closed = false
 
     suspend fun playEnter() {
-        if (started) return
+        if (!oneShotShouldRunEnter(dismissing, closed, origin != null, started, progress.value)) return
         started = true
-        if (origin == null) return
         progress.animateTo(
             targetValue = 1f,
             animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
@@ -355,7 +369,7 @@ internal fun OneShotCardDialogFrame(
         ?: targetRadiiPx
     val contentAlpha = oneShotContentAlpha(progress, hasOrigin = origin != null)
 
-    LaunchedEffect(controller, targetBounds) {
+    LaunchedEffect(controller, targetBounds != null) {
         if (targetBounds != null) controller.playEnter()
     }
 

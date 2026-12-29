@@ -46,6 +46,20 @@ class OneShotCardDialogLogicTest {
     }
 
     @Test
+    fun enterRunGuardAllowsResumeAfterLayoutCancellationAndStopsOnClose() {
+        assertTrue(oneShotShouldRunEnter(dismissing = false, closed = false, hasOrigin = true, started = false, progress = 0f))
+        assertTrue(
+            "被布局/insets 变化取消后必须允许重新接上动画",
+            oneShotShouldRunEnter(dismissing = false, closed = false, hasOrigin = true, started = true, progress = 0f),
+        )
+        assertTrue(oneShotShouldRunEnter(dismissing = false, closed = false, hasOrigin = true, started = true, progress = 0.4f))
+        assertTrue(!oneShotShouldRunEnter(dismissing = false, closed = false, hasOrigin = true, started = true, progress = 1f))
+        assertTrue(!oneShotShouldRunEnter(dismissing = true, closed = false, hasOrigin = true, started = false, progress = 0f))
+        assertTrue(!oneShotShouldRunEnter(dismissing = false, closed = true, hasOrigin = true, started = false, progress = 0f))
+        assertTrue(!oneShotShouldRunEnter(dismissing = false, closed = false, hasOrigin = false, started = false, progress = 0f))
+    }
+
+    @Test
     fun closeDecisionOnlyAnimatesWhenStartedAndTargetExists() {
         assertEquals(OneShotCloseAction.DISMISS, decideOneShotCloseAction(animate = false, started = true, hasTarget = true))
         assertEquals(OneShotCloseAction.DISMISS, decideOneShotCloseAction(animate = true, started = false, hasTarget = true))

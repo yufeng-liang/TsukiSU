@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.util
 import com.sukisu.ultra.ai.AiImageOneShotOriginStore
 import com.sukisu.ultra.ai.AiPreviewPlaceholder
 import com.sukisu.ultra.ai.aiImageOverlayVisible
+import com.sukisu.ultra.ai.aiImageShouldRunEnter
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -31,6 +32,17 @@ class AiImageOneShotLogicTest {
         assertTrue(aiImageOverlayVisible(hasOrigin = true, started = true, dismissing = true, progress = 1f))
         assertTrue(aiImageOverlayVisible(hasOrigin = true, started = true, dismissing = false, progress = 0.5f))
         assertFalse(aiImageOverlayVisible(hasOrigin = true, started = true, dismissing = false, progress = 1f))
+    }
+
+    @Test
+    fun enterRunGuardAllowsResumeAfterSizeChangeCancellation() {
+        assertTrue(aiImageShouldRunEnter(dismissing = false, closed = false, hasOrigin = true, started = false, progress = 0f))
+        assertTrue(aiImageShouldRunEnter(dismissing = false, closed = false, hasOrigin = true, started = true, progress = 0f))
+        assertTrue(aiImageShouldRunEnter(dismissing = false, closed = false, hasOrigin = true, started = true, progress = 0.5f))
+        assertTrue(!aiImageShouldRunEnter(dismissing = false, closed = false, hasOrigin = true, started = true, progress = 1f))
+        assertTrue(!aiImageShouldRunEnter(dismissing = true, closed = false, hasOrigin = true, started = false, progress = 0f))
+        assertTrue(!aiImageShouldRunEnter(dismissing = false, closed = true, hasOrigin = true, started = false, progress = 0f))
+        assertTrue(!aiImageShouldRunEnter(dismissing = false, closed = false, hasOrigin = false, started = false, progress = 0f))
     }
 
     @Test
