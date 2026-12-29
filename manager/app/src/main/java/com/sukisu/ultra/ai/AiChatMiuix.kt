@@ -748,7 +748,7 @@ fun AiChatMiuix(
                 showSessions = true
             }) {
                 Icon(
-                    imageVector = Icons.Rounded.History,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ListView),
                     contentDescription = stringResource(R.string.ai_sessions),
                     tint = colorScheme.onBackground,
                 )
@@ -802,7 +802,7 @@ fun AiChatMiuix(
                         backdrop = blurBackdrop,
                     ) {
                         Icon(
-                            imageVector = Icons.Rounded.History,
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.ListView, defaultSize = 28.dp),
                             contentDescription = stringResource(R.string.ai_sessions),
                             tint = colorScheme.onSurface,
                             modifier = Modifier.size(28.dp),

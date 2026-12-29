@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ChromeReaderMode
 import androidx.compose.material.icons.rounded.CallToAction
 import androidx.compose.material.icons.rounded.Colorize
 import androidx.compose.material.icons.rounded.Description
@@ -17,6 +16,7 @@ import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Swipe
 import androidx.compose.material.icons.rounded.Wallpaper
+import androidx.compose.material.icons.rounded.WebAsset
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -65,7 +65,7 @@ enum class ThemeSettingsCategory(
         labelRes = R.string.theme_category_top_bar,
         titleRes = R.string.settings_section_top_bar,
         summaryRes = R.string.settings_section_top_bar_summary,
-        icon = Icons.AutoMirrored.Rounded.ChromeReaderMode,
+        icon = Icons.Rounded.WebAsset,
     ),
     BOTTOM_BAR(
         labelRes = R.string.theme_category_bottom_bar,

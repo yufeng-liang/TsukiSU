@@ -18,12 +18,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Rule
+import androidx.compose.material.icons.rounded.Build
+import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Fence
 import androidx.compose.material.icons.filled.Memory
 import androidx.compose.material.icons.filled.Publish
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemColors
@@ -125,7 +125,7 @@ internal fun ModuleSettingsMaterial(
                             ) { highlighted ->
                                 // 只控制装完本地模块后要不要提示分享；上传入口在上面那一行。
                                 SegmentedSwitchItem(
-                                    icon = Icons.Filled.Share,
+                                    icon = Icons.Rounded.CloudUpload,
                                     title = stringResource(R.string.module_upload_after_install_title),
                                     summary = stringResource(R.string.module_upload_after_install_summary),
                                     colors = rowColors(highlighted),
@@ -208,7 +208,7 @@ internal fun ModuleSettingsMaterial(
                                 supportingContent = {
                                     Text(stringResource(R.string.settings_tools_summary))
                                 },
-                                leadingContent = { IconTile(Icons.Filled.Fence, toolsTitle) },
+                                leadingContent = { IconTile(Icons.Rounded.Build, toolsTitle) },
                                 trailingContent = {
                                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
                                 },

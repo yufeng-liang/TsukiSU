@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.HelpOutline
@@ -103,7 +102,7 @@ internal fun MaintenanceMiuix(
                 ArrowPreference(
                     title = title,
                     summary = stringResource(R.string.settings_proxy_entry_summary),
-                    startAction = { MiuixSettingsRowIcon(Icons.Rounded.Download, title) },
+                    startAction = { MiuixSettingsRowIcon(rememberSymbolPainter(MiuixIcons.Symbol.ConnectionSpeed), title) },
                     onClick = actions.onOpenProxySettings,
                 )
             },

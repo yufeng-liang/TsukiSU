@@ -31,10 +31,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Rule
 import androidx.compose.material.icons.rounded.Description
-import androidx.compose.material.icons.rounded.DeveloperMode
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Publish
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -527,7 +525,7 @@ internal fun ModuleSettingsMiuix(
                     SwitchPreference(
                         title = title,
                         summary = stringResource(R.string.module_upload_after_install_summary),
-                        startAction = { MiuixSettingsRowIcon(Icons.Rounded.Share, title) },
+                        startAction = { MiuixSettingsRowIcon(rememberSymbolPainter(MiuixIcons.Symbol.UploadCloud), title) },
                         checked = uiState.moduleContributionEnabled,
                         onCheckedChange = actions.onSetModuleContributionEnabled,
                     )
@@ -563,7 +561,7 @@ internal fun ModuleSettingsMiuix(
                     ArrowPreference(
                         title = title,
                         summary = stringResource(R.string.settings_tools_summary),
-                        startAction = { MiuixSettingsRowIcon(Icons.Rounded.DeveloperMode, title) },
+                        startAction = { MiuixSettingsRowIcon(rememberSymbolPainter(MiuixIcons.Symbol.Repair1), title) },
                         onClick = { actions.onOpenTools() },
                     )
                 },

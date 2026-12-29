@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.DisplaySettings
 import androidx.compose.material.icons.filled.Extension
@@ -35,6 +34,7 @@ import com.sukisu.ultra.ai.api.UiSemanticColors
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.rounded.Construction
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -325,7 +325,7 @@ private fun GroupEntryColumn(
                 anchor = SettingsSection.MAINTENANCE_ENTRY,
                 title = stringResource(R.string.settings_group_maintenance),
                 summary = stringResource(R.string.settings_group_maintenance_summary),
-                icon = Icons.Filled.BugReport,
+                icon = Icons.Rounded.Construction,
                 onClick = actions.onOpenMaintenance
             )
         )

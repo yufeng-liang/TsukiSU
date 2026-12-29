@@ -54,7 +54,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ChromeReaderMode
+import androidx.compose.material.icons.rounded.WebAsset
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.filled.Brightness1
@@ -1674,7 +1674,7 @@ fun ColorPaletteScreenMaterial(
                         SegmentedCategoryHeader(
                             title = stringResource(selectedCategory.titleRes),
                             summary = stringResource(selectedCategory.summaryRes),
-                            icon = Icons.AutoMirrored.Rounded.ChromeReaderMode,
+                            icon = Icons.Rounded.WebAsset,
                             expanded = state.topBarSectionExpanded,
                             onClick = {
                                 actions.onSetTopBarSectionExpanded(
@@ -1685,7 +1685,7 @@ fun ColorPaletteScreenMaterial(
                     }
                     item(visible = true) {
                         SegmentedDropdownItem(
-                            icon = Icons.AutoMirrored.Rounded.ChromeReaderMode,
+                            icon = Icons.Rounded.WebAsset,
                             title = stringResource(R.string.settings_top_bar_style),
                             summary = stringResource(R.string.settings_top_bar_style_summary),
                             items = listOf(

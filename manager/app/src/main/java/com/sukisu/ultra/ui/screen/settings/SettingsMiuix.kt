@@ -21,8 +21,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Backup
-import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.DisplaySettings
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Info
@@ -42,6 +40,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.res.stringResource
@@ -358,7 +357,7 @@ private fun AppearancePreferences(
             summary = stringResource(id = R.string.backup_entry_summary),
             startAction = {
                 Icon(
-                    Icons.Rounded.Backup,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Data),
                     modifier = Modifier.padding(end = 6.dp),
                     contentDescription = backupTitle,
                     tint = colorScheme.onBackground
@@ -457,6 +456,33 @@ private fun GroupEntryPreferences(
         )
     }
 
+    @Composable
+    fun entry(
+        anchor: String,
+        title: String,
+        summary: String,
+        painter: Painter,
+        onClick: () -> Unit,
+    ) {
+        ArrowPreference(
+            title = title,
+            modifier = Modifier
+                .bringIntoViewRequester(requester(anchor))
+                .settingsAnchorHighlight(anchor, highlightedAnchor, colorScheme.onSurface)
+                .sinkPressFeedback(),
+            summary = summary,
+            startAction = {
+                Icon(
+                    painter = painter,
+                    modifier = Modifier.padding(end = 6.dp),
+                    contentDescription = title,
+                    tint = colorScheme.onBackground
+                )
+            },
+            onClick = onClick
+        )
+    }
+
     entry(
         anchor = SettingsSection.MODULE_SETTINGS_ENTRY,
         title = stringResource(R.string.settings_group_module),
@@ -475,7 +501,7 @@ private fun GroupEntryPreferences(
         anchor = SettingsSection.MAINTENANCE_ENTRY,
         title = stringResource(R.string.settings_group_maintenance),
         summary = stringResource(R.string.settings_group_maintenance_summary),
-        icon = Icons.Rounded.BugReport,
+        painter = rememberSymbolPainter(MiuixIcons.Symbol.Maintenance),
         onClick = actions.onOpenMaintenance
     )
 }

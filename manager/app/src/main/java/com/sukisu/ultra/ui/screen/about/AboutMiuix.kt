@@ -516,7 +516,7 @@ private fun AboutContent(
                         summary = stringResource(R.string.settings_auto_delete_update_apk_summary),
                         startAction = {
                             Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.InstallationPackageCleanup),
                                 modifier = Modifier.padding(end = 6.dp),
                                 contentDescription = null,
                                 tint = colorScheme.onBackground,
@@ -579,7 +579,7 @@ private fun AboutContent(
 
 /**
  * 外链行首图标：MIUIX Symbol 里没有代码 / Git 语义的图标，源码行借用 Material Icons
- * 的 `Code`（`</>`）；提需求反馈用 MIUIX 的 `Feedback1`，模块投稿网页端用 `UploadCloud`。
+ * 的 `Code`（`</>`）；提需求反馈用 MIUIX 的 `BiologicalDisasters`，模块投稿网页端用 `UploadCloud`。
  * 留 6.dp 行距，与设置页行首图标保持同一口径。
  */
 @Composable
@@ -594,7 +594,7 @@ private fun AboutLinkStartIcon(icon: AboutLinkIcon) {
             tint = tint,
         )
         AboutLinkIcon.IssueFeedback -> Icon(
-            painter = rememberSymbolPainter(MiuixIcons.Symbol.Feedback1),
+            painter = rememberSymbolPainter(MiuixIcons.Symbol.BiologicalDisasters),
             modifier = modifier,
             contentDescription = null,
             tint = tint,

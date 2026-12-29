@@ -26,11 +26,12 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.LayersClear
-import androidx.compose.material.icons.filled.Policy
 import androidx.compose.material.icons.filled.RestartAlt
-import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Policy
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.ListItemColors
@@ -235,7 +236,7 @@ internal fun RootSecurityMaterial(
                                     else -> stringResource(R.string.settings_selinux_hide_summary)
                                 }
                                 SegmentedSwitchItem(
-                                    icon = Icons.Filled.Security,
+                                    icon = Icons.Rounded.Lock,
                                     title = customText(CustomTextKey.SETTING_SELINUX_HIDE),
                                     summary = selinuxHideSummary,
                                     colors = rowColors(highlighted),
@@ -259,7 +260,7 @@ internal fun RootSecurityMaterial(
                                     else -> stringResource(R.string.settings_avc_spoof_summary)
                                 }
                                 SegmentedSwitchItem(
-                                    icon = Icons.Filled.Security,
+                                    icon = Icons.Rounded.Policy,
                                     title = customText(CustomTextKey.SETTING_AVC_SPOOF),
                                     summary = avcSpoofSummary,
                                     colors = rowColors(highlighted),
@@ -283,7 +284,7 @@ internal fun RootSecurityMaterial(
                                     else -> stringResource(R.string.settings_mount_hide_summary)
                                 }
                                 SegmentedSwitchItem(
-                                    icon = Icons.Filled.Policy,
+                                    icon = Icons.Rounded.VisibilityOff,
                                     title = customText(CustomTextKey.SETTING_MOUNT_HIDE),
                                     summary = mountHideSummary,
                                     colors = rowColors(highlighted),

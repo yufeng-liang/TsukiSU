@@ -3,10 +3,6 @@ package com.sukisu.ultra.ui.screen.home
 import androidx.compose.ui.platform.LocalConfiguration
 import com.sukisu.ultra.data.column.ColumnProgressEntry
 import androidx.compose.foundation.background
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CheckCircleOutline
-import androidx.compose.material.icons.rounded.ErrorOutline
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.expandVertically
@@ -405,8 +401,7 @@ private fun UpdateProgressCard(state: HomeUiState) {
                     )
 
                     settled -> Icon(
-                        // 完成态需要「圈里打勾」：Miuix 的 Ok 只是单体勾，没有圆环，所以这里保留 Material。
-                        imageVector = Icons.Rounded.CheckCircle,
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.CheckmarkWithCircleBottom),
                         contentDescription = null,
                         tint = if (isInDarkTheme()) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight,
                     )
@@ -666,14 +661,12 @@ private fun ActiveStatusCard(
         ) {
         BoxWithConstraints {
             if (!(hasCardImage && state.hideHomeCardDecoration)) {
-                // 这里必须用 Material 的 CheckCircleOutline：它是「圆环 + 勾」的组合图形，
-                // Miuix 的 Symbol.Ok 只有一根勾，换过去等于把外面那圈圆弄丢了。
                 Icon(
                     modifier = Modifier
                         .align(Alignment.BottomEnd)
                         .offset(27.dp, 31.dp)
                         .size(150.dp),
-                    imageVector = Icons.Rounded.CheckCircleOutline,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.CheckmarkWithCircleBottom),
                     tint = accentColor,
                     contentDescription = null
                 )
@@ -780,8 +773,7 @@ private fun InactiveStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    // 同上：ErrorOutline 是空心圆 + 感叹号，Miuix 的 Error2 没有外圈，语气会变。
-                    imageVector = Icons.Rounded.ErrorOutline,
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
                     contentDescription = null,
                     tint = colorScheme.error,
                     modifier = Modifier.size(18.dp),

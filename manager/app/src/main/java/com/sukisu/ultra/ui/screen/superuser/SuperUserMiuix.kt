@@ -221,7 +221,7 @@ fun SuperUserPagerMiuix(
                                 onClick = actions.onOpenSulog,
                             ) {
                                 Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Notes),
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Log2),
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(R.string.settings_sulog)
                                 )

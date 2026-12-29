@@ -23,9 +23,7 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.LayersClear
-import androidx.compose.material.icons.rounded.Policy
 import androidx.compose.material.icons.rounded.RestartAlt
-import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -172,7 +170,7 @@ internal fun RootSecurityMiuix(
                         summary = featureStatusSummary(uiState.selinuxHideStatus, R.string.settings_selinux_hide_summary),
                         startAction = {
                             MiuixSettingsRowIcon(
-                                imageVector = Icons.Rounded.Security,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Lock),
                                 contentDescription = title,
                                 tint = statusIconTint(enabled),
                             )
@@ -190,7 +188,7 @@ internal fun RootSecurityMiuix(
                         summary = featureStatusSummary(uiState.avcSpoofStatus, R.string.settings_avc_spoof_summary),
                         startAction = {
                             MiuixSettingsRowIcon(
-                                imageVector = Icons.Rounded.Security,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.PrivacySecurity),
                                 contentDescription = title,
                                 tint = statusIconTint(enabled),
                             )
@@ -208,7 +206,7 @@ internal fun RootSecurityMiuix(
                         summary = featureStatusSummary(uiState.mountHideStatus, R.string.settings_mount_hide_summary),
                         startAction = {
                             MiuixSettingsRowIcon(
-                                imageVector = Icons.Rounded.Policy,
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Hide),
                                 contentDescription = title,
                                 tint = statusIconTint(enabled),
                             )

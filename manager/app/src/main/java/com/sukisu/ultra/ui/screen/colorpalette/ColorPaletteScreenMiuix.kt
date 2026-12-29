@@ -52,7 +52,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.ChromeReaderMode
+import androidx.compose.material.icons.rounded.WebAsset
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.automirrored.rounded.MenuOpen
 import androidx.compose.material.icons.rounded.AspectRatio
@@ -1560,7 +1560,7 @@ fun ColorPaletteScreenMiuix(
                         MiuixCategoryHeader(
                             title = stringResource(selectedCategory.titleRes),
                             summary = stringResource(selectedCategory.summaryRes),
-                            icon = Icons.AutoMirrored.Rounded.ChromeReaderMode,
+                            icon = Icons.Rounded.WebAsset,
                             expanded = state.topBarSectionExpanded,
                             onClick = {
                                 actions.onSetTopBarSectionExpanded(
@@ -1582,7 +1582,7 @@ fun ColorPaletteScreenMiuix(
                                     ),
                                     startAction = {
                                         Icon(
-                                            Icons.AutoMirrored.Rounded.ChromeReaderMode,
+                                            Icons.Rounded.WebAsset,
                                             modifier = Modifier.padding(end = 6.dp),
                                             contentDescription = stringResource(id = R.string.settings_top_bar_style),
                                             tint = colorScheme.onBackground,
