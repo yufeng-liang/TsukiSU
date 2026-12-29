@@ -432,15 +432,14 @@ val downloadKpmTools = tasks.register("downloadKpmTools") {
             return@doLast
         }
 
-        // First entry wins: KPM_TOOLS_BASE_URL lets CI point at its own mirror, the
-        // second is the release assets of the KernelPatch mirror, and the last is
-        // upstream (raw.githubusercontent.com has no idea about repository
-        // renames, so the old ShirkNeko path would 404 there).
+        // First entry wins: KPM_TOOLS_BASE_URL lets CI point at its own mirror.
+        // Prefer upstream's GitHub raw mirror (the same source upstream SukiSU-Nova
+        // keeps as its fallback); the old git.zako.shirkneko.top:20004 instance is
+        // kept only as a last resort because it is no longer reachable reliably.
         val baseUrls = buildList {
             System.getenv("KPM_TOOLS_BASE_URL")?.takeIf { it.isNotBlank() }?.let(::add)
-            // Bump the version here when the bundled KPM tools are updated.
-            add("https://git.zako.shirkneko.top:20004/shirkneko/SukiSU_KernelPatch_patch/releases/download/0.14.0")
             add("https://raw.githubusercontent.com/SukiSU-Nova/SukiSU_patch/main/kpm")
+            add("https://git.zako.shirkneko.top:20004/shirkneko/SukiSU_KernelPatch_patch/releases/download/0.14.0")
         }.distinct()
 
         fun download(name: String, baseUrl: String): File {
@@ -479,6 +478,7 @@ val downloadKpmTools = tasks.register("downloadKpmTools") {
                 logger.warn("Java HTTPS download failed for $url (${networkError.message}); retrying with curl")
                 val curlCommand = mutableListOf(
                     "curl", "--fail", "--location", "--retry", "3", "--silent", "--show-error",
+                    "--connect-timeout", "10", "--max-time", "180",
                 )
                 if (needsAuth && !authToken.isNullOrBlank()) {
                     curlCommand += listOf("--header", "Authorization: token $authToken")
