@@ -54,6 +54,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -104,8 +105,11 @@ import com.sukisu.ultra.ui.component.markdown.GithubMarkdown
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassPopupAnchorIcon
+import com.sukisu.ultra.ui.component.miuix.LocalTopBarPopupAnchor
 import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.miuix.isAppGlassEffectAvailable
+import com.sukisu.ultra.ui.component.miuix.progressiveGlassTopBarEnabled
 import com.sukisu.ultra.ui.component.miuix.rememberPageGlassBackdrop
 import com.sukisu.ultra.ui.component.miuix.rememberBridgedTextFieldState
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
@@ -171,8 +175,6 @@ import top.yukonga.miuix.kmp.basic.TabRow
 import top.yukonga.miuix.kmp.basic.TabRowDefaults
 import top.yukonga.miuix.kmp.glass.GlassTabRow
 import top.yukonga.miuix.kmp.glass.GlassIconDropdownMenu
-import top.yukonga.miuix.kmp.glass.glassPopupAnchor
-import top.yukonga.miuix.kmp.glass.glassPopupAnchorContent
 import top.yukonga.miuix.kmp.glass.rememberGlassPopupAnchor
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.basic.TextButton
@@ -236,7 +238,10 @@ fun ModuleRepoScreenMiuix(
     val filterMenuAnchor = rememberGlassPopupAnchor()
     val showSortPopup = remember { mutableStateOf(false) }
     val appGlassBackdrop = rememberPageGlassBackdrop(backdrop)
-    val useGlassSortMenu = isAppGlassEffectAvailable(appGlassBackdrop)
+    // 与顶栏本身的选择保持一致：渐进式模糊关闭时顶栏会退回普通/悬浮栏，
+    // 此时也不能走直接挂在页面根上的玻璃菜单分支。
+    val useGlassSortMenu = progressiveGlassTopBarEnabled() &&
+        isAppGlassEffectAvailable(appGlassBackdrop)
     val sortOptions = listOf(
         RepoSort.UPDATED to R.string.module_repos_sort_updated,
         RepoSort.CREATED to R.string.module_repos_sort_created,
@@ -276,13 +281,9 @@ fun ModuleRepoScreenMiuix(
                                 )
                             }
                             if (useGlassSortMenu) {
-                                Box(
-                                    modifier = Modifier.glassPopupAnchor(
-                                        anchor = filterMenuAnchor,
-                                        cornerRadius = 20.dp,
-                                        floating = true,
-                                    ),
-                                ) {
+                                // 通过 CompositionLocal 把锚点交给 TopBarIconButton，由它挂到
+                                // 官方 GlassIconButton 自身和图标内容标记上（与官方 demo 一致）。
+                                CompositionLocalProvider(LocalTopBarPopupAnchor provides filterMenuAnchor) {
                                     TopBarIconButton(
                                         onClick = { showSortPopup.value = true },
                                         holdDownState = showSortPopup.value,
@@ -291,7 +292,6 @@ fun ModuleRepoScreenMiuix(
                                             painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
                                             tint = colorScheme.onSurface,
                                             contentDescription = stringResource(R.string.menu_sort),
-                                            modifier = Modifier.glassPopupAnchorContent(filterMenuAnchor),
                                         )
                                     }
                                 }
@@ -310,6 +310,13 @@ fun ModuleRepoScreenMiuix(
                                                 contentDescription = stringResource(R.string.menu_sort),
                                             )
                                         }
+                                    },
+                                    glassAnchorIcon = {
+                                        GlassPopupAnchorIcon(
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                                            contentDescription = stringResource(R.string.menu_sort),
+                                            tint = colorScheme.onSurface,
+                                        )
                                     },
                                     glassEntries = sortGlassEntries,
                                     fallbackColumn = {
@@ -646,10 +653,10 @@ fun ModuleRepoScreenMiuix(
                     onDismissRequest = { showSortPopup.value = false },
                     anchor = filterMenuAnchor,
                     anchorContent = {
-                        Icon(
+                        GlassPopupAnchorIcon(
                             painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
-                            tint = colorScheme.onSurface,
                             contentDescription = stringResource(R.string.menu_sort),
+                            tint = colorScheme.onSurface,
                         )
                     },
                     entries = sortGlassEntries,

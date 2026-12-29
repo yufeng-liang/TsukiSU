@@ -63,6 +63,10 @@ internal fun normalizedFieldMaxLines(singleLine: Boolean, maxLines: Int): Int =
  *
  * 组件负责输入框本身；字段说明/错误提示可通过 `supportingText` 传在框下渲染
  * （双主题等价；调用方也可以继续把提示放在组件外面，用于需要自定义排版的表单）。
+ *
+ * @param containerColor 仅 Miuix 生效：默认 null 用官方 `secondaryContainer` 填充底；
+ * 传入 `Color.Transparent` 可让输入框无独立底色、融入所在 AppCard，与卡片内 Preference 行一致
+ * （Material 的 OutlinedTextField 本身没有填充底色）。
  */
 @Composable
 fun AppFloatingTextField(
@@ -88,6 +92,7 @@ fun AppFloatingTextField(
     isError: Boolean = false,
     supportingText: (@Composable () -> Unit)? = null,
     shape: Shape = MaterialTheme.shapes.large,
+    containerColor: Color? = null,
 ) {
     val effectiveMaxLines = normalizedFieldMaxLines(singleLine, maxLines)
     // 玻璃对话框里的输入框沿用玻璃表面；普通页面仍走普通 TextField。
@@ -151,6 +156,7 @@ fun AppFloatingTextField(
                         trailingIcon = trailingIcon,
                         visualTransformation = visualTransformation,
                         borderColor = if (isError) MiuixTheme.colorScheme.error else null,
+                        containerColor = containerColor,
                         onTextLayout = onTextLayout,
                         interactionSource = interactionSource,
                     )
@@ -176,6 +182,7 @@ fun AppFloatingTextField(
                         interactionSource = interactionSource,
                         onTextLayout = onTextLayout,
                         isError = isError,
+                        containerColor = containerColor,
                     )
                 }
             }
@@ -224,6 +231,7 @@ private fun MiuixLabelLeadingTextField(
     interactionSource: MutableInteractionSource?,
     onTextLayout: (TextLayoutResult) -> Unit,
     isError: Boolean,
+    containerColor: Color?,
 ) {
     val floating = floatingLabelShouldFloat(value)
     // 与 Miuix 官方 TextField（上传页字段用的就是它）完全对齐：
@@ -237,6 +245,7 @@ private fun MiuixLabelLeadingTextField(
     val labelColor: Color = when {
         !enabled -> MiuixTheme.colorScheme.disabledOnSecondaryVariant
         isError -> MiuixTheme.colorScheme.error
+        containerColor != null -> MiuixTheme.colorScheme.onSurfaceVariantSummary
         else -> MiuixTheme.colorScheme.onSecondaryContainer
     }
     val labelTextStyle: TextStyle = if (floating) {
@@ -275,6 +284,7 @@ private fun MiuixLabelLeadingTextField(
             trailingIcon = trailingIcon,
             visualTransformation = visualTransformation,
             borderColor = if (isError) MiuixTheme.colorScheme.error else null,
+            containerColor = containerColor,
             onTextLayout = onTextLayout,
             interactionSource = interactionSource,
         )

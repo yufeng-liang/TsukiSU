@@ -82,6 +82,8 @@ import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassPopupAnchorIcon
+import com.sukisu.ultra.ui.component.miuix.GlassTopBarUnscaledContent
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.CheckStatus
@@ -243,23 +245,26 @@ fun ModuleUploadListMiuix(
                                         tint = colorScheme.onSurface,
                                     )
                                 } else {
-                                    // 描一圈 1dp 环：头像直接落在胶囊底色上会跟胶囊糊成一块。
-                                    VerifiedAvatar(
-                                        avatarUrl = avatarUrl,
-                                        tint = colorScheme.primary,
-                                        placeholder = colorScheme.surfaceContainer,
-                                        modifier = Modifier
-                                            .border(
-                                                width = 1.dp,
-                                                color = colorScheme.onSurface.copy(alpha = 0.12f),
-                                                shape = CircleShape,
-                                            )
-                                            .padding(1.dp),
-                                        avatarSize = 28.dp,
-                                        markSize = 12.dp,
-                                        animateMark = animateAvatarMark,
-                                        onMarkAnimationStarted = onAvatarMarkAnimationStarted,
-                                    )
+                                    // 头像本身已是 28dp，反向抵消玻璃顶栏图标的 28/24 放大，保持真实尺寸。
+                                    GlassTopBarUnscaledContent {
+                                        // 描一圈 1dp 环：头像直接落在胶囊底色上会跟胶囊糊成一块。
+                                        VerifiedAvatar(
+                                            avatarUrl = avatarUrl,
+                                            tint = colorScheme.primary,
+                                            placeholder = colorScheme.surfaceContainer,
+                                            modifier = Modifier
+                                                .border(
+                                                    width = 1.dp,
+                                                    color = colorScheme.onSurface.copy(alpha = 0.12f),
+                                                    shape = CircleShape,
+                                                )
+                                                .padding(1.dp),
+                                            avatarSize = 28.dp,
+                                            markSize = 12.dp,
+                                            animateMark = animateAvatarMark,
+                                            onMarkAnimationStarted = onAvatarMarkAnimationStarted,
+                                        )
+                                    }
                                 }
                             }
                             // 其余入口都收在这颗「更多」背后。载入完成前先禁掉：菜单里的开关
@@ -284,6 +289,13 @@ fun ModuleUploadListMiuix(
                                             tint = colorScheme.onSurface,
                                         )
                                     }
+                                },
+                                glassAnchorIcon = {
+                                    GlassPopupAnchorIcon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                                        contentDescription = stringResource(R.string.module_upload_more),
+                                        tint = colorScheme.onSurface,
+                                    )
                                 },
                                 backdrop = backdrop,
                             glassEntries = listOf(

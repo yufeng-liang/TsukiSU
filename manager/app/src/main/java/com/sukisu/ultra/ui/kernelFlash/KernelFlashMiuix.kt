@@ -114,7 +114,6 @@ fun KernelFlashMiuix(
                         // 刷写进行中才给取消入口；取消只停本次任务，不回退已写入的内容。
                         if (state.isFlashing) {
                             TopBarIconButton(
-                                modifier = Modifier.padding(end = 8.dp),
                                 onClick = onCancel,
                             ) {
                                 Icon(
@@ -125,7 +124,6 @@ fun KernelFlashMiuix(
                             }
                         }
                         TopBarIconButton(
-                            modifier = Modifier.padding(end = 16.dp),
                             onClick = { actions.onSaveLog(logText) }
                         ) {
                             Icon(

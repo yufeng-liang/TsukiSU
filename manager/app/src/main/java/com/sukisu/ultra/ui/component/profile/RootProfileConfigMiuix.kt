@@ -23,6 +23,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -64,7 +65,9 @@ fun RootProfileConfigMiuix(
                 enabled = enabled,
                 label = stringResource(R.string.profile_name),
                 value = profile.name,
-                onValueChange = { onProfileChange(profile.copy(name = it)) }
+                onValueChange = { onProfileChange(profile.copy(name = it)) },
+                // 与下方 Preference 行同底色，避免输入框单独浮出浅色块。
+                containerColor = Color.Transparent,
             )
         }
 

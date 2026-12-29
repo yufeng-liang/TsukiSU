@@ -1431,7 +1431,7 @@ private fun HealthCheckDetailRowMiuix(
         )
         // 只有 keybox 这一行能「就地更新」：它是一份会过期的外部材料，其余探针看的是装没装。
         if (check.id == ColumnCheckIds.KEYBOX) {
-            Column(horizontalAlignment = Alignment.End) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (keyboxAgeDays >= 0) {
                     MiuixText(
                         text = stringResource(R.string.column_keybox_age, keyboxAgeDays),
@@ -3767,7 +3767,7 @@ private fun HealthCheckDetailRow(
         )
         // 只有 keybox 这一行能「就地更新」：它是一份会过期的外部材料，其余探针看的是装没装。
         if (check.id == ColumnCheckIds.KEYBOX) {
-            Column(horizontalAlignment = Alignment.End) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 if (keyboxAgeDays >= 0) {
                     Text(
                         text = stringResource(R.string.column_keybox_age, keyboxAgeDays),

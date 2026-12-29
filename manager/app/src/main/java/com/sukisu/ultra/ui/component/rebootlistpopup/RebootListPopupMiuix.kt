@@ -14,6 +14,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.KsuIsValid
 import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassPopupAnchorIcon
 import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.DropdownEntry
@@ -66,6 +67,13 @@ fun RebootListPopupMiuix(
                         tint = colorScheme.onBackground
                     )
                 }
+            },
+            glassAnchorIcon = {
+                GlassPopupAnchorIcon(
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close2),
+                    contentDescription = stringResource(id = R.string.reboot),
+                    tint = colorScheme.onBackground,
+                )
             },
             glassEntries = glassEntries,
             fallbackColumn = {

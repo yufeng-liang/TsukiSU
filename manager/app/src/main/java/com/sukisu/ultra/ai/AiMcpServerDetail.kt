@@ -26,11 +26,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
@@ -111,7 +113,12 @@ import com.sukisu.ultra.ui.util.stableSystemBars
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 
+import com.sukisu.ultra.ui.component.miuix.GlassBarSurface
 import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.blur.rememberLayerBackdrop
+import top.yukonga.miuix.kmp.glass.GlassIconButton
+import top.yukonga.miuix.kmp.glass.GlassTopAppBar
 /**
  * 拉取某个服务器的工具列表并写回配置缓存。
  *
@@ -1306,6 +1313,18 @@ private fun McpServerDetailPageMiuix(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val scrollBehavior = MiuixScrollBehavior()
+    // 玻璃顶栏/底栏共用页面录制层：内容滚进栏下方时实时模糊，不再糊成一块纯色。
+    val backdrop = rememberLayerBackdrop()
+    val barBlurEnabled = isAiGlassEffectAvailable()
+    val glassTopBar = LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass &&
+        barBlurEnabled &&
+        LocalAiProgressiveBlur.current
+    val floatingTopBar = LocalAiFloatingTopBar.current?.takeIf {
+        LocalAiTopBarMode.current == AiTopBarMode.Floating ||
+            (LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass && !glassTopBar)
+    }
+    val floatingPageTopBar = glassTopBar || floatingTopBar != null
+    AiPageBackdropRegistration(if (barBlurEnabled && floatingPageTopBar) backdrop else null)
     val builtin = isBuiltinMcpServer(loaded.id)
     val haptics = rememberAiHaptics()
 
@@ -1396,49 +1415,113 @@ private fun McpServerDetailPageMiuix(
     AiAppScaffold(
         containerColor = colorScheme.surface,
         bottomBar = {
-            // 主操作固定在底栏，滚动多长都随手可点。
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colorScheme.surface)
-                    .stableNavigationBarsPadding()
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            // 主操作固定在底栏，滚动多长都随手可点；玻璃档用官方玻璃底板采样本页内容，
+            // 页面内容也留出底栏高度的占位，滚动时才能从底栏下方透出模糊。
+            GlassBarSurface(
+                backdrop = backdrop.takeIf { barBlurEnabled && floatingPageTopBar },
             ) {
-                MiuixTextButton(
-                    text = stringResource(if (builtin) R.string.ai_done else R.string.ai_mcp_save),
-                    // 内置条目没有可保存的字段，按钮退化成关闭页
-                    onClick = { haptics.tap(); if (builtin) onDismiss() else save() },
-                    enabled = builtin || (name.isNotBlank() && isValidMcpUrl(url) && !loading),
-                    colors = ButtonDefaults.textButtonColorsPrimary(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .stableNavigationBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                ) {
+                    MiuixTextButton(
+                        text = stringResource(if (builtin) R.string.ai_done else R.string.ai_mcp_save),
+                        // 内置条目没有可保存的字段，按钮退化成关闭页
+                        onClick = { haptics.tap(); if (builtin) onDismiss() else save() },
+                        enabled = builtin || (name.isNotBlank() && isValidMcpUrl(url) && !loading),
+                        colors = ButtonDefaults.textButtonColorsPrimary(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
         topBar = {
             Box {
-                MiuixTopAppBar(
-                    title = titleText,
-                    color = colorScheme.surface,
-                    navigationIcon = {
-                        MiuixBackButton(
-                            onClick = { haptics.tap(); onDismiss() },
-                            tint = colorScheme.onBackground,
-                        )
-                    },
-                    actions = {
-                        // 内置条目既没有删除也没有重置入口，只用页面上的启用开关控制
-                        if (!builtin) {
-                            MiuixIconButton(onClick = { haptics.tap(); showRemove = true }) {
-                                MiuixIcon(
-                                    imageVector = Icons.Rounded.DeleteOutline,
-                                    contentDescription = stringResource(R.string.ai_mcp_detail_delete),
-                                    tint = colorScheme.error,
+                if (glassTopBar) {
+                    GlassTopAppBar(
+                        title = titleText,
+                        expandable = true,
+                        progressiveBlur = true,
+                        backdrop = backdrop,
+                        scrollBehavior = scrollBehavior,
+                        navigationIcon = {
+                            GlassIconButton(
+                                onClick = { haptics.tap(); onDismiss() },
+                            ) {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward, defaultSize = 28.dp),
+                                    contentDescription = stringResource(R.string.action_back),
+                                    tint = colorScheme.onBackground,
+                                    modifier = Modifier.size(28.dp),
                                 )
                             }
-                        }
-                    },
-                    scrollBehavior = scrollBehavior,
-                )
+                        },
+                        actions = {
+                            // 内置条目既没有删除也没有重置入口，只用页面上的启用开关控制
+                            if (!builtin) {
+                                GlassIconButton(
+                                    onClick = { haptics.tap(); showRemove = true },
+                                ) {
+                                    MiuixIcon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = stringResource(R.string.ai_mcp_detail_delete),
+                                        tint = colorScheme.error,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                }
+                            }
+                        },
+                    )
+                } else if (floatingTopBar != null) {
+                    floatingTopBar(
+                        titleText,
+                        backdrop.takeIf { barBlurEnabled },
+                        scrollBehavior,
+                        {
+                            MiuixBackButton(
+                                onClick = { haptics.tap(); onDismiss() },
+                                tint = colorScheme.onBackground,
+                            )
+                        },
+                        {
+                            if (!builtin) {
+                                MiuixIconButton(onClick = { haptics.tap(); showRemove = true }) {
+                                    MiuixIcon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = stringResource(R.string.ai_mcp_detail_delete),
+                                        tint = colorScheme.error,
+                                    )
+                                }
+                            }
+                        },
+                    )
+                } else {
+                    MiuixTopAppBar(
+                        title = titleText,
+                        color = colorScheme.surface,
+                        navigationIcon = {
+                            MiuixBackButton(
+                                onClick = { haptics.tap(); onDismiss() },
+                                tint = colorScheme.onBackground,
+                            )
+                        },
+                        actions = {
+                            // 内置条目既没有删除也没有重置入口，只用页面上的启用开关控制
+                            if (!builtin) {
+                                MiuixIconButton(onClick = { haptics.tap(); showRemove = true }) {
+                                    MiuixIcon(
+                                        imageVector = Icons.Rounded.DeleteOutline,
+                                        contentDescription = stringResource(R.string.ai_mcp_detail_delete),
+                                        tint = colorScheme.error,
+                                    )
+                                }
+                            }
+                        },
+                        scrollBehavior = scrollBehavior,
+                    )
+                }
                 // Miuix 顶栏标题槽只收 String，内置徽章用覆盖层贴在大标题「酷安 MCP」右边
                 if (builtin) {
                     McpBuiltinTitleBadgeMiuix(title = titleText, scrollBehavior = scrollBehavior)
@@ -1446,18 +1529,22 @@ private fun McpServerDetailPageMiuix(
             }
         },
     ) { padding ->
+        Box(modifier = if (floatingPageTopBar) Modifier.layerBackdrop(backdrop) else Modifier) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .background(colorScheme.surface)
-                .padding(padding)
+                .then(if (floatingPageTopBar) Modifier else Modifier.padding(padding))
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(horizontal = 12.dp, vertical = 8.dp)
+                .padding(horizontal = 12.dp, vertical = if (floatingPageTopBar) 0.dp else 8.dp)
                 .stableNavigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            if (floatingPageTopBar) {
+                Spacer(modifier = Modifier.height(padding.calculateTopPadding() + 8.dp))
+            }
             // 内置条目标题栏的「内置 · 本机运行」徽章已并入顶栏大标题右侧，这里不再单独占一行。
             // 内置条目登录态没齐时给一条可点提示：整条点击即一键就绪，但不禁用下面的开关
             // 状态条常驻：初值就是「检测中」，读完之后再变成提醒或已就绪
@@ -1651,6 +1738,10 @@ private fun McpServerDetailPageMiuix(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
+            if (floatingPageTopBar) {
+                Spacer(modifier = Modifier.height(padding.calculateBottomPadding() + 8.dp))
+            }
+        }
         }
     }
 

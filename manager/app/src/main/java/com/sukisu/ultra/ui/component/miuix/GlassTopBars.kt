@@ -1,10 +1,14 @@
 package com.sukisu.ultra.ui.component.miuix
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.ui.component.bottombar.LocalRailCenterObstructionStart
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.LocalEnableProgressiveBlur
@@ -56,10 +60,26 @@ fun GlassMiuixTopAppBar(
             scrollBehavior = scrollBehavior,
             defaultWindowInsetsPadding = defaultWindowInsetsPadding,
             navigationIcon = navigationIcon,
-            actions = actions,
+            // 官方 demo 的玻璃顶栏操作按钮是并排的独立 44dp 玻璃圆钮，间距 8dp。
+            actions = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = actions,
+                )
+            },
             showAlternateButtons = showAlternateButtons,
             alternateNavigationIcon = alternateNavigationIcon,
-            alternateActions = alternateActions,
+            alternateActions = alternateActions?.let { alternate ->
+                {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        alternate()
+                    }
+                }
+            },
             bottomContent = bottomContent,
         )
     }

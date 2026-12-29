@@ -67,6 +67,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.TemplateInfo
 import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassPopupAnchorIcon
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
@@ -429,6 +430,13 @@ private fun TopBar(
                                 tint = colorScheme.onBackground
                             )
                         }
+                    },
+                    glassAnchorIcon = {
+                        GlassPopupAnchorIcon(
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.MoveFile),
+                            contentDescription = stringResource(id = R.string.app_profile_import_export),
+                            tint = colorScheme.onBackground,
+                        )
                     },
                     glassEntries = listOf(
                         DropdownEntry(

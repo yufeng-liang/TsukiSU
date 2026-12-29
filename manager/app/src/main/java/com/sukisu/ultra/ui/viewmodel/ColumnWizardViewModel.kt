@@ -262,15 +262,18 @@ class ColumnWizardViewModel(
      * 九项探针全是只读的（存在性检查、字符设备读取），不写任何文件；结果只用来在顶部提示
      * 「你之前好像已经配过一部分」，绝不因此自动跳过任何步骤——探针看不到「配置对不对」。
      */
-    fun runHealthCheck() {
+    fun runHealthCheck(showSkeleton: Boolean = true) {
         if (healthRunning) return
         healthRunning = true
         // 先用缓存把卡片画满：专栏页预热过的话，这里一帧骨架都不会出现。
         val cached = ColumnHealthCache.peek()
         if (cached != null) {
             _uiState.update { it.copy(health = cached, healthScanning = false) }
-        } else {
+        } else if (showSkeleton) {
             _uiState.update { it.copy(healthScanning = true) }
+        } else {
+            // 就地刷新（例如刚更新完密钥）：保留当前卡片内容静默重扫，不闪回骨架。
+            _uiState.update { it.copy(healthScanning = false) }
         }
         viewModelScope.launch {
             try {
@@ -382,6 +385,8 @@ class ColumnWizardViewModel(
                 refreshKeyboxAge()
                 // 写到设备上的密钥材料变了：KEYBOX 体检结论与预取缓存都要重新取。
                 invalidateStepCaches()
+                // 左侧体检详情里的「N 天前更新」来自体检报告，必须静默重扫一次才会刷新。
+                runHealthCheck(showSkeleton = false)
             } catch (error: kotlinx.coroutines.CancellationException) {
                 throw error
             } catch (error: Exception) {

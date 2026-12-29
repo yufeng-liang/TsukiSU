@@ -1693,7 +1693,7 @@ fun ColorPaletteScreenMiuix(
                             summary = stringResource(id = R.string.settings_smooth_corners_summary),
                             startAction = {
                                 Icon(
-                                    Icons.Rounded.AspectRatio,
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.InsertShape),
                                     modifier = Modifier.padding(end = 6.dp),
                                     contentDescription = stringResource(id = R.string.settings_smooth_corners),
                                     tint = colorScheme.onBackground

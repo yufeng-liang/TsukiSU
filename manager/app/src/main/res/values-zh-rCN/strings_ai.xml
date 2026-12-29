@@ -798,8 +798,7 @@
   <string name="ai_plus_pick_file">文件</string>
   <string name="ai_plus_mcp">MCP 服务</string>
   <string name="ai_plus_mcp_count">已选 %1$d 个</string>
-  <string name="ai_plus_mcp_empty">当前没有可用的 MCP 服务，请到助手设置里添加或启用。</string>
-  <string name="ai_plus_mcp_open_settings">打开助手设置</string>
+  <string name="ai_plus_mcp_empty">当前没有可用的 MCP 服务，请添加</string>
   <string name="ai_plus_mcp_title">MCP 服务</string>
   <string name="ai_plus_back">返回</string>
   <string name="ai_add_attachment">添加图片、文件或 MCP 服务</string>

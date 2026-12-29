@@ -791,7 +791,7 @@
     <string name="dynamic_manager_summary">管理額外受信任的 TsukiSU 管理器</string>
     <string name="dynamic_manager_enabled">啟用動態管理器</string>
     <string name="dynamic_manager_add">新增管理器</string>
-    <string name="dynamic_manager_remove">移除管理器</string>
+    <string name="dynamic_manager_remove">撤銷</string>
     <string name="dynamic_manager_authorize">授權 %1$s</string>
     <!-- Extension subsystem -->
     <string name="extension_section_title">擴充功能</string>

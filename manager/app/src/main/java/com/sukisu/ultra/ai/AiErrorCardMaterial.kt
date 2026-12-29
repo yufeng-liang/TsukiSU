@@ -6,9 +6,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,6 +21,7 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,7 +70,7 @@ internal fun aiErrorActionLabel(action: AiErrorAction): String = if (action.url.
 private fun AiErrorBadgeMaterial() {
     Box(
         modifier = Modifier
-            .size(28.dp)
+            .size(22.dp)
             .clip(CircleShape)
             .background(MaterialTheme.colorScheme.error.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center,
@@ -75,7 +78,7 @@ private fun AiErrorBadgeMaterial() {
         Icon(
             imageVector = Icons.Rounded.ErrorOutline,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(14.dp),
             tint = MaterialTheme.colorScheme.error,
         )
     }
@@ -88,10 +91,10 @@ private fun AiErrorIconButtonMaterial(
     onClick: () -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    // 图标视觉保持 32dp，但可点击热区按 Android 规范扩到 48dp，避免边缘点不中。
+    // 紧凑错误卡：点击区收到 32dp，避免 48dp 热区把整张卡片撑高。
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(32.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button) {
                 haptics.tap()
@@ -102,9 +105,25 @@ private fun AiErrorIconButtonMaterial(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(16.dp),
             tint = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.72f),
         )
+    }
+}
+
+@Composable
+private fun AiErrorActionButtonMaterial(
+    text: String,
+    onClick: () -> Unit,
+    colors: androidx.compose.material3.ButtonColors = ButtonDefaults.textButtonColors(),
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = Modifier.height(32.dp),
+        contentPadding = PaddingValues(horizontal = 8.dp),
+        colors = colors,
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelMedium)
     }
 }
 
@@ -125,8 +144,8 @@ internal fun AiErrorBannerMaterial(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AiErrorBadgeMaterial()
@@ -134,7 +153,7 @@ internal fun AiErrorBannerMaterial(
                     text = presentation.title,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 10.dp, end = 4.dp),
+                        .padding(start = 8.dp, end = 2.dp),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -154,25 +173,27 @@ internal fun AiErrorBannerMaterial(
             if (presentation.message.isNotBlank()) {
                 Text(
                     text = presentation.message,
-                    modifier = Modifier.padding(start = 38.dp, end = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 30.dp, end = 6.dp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
             }
             if (presentation.actions.isNotEmpty() || onClearAll != null) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     presentation.actions.forEach { action ->
-                        TextButton(onClick = { haptics.tap(); onAction(action) }) {
-                            Text(aiErrorActionLabel(action))
-                        }
+                        AiErrorActionButtonMaterial(
+                            text = aiErrorActionLabel(action),
+                            onClick = { haptics.tap(); onAction(action) },
+                        )
                     }
                     if (onClearAll != null) {
-                        TextButton(
+                        AiErrorActionButtonMaterial(
+                            text = stringResource(R.string.ai_error_clear_all),
                             onClick = { haptics.tap(); onClearAll() },
                             colors = destructiveTextButtonColors(),
-                        ) {
-                            Text(stringResource(R.string.ai_error_clear_all))
-                        }
+                        )
                     }
                 }
             }
@@ -202,15 +223,15 @@ internal fun AiInlineErrorCardMaterial(
         modifier = modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AiErrorBadgeMaterial()
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 10.dp, end = 4.dp),
+                        .padding(start = 8.dp, end = 2.dp),
                 ) {
                     Text(
                         text = presentation.title,
@@ -220,7 +241,7 @@ internal fun AiInlineErrorCardMaterial(
                     if (!timestamp.isNullOrBlank()) {
                         Text(
                             text = timestamp,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onErrorContainer.copy(alpha = 0.65f),
                         )
                     }
@@ -241,31 +262,41 @@ internal fun AiInlineErrorCardMaterial(
             if (presentation.message.isNotBlank()) {
                 Text(
                     text = presentation.message,
-                    modifier = Modifier.padding(start = 38.dp, end = 4.dp),
-                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(start = 30.dp, end = 6.dp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onErrorContainer,
                 )
             }
             if (presentation.retryable || presentation.actions.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     if (presentation.retryable && onRetry != null) {
-                        FilledTonalButton(onClick = { haptics.tap(); onRetry() }) {
+                        FilledTonalButton(
+                            onClick = { haptics.tap(); onRetry() },
+                            modifier = Modifier.height(32.dp),
+                            contentPadding = PaddingValues(horizontal = 10.dp),
+                        ) {
                             Icon(
                                 imageVector = Icons.Rounded.Refresh,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(text = stringResource(R.string.ai_error_retry))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.ai_error_retry),
+                                style = MaterialTheme.typography.labelMedium,
+                            )
                         }
                     }
                     // RETRY 动作已由上方重试按钮承载，避免并列出现两个重试入口。
                     presentation.actions
                         .filterNot { it.target == AiErrorRecoveryTarget.RETRY }
                         .forEach { action ->
-                            TextButton(onClick = { haptics.tap(); onAction(action) }) {
-                                Text(aiErrorActionLabel(action))
-                            }
+                            AiErrorActionButtonMaterial(
+                                text = aiErrorActionLabel(action),
+                                onClick = { haptics.tap(); onAction(action) },
+                            )
                         }
                 }
             }

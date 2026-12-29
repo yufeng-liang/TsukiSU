@@ -1357,7 +1357,7 @@
     <string name="dynamic_manager_summary">Gerenciar gerenciadores TsukiSU confiáveis adicionais</string>
     <string name="dynamic_manager_enabled">Gerenciadores dinâmicos ativados</string>
     <string name="dynamic_manager_add">Adicionar gerenciador</string>
-    <string name="dynamic_manager_remove">Remover gerenciador</string>
+    <string name="dynamic_manager_remove">Revogar</string>
     <string name="dynamic_manager_authorize">Autorizar %1$s</string>
     <string name="dynamic_manager_current">Gerenciador atual</string>
     <string name="dynamic_manager_default">Gerenciador padrão</string>

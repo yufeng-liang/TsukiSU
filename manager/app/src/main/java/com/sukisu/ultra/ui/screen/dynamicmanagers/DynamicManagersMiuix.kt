@@ -784,11 +784,32 @@ private fun ManagerCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    PillButton(
-                        icon = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
-                        label = stringResource(R.string.dynamic_manager_remove),
+                    // 与模块页的卸载按钮同款：secondaryContainer 胶囊底 + error 色删除图标与文字。
+                    IconButton(
+                        minHeight = 35.dp,
+                        minWidth = 35.dp,
                         onClick = onRemove,
-                    )
+                        backgroundColor = colorScheme.secondaryContainer,
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                modifier = Modifier.size(20.dp),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                                tint = colorScheme.error,
+                                contentDescription = null,
+                            )
+                            Text(
+                                modifier = Modifier.padding(start = 4.dp, end = 3.dp),
+                                text = stringResource(R.string.dynamic_manager_remove),
+                                color = colorScheme.error,
+                                fontWeight = FontWeight.Medium,
+                                style = MiuixTheme.textStyles.body1,
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -859,41 +880,6 @@ private fun AppCandidateCard(
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun PillButton(
-    icon: androidx.compose.ui.graphics.painter.Painter,
-    label: String,
-    onClick: () -> Unit,
-) {
-    val secondaryContainer = colorScheme.secondaryContainer.copy(alpha = 0.8f)
-    val actionIconTint = colorScheme.onSurface.copy(alpha = if (isInDarkTheme()) 0.7f else 0.9f)
-
-    Row(
-        modifier = Modifier
-            .heightIn(min = 35.dp)
-            .clip(CircleShape)
-            .background(secondaryContainer)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Icon(
-            modifier = Modifier.size(22.dp),
-            painter = icon,
-            tint = actionIconTint,
-            contentDescription = label,
-        )
-        Text(
-            modifier = Modifier.padding(start = 4.dp, end = 2.dp),
-            text = label,
-            color = actionIconTint,
-            fontWeight = FontWeight.Medium,
-            style = MiuixTheme.textStyles.body1,
-        )
     }
 }
 

@@ -74,6 +74,7 @@ import kotlinx.coroutines.withContext
 import com.sukisu.ultra.ui.component.AppIconImage
 import com.sukisu.ultra.ui.component.ListPopupDefaults
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassPopupAnchorIcon
 import top.yukonga.miuix.kmp.basic.DropdownEntry
 import top.yukonga.miuix.kmp.basic.DropdownImpl
 import top.yukonga.miuix.kmp.basic.DropdownItem as GlassDropdownItem
@@ -562,11 +563,18 @@ private fun TopBar(
                                 holdDownState = showTopPopup.value
                             ) {
                                 Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                                     tint = colorScheme.onSurface,
                                     contentDescription = stringResource(id = R.string.settings)
                                 )
                             }
+                        },
+                        glassAnchorIcon = {
+                            GlassPopupAnchorIcon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                                contentDescription = stringResource(id = R.string.settings),
+                                tint = colorScheme.onSurface,
+                            )
                         },
                         glassEntries = listOf(
                             DropdownEntry(

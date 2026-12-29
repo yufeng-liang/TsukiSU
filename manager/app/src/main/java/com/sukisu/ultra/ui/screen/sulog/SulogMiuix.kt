@@ -68,6 +68,7 @@ import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassPopupAnchorIcon
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -182,7 +183,6 @@ fun SulogScreenMiuix(
                         },
                         actions = {
                             TopBarIconButton(
-                                modifier = Modifier.padding(end = 8.dp),
                                 onClick = actions.onCleanFile,
                             ) {
                                 Icon(
@@ -207,6 +207,13 @@ fun SulogScreenMiuix(
                                             contentDescription = stringResource(R.string.sulog_filter_title),
                                         )
                                     }
+                                },
+                                glassAnchorIcon = {
+                                    GlassPopupAnchorIcon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                                        contentDescription = stringResource(R.string.sulog_filter_title),
+                                        tint = colorScheme.onSurface,
+                                    )
                                 },
                                 backdrop = backdrop,
                                 glassEntries = listOf(

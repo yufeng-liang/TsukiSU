@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,8 @@ fun AppProfileConfigMiuix(
                 value = profile.name,
                 onValueChange = { onProfileChange(profile.copy(name = it)) },
                 enabled = enabled,
+                // 与同卡片的 SwitchPreference 行同底色，避免输入框单独浮出浅色块。
+                containerColor = Color.Transparent,
                 modifier = Modifier.fillMaxWidth(),
             )
         }

@@ -40,6 +40,7 @@ import androidx.compose.material3.IconButton
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.SearchBarValue
 import androidx.compose.material3.SmallExtendedFloatingActionButton
@@ -76,6 +77,8 @@ import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.ExpressiveSwitch
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
+import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
+import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.util.CustomTextKey
@@ -468,9 +471,12 @@ private fun ManagerCard(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
                 ) {
-                    FilledTonalButton(
+                    // 与模块页的卸载按钮同款：透明底 + 红字 + 半透明红细边。
+                    OutlinedButton(
                         onClick = onRemove,
                         modifier = Modifier.defaultMinSize(52.dp, 32.dp),
+                        colors = dangerOutlinedButtonColors(),
+                        border = dangerOutlinedBorder(),
                         contentPadding = ButtonDefaults.TextButtonContentPadding,
                     ) {
                         Icon(

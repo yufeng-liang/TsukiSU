@@ -75,12 +75,15 @@ fun RepoDisclaimerDialogMiuix(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 460.dp)
-                    .verticalScroll(scrollState)
                     .padding(horizontal = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
+                // 只有正文滚动；提示、勾选框与确认按钮固定在底部，避免用户不知道下面还有内容。
                 Text(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 360.dp)
+                        .verticalScroll(scrollState),
                     text = annotateDisclaimer(
                         stringResource(R.string.module_repo_disclaimer_body),
                         emphasis,
@@ -88,42 +91,47 @@ fun RepoDisclaimerDialogMiuix(
                     style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onSurfaceVariantSummary,
                 )
-                // 这一行一直占位（读完时留空）：否则它消失的瞬间下面整块会往上跳一下。
-                Text(
-                    text = if (readToEnd) "" else stringResource(R.string.module_repo_disclaimer_scroll_hint),
-                    style = MiuixTheme.textStyles.footnote1,
-                    color = colorScheme.primary,
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        // 整行可点：点文字也能勾选，不用非戳那个小方块。
-                        .clickable(
-                            enabled = readToEnd,
-                            role = Role.Checkbox,
-                            onClick = { committed = !committed },
-                        ),
-                    verticalAlignment = Alignment.CenterVertically,
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Checkbox(
-                        state = if (committed) ToggleableState.On else ToggleableState.Off,
-                        onClick = { if (readToEnd) committed = !committed },
-                        enabled = readToEnd,
-                    )
+                    // 这一行一直占位（读完时留空）：否则它消失的瞬间下面整块会往上跳一下。
                     Text(
-                        modifier = Modifier.padding(start = 8.dp),
-                        text = stringResource(R.string.module_repo_disclaimer_commitment),
-                        style = MiuixTheme.textStyles.body2,
-                        color = if (readToEnd) colorScheme.onSurface else colorScheme.onSurfaceVariantSummary,
+                        text = if (readToEnd) "" else stringResource(R.string.module_repo_disclaimer_scroll_hint),
+                        style = MiuixTheme.textStyles.footnote1,
+                        color = colorScheme.primary,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            // 整行可点：点文字也能勾选，不用非戳那个小方块。
+                            .clickable(
+                                enabled = readToEnd,
+                                role = Role.Checkbox,
+                                onClick = { committed = !committed },
+                            ),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Checkbox(
+                            state = if (committed) ToggleableState.On else ToggleableState.Off,
+                            onClick = { if (readToEnd) committed = !committed },
+                            enabled = readToEnd,
+                        )
+                        Text(
+                            modifier = Modifier.padding(start = 8.dp),
+                            text = stringResource(R.string.module_repo_disclaimer_commitment),
+                            style = MiuixTheme.textStyles.body2,
+                            color = if (readToEnd) colorScheme.onSurface else colorScheme.onSurfaceVariantSummary,
+                        )
+                    }
+                    GlassDialogButtonOrFallback(
+                        text = stringResource(R.string.module_repo_disclaimer_confirm),
+                        onClick = { onDismiss(committed) },
+                        enabled = committed,
+                        modifier = Modifier.fillMaxWidth(),
+                        role = GlassDialogButtonRole.Primary,
                     )
                 }
-                GlassDialogButtonOrFallback(
-                    text = stringResource(R.string.module_repo_disclaimer_confirm),
-                    onClick = { onDismiss(committed) },
-                    enabled = committed,
-                    modifier = Modifier.fillMaxWidth(),
-                    role = GlassDialogButtonRole.Primary,
-                )
             }
         },
     )

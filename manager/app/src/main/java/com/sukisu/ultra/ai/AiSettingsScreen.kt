@@ -473,12 +473,6 @@ private fun AiSettingsMiuix(
     val glassTopBar = LocalAiTopBarMode.current == AiTopBarMode.FloatingGlass &&
         barBlurEnabled &&
         LocalAiProgressiveBlur.current
-    // 顶栏按钮底板跟 app 的设置项一致：未滚动时隐藏，随大标题折叠淡入；图标本身始终可见。
-    val glassButtonAlpha = if (!LocalAiTopBarPillFade.current) {
-        1f
-    } else {
-        (scroll.state.collapsedFraction * 3f).coerceIn(0f, 1f)
-    }
     // 悬浮档用 app 注入的胶囊悬浮栏；没注入（例如独立预览 ai 模块）时退回原来的 miuix 顶栏。
     // 「悬浮玻璃」档在渐进模糊关闭时也走这条：app 首页此时渲染的正是旧的胶囊悬浮栏，
     // 助手设置页要跟它保持一致，而不是掉回标准大标题栏。
@@ -507,7 +501,6 @@ private fun AiSettingsMiuix(
                     navigationIcon = {
                         val glassBack: @Composable () -> Unit = {
                             GlassIconButton(
-                                surfaceAlpha = glassButtonAlpha,
                                 onClick = {
                                     haptics.tap()
                                     onBack()

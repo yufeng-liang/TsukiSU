@@ -83,6 +83,7 @@ import com.sukisu.ultra.ui.component.SearchStatus
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassActionMenuOrFallback
+import com.sukisu.ultra.ui.component.miuix.GlassPopupAnchorIcon
 import com.sukisu.ultra.ui.component.miuix.SearchBarFake
 import com.sukisu.ultra.ui.component.miuix.SearchBox
 import com.sukisu.ultra.ui.component.miuix.SearchPager
@@ -251,6 +252,13 @@ fun SuperUserPagerMiuix(
                                         )
                                     }
                                 },
+                                glassAnchorIcon = {
+                                    GlassPopupAnchorIcon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Filter),
+                                        contentDescription = stringResource(R.string.menu_sort),
+                                        tint = colorScheme.onSurface,
+                                    )
+                                },
                                 backdrop = backdrop,
                                 glassEntries = listOf(
                                     DropdownEntry(
@@ -319,11 +327,18 @@ fun SuperUserPagerMiuix(
                                         holdDownState = showTopPopup.value
                                     ) {
                                         Icon(
-                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.MoreCircle),
+                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
                                             tint = colorScheme.onSurface,
                                             contentDescription = stringResource(R.string.action_more_options)
                                         )
                                     }
+                                },
+                                glassAnchorIcon = {
+                                    GlassPopupAnchorIcon(
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.More),
+                                        contentDescription = stringResource(R.string.action_more_options),
+                                        tint = colorScheme.onSurface,
+                                    )
                                 },
                                 backdrop = backdrop,
                                 glassEntries = listOf(

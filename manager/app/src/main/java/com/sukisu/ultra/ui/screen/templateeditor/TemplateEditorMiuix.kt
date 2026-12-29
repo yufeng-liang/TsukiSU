@@ -251,6 +251,9 @@ private fun TextEdit(
         ),
         isError = isError,
         enabled = enabled,
+        // 透明底色：与同一张 AppCard 内的 RootProfileConfig Preference 行保持同一底色，
+        // 不再让四个信息栏浮出 secondaryContainer 浅色块（Material 版本的行本身也是卡片底色）。
+        containerColor = Color.Transparent,
         modifier = Modifier.fillMaxWidth(),
     )
 }

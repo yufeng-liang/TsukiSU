@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -23,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.destructiveTextButtonColorsMiuix
@@ -49,7 +51,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 private fun AiErrorBadgeMiuix() {
     Box(
         modifier = Modifier
-            .size(28.dp)
+            .size(22.dp)
             .clip(CircleShape)
             .background(colorScheme.error.copy(alpha = 0.14f)),
         contentAlignment = Alignment.Center,
@@ -57,7 +59,7 @@ private fun AiErrorBadgeMiuix() {
         Icon(
             imageVector = Icons.Rounded.ErrorOutline,
             contentDescription = null,
-            modifier = Modifier.size(18.dp),
+            modifier = Modifier.size(14.dp),
             tint = colorScheme.error,
         )
     }
@@ -70,10 +72,10 @@ private fun AiErrorIconButtonMiuix(
     onClick: () -> Unit,
 ) {
     val haptics = rememberAiHaptics()
-    // 图标视觉保持 32dp，但可点击热区按 Android 规范扩到 48dp，避免边缘点不中。
+    // 紧凑错误卡：点击区收到 32dp，避免 48dp 热区把整张卡片撑高。
     Box(
         modifier = Modifier
-            .size(48.dp)
+            .size(32.dp)
             .clip(CircleShape)
             .clickable(role = Role.Button) {
                 haptics.tap()
@@ -84,10 +86,26 @@ private fun AiErrorIconButtonMiuix(
         Icon(
             imageVector = icon,
             contentDescription = contentDescription,
-            modifier = Modifier.size(17.dp),
+            modifier = Modifier.size(16.dp),
             tint = colorScheme.onErrorContainer.copy(alpha = 0.72f),
         )
     }
+}
+
+@Composable
+private fun AiErrorActionButtonMiuix(
+    text: String,
+    onClick: () -> Unit,
+    colors: top.yukonga.miuix.kmp.basic.TextButtonColors = ButtonDefaults.textButtonColors(),
+) {
+    TextButton(
+        text = text,
+        onClick = onClick,
+        minHeight = 32.dp,
+        insideMargin = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        textStyle = MiuixTheme.textStyles.body2,
+        colors = colors,
+    )
 }
 
 @Composable
@@ -106,8 +124,8 @@ internal fun AiErrorBannerMiuix(
         colors = CardDefaults.defaultColors(color = colorScheme.errorContainer),
     ) {
         Column(
-            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AiErrorBadgeMiuix()
@@ -115,8 +133,9 @@ internal fun AiErrorBannerMiuix(
                     text = presentation.title,
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 10.dp, end = 4.dp),
-                    style = MiuixTheme.textStyles.title4,
+                        .padding(start = 8.dp, end = 2.dp),
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.Medium,
                     color = colorScheme.error,
                 )
                 if (presentation.canCopy) {
@@ -135,21 +154,21 @@ internal fun AiErrorBannerMiuix(
             if (presentation.message.isNotBlank()) {
                 Text(
                     text = presentation.message,
-                    modifier = Modifier.padding(start = 38.dp, end = 4.dp),
+                    modifier = Modifier.padding(start = 30.dp, end = 6.dp),
                     style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onErrorContainer,
                 )
             }
             if (presentation.actions.isNotEmpty() || onClearAll != null) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     presentation.actions.forEach { action ->
-                        TextButton(
+                        AiErrorActionButtonMiuix(
                             text = aiErrorActionLabel(action),
                             onClick = { haptics.tap(); onAction(action) },
                         )
                     }
                     if (onClearAll != null) {
-                        TextButton(
+                        AiErrorActionButtonMiuix(
                             text = stringResource(R.string.ai_error_clear_all),
                             onClick = { haptics.tap(); onClearAll() },
                             colors = destructiveTextButtonColorsMiuix(),
@@ -182,19 +201,20 @@ internal fun AiInlineErrorCardMiuix(
         colors = CardDefaults.defaultColors(color = colorScheme.errorContainer),
     ) {
         Column(
-            modifier = Modifier.padding(start = 14.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 AiErrorBadgeMiuix()
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(start = 10.dp, end = 4.dp),
+                        .padding(start = 8.dp, end = 2.dp),
                 ) {
                     Text(
                         text = presentation.title,
-                        style = MiuixTheme.textStyles.title4,
+                        style = MiuixTheme.textStyles.body1,
+                        fontWeight = FontWeight.Medium,
                         color = colorScheme.error,
                     )
                     if (!timestamp.isNullOrBlank()) {
@@ -221,15 +241,15 @@ internal fun AiInlineErrorCardMiuix(
             if (presentation.message.isNotBlank()) {
                 Text(
                     text = presentation.message,
-                    modifier = Modifier.padding(start = 38.dp, end = 4.dp),
+                    modifier = Modifier.padding(start = 30.dp, end = 6.dp),
                     style = MiuixTheme.textStyles.body2,
                     color = colorScheme.onErrorContainer,
                 )
             }
             if (presentation.retryable || presentation.actions.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     if (presentation.retryable && onRetry != null) {
-                        TextButton(
+                        AiErrorActionButtonMiuix(
                             text = stringResource(R.string.ai_error_retry),
                             onClick = { haptics.tap(); onRetry() },
                             colors = ButtonDefaults.textButtonColorsPrimary(),
@@ -239,7 +259,7 @@ internal fun AiInlineErrorCardMiuix(
                     presentation.actions
                         .filterNot { it.target == AiErrorRecoveryTarget.RETRY }
                         .forEach { action ->
-                            TextButton(
+                            AiErrorActionButtonMiuix(
                                 text = aiErrorActionLabel(action),
                                 onClick = { haptics.tap(); onAction(action) },
                             )

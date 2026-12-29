@@ -20,9 +20,9 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme
 /**
  * 顶栏返回按钮。
  *
- * 玻璃顶栏槽位里按 OS4 规范使用 28.dp 的 ChevronBackward（由 TopBarIconButton 套上官方
- * GlassIconButton），标准顶栏使用 24.dp 的 Back。RTL 下只镜像一次方向性图标，并始终提供
- * 本地化的无障碍操作名称。
+ * 玻璃顶栏槽位里用 28.dp 的 ChevronBackward（由 TopBarIconButton 使用官方 GlassIconButton
+ * 并按官方 demo 统一放大图标），标准顶栏使用 24.dp 的 Back。RTL 下只镜像一次方向性图标，
+ * 并始终提供本地化的无障碍操作名称。
  */
 @Composable
 fun MiuixBackButton(
@@ -31,8 +31,6 @@ fun MiuixBackButton(
     enabled: Boolean = true,
     contentDescription: String = stringResource(R.string.action_back),
     tint: Color = MiuixTheme.colorScheme.onSurface,
-    glassIconSize: Dp = 28.dp,
-    standardIconSize: Dp = 24.dp,
     minWidth: Dp = 40.dp,
     minHeight: Dp = 40.dp,
 ) {
@@ -45,14 +43,13 @@ fun MiuixBackButton(
     ) {
         val inGlassTopBar = LocalInGlassTopBar.current
         val layoutDirection = LocalLayoutDirection.current
-        val iconSize = if (inGlassTopBar) glassIconSize else standardIconSize
         val symbol = if (inGlassTopBar) MiuixIcons.Symbol.ChevronBackward else MiuixIcons.Symbol.Back
         Icon(
-            painter = rememberSymbolPainter(symbol, defaultSize = iconSize),
+            painter = rememberSymbolPainter(symbol, defaultSize = 24.dp),
             contentDescription = contentDescription,
             tint = tint,
             modifier = Modifier
-                .size(iconSize)
+                .size(24.dp)
                 .graphicsLayer {
                     if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
                 },

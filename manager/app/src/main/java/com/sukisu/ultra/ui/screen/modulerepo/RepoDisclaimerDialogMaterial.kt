@@ -79,10 +79,11 @@ fun RepoDisclaimerDialogMaterial(
                     text = stringResource(R.string.module_repo_disclaimer_title),
                     style = MaterialTheme.typography.headlineSmall,
                 )
+                // 只有正文滚动；提示、勾选框与确认按钮固定在底部，避免用户不知道下面还有内容。
                 Text(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 420.dp)
+                        .heightIn(max = 340.dp)
                         .verticalScroll(scrollState)
                         .padding(horizontal = 24.dp),
                     text = annotateDisclaimer(
@@ -96,6 +97,7 @@ fun RepoDisclaimerDialogMaterial(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 24.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     // 这一行一直占位（读完时留空）：否则它消失的瞬间下面整块会往上跳一下。
                     Text(
@@ -131,18 +133,16 @@ fun RepoDisclaimerDialogMaterial(
                             },
                         )
                     }
-                }
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 24.dp),
-                    horizontalArrangement = Arrangement.End,
-                ) {
-                    Button(
-                        onClick = { onDismiss(committed) },
-                        enabled = committed,
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
                     ) {
-                        Text(stringResource(R.string.module_repo_disclaimer_confirm))
+                        Button(
+                            onClick = { onDismiss(committed) },
+                            enabled = committed,
+                        ) {
+                            Text(stringResource(R.string.module_repo_disclaimer_confirm))
+                        }
                     }
                 }
             }

@@ -47,6 +47,7 @@ fun GlassTextFieldOrFallback(
     trailingIcon: @Composable (() -> Unit)? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     borderColor: Color? = null,
+    containerColor: Color? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {},
     interactionSource: MutableInteractionSource? = null,
     cursorBrush: Brush = SolidColor(borderColor ?: MiuixTheme.colorScheme.primary),
@@ -86,11 +87,7 @@ fun GlassTextFieldOrFallback(
             state = state,
             modifier = modifier,
             insideMargin = insideMargin ?: TextFieldDefaults.InsideMargin,
-            colors = if (borderColor != null) {
-                TextFieldDefaults.textFieldColors(borderColor = borderColor)
-            } else {
-                TextFieldDefaults.textFieldColors()
-            },
+            colors = miuixTextFieldColors(borderColor = borderColor, containerColor = containerColor),
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,
@@ -108,6 +105,24 @@ fun GlassTextFieldOrFallback(
         )
     }
 }
+
+/**
+ * 普通 Miuix TextField 的配色：默认沿用官方 `secondaryContainer` 填充底；
+ * 传入 [containerColor] 时改用指定底色并把浮动标签切到卡片上的常规摘要色
+ * （例如传 `Color.Transparent` 融入 AppCard，与卡片内其他 Preference 行底色一致）。
+ */
+@Composable
+private fun miuixTextFieldColors(borderColor: Color?, containerColor: Color?) =
+    when {
+        containerColor != null -> TextFieldDefaults.textFieldColors(
+            backgroundColor = containerColor,
+            labelColor = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+            borderColor = borderColor ?: MiuixTheme.colorScheme.primary,
+        )
+
+        borderColor != null -> TextFieldDefaults.textFieldColors(borderColor = borderColor)
+        else -> TextFieldDefaults.textFieldColors()
+    }
 
 /** TextFieldValue 版本的兼容重载，行为与普通 TextField 完全一致。 */
 @Composable
@@ -131,6 +146,7 @@ fun GlassTextFieldOrFallback(
     trailingIcon: @Composable (() -> Unit)? = null,
     visualTransformation: VisualTransformation = VisualTransformation.None,
     borderColor: Color? = null,
+    containerColor: Color? = null,
     onTextLayout: (TextLayoutResult) -> Unit = {},
     interactionSource: MutableInteractionSource? = null,
     cursorBrush: Brush = SolidColor(borderColor ?: MiuixTheme.colorScheme.primary),
@@ -170,11 +186,7 @@ fun GlassTextFieldOrFallback(
             state = state,
             modifier = modifier,
             insideMargin = insideMargin ?: TextFieldDefaults.InsideMargin,
-            colors = if (borderColor != null) {
-                TextFieldDefaults.textFieldColors(borderColor = borderColor)
-            } else {
-                TextFieldDefaults.textFieldColors()
-            },
+            colors = miuixTextFieldColors(borderColor = borderColor, containerColor = containerColor),
             label = label,
             useLabelAsPlaceholder = useLabelAsPlaceholder,
             enabled = enabled,

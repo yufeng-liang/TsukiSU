@@ -1652,7 +1652,7 @@
     <string name="dynamic_manager_summary">Manage additional trusted TsukiSU managers</string>
     <string name="dynamic_manager_enabled">Dynamic managers enabled</string>
     <string name="dynamic_manager_add">Add manager</string>
-    <string name="dynamic_manager_remove">Remove manager</string>
+    <string name="dynamic_manager_remove">Revoke</string>
     <string name="dynamic_manager_authorize">Authorize %1$s</string>
     <string name="dynamic_manager_current">Current manager</string>
     <string name="dynamic_manager_default">Default manager</string>

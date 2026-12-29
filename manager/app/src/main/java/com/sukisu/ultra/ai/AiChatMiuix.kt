@@ -771,10 +771,8 @@ fun AiChatMiuix(
             }
         }
         if (glassTopBar) {
-            val isDark = MiuixTheme.colorScheme.background.luminance() < 0.5f
             val glassBack: @Composable () -> Unit = {
                 GlassIconButton(
-                    style = GlassDefaults.style(isDark),
                     onClick = {
                         haptics.tap()
                         actions.onBack()
@@ -784,62 +782,54 @@ fun AiChatMiuix(
                     Icon(
                         painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronBackward, defaultSize = 28.dp),
                         contentDescription = stringResource(R.string.action_back),
-                        tint = colorScheme.onBackground,
+                        tint = colorScheme.onSurface,
                         modifier = Modifier.size(28.dp),
                     )
                 }
             }
+            // 官方 demo 的玻璃顶栏操作区：每颗操作一颗独立的 44dp 官方 GlassIconButton，
+            // 图标 28dp、按钮间距 8dp，不再把多个普通 IconButton 塞进同一个玻璃胶囊。
             val glassActions: @Composable () -> Unit = {
                 Row(
-                    modifier = Modifier
-                        .height(GlassTopAppBarDefaults.ButtonSize)
-                        .glassPanel(
-                            backdrop = blurBackdrop,
-                            shape = GlassShape(GlassTopAppBarDefaults.ButtonSize / 2),
-                            style = GlassDefaults.style(isDark),
-                            material = GlassMaterials.puredThinGlass(isDark),
-                            stroke = GlassTopAppBarDefaults.buttonStroke(),
-                            fallback = Modifier.background(GlassTopAppBarDefaults.buttonFill()),
-                        ),
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(
+                    GlassIconButton(
                         onClick = {
                             haptics.tap()
                             showSessions = true
                         },
-                        minWidth = GlassTopAppBarDefaults.ButtonSize,
-                        minHeight = GlassTopAppBarDefaults.ButtonSize,
+                        backdrop = blurBackdrop,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.History,
                             contentDescription = stringResource(R.string.ai_sessions),
-                            tint = colorScheme.onBackground,
+                            tint = colorScheme.onSurface,
+                            modifier = Modifier.size(28.dp),
                         )
                     }
                     if (hasRunningBackgroundTask(state.flashState)) {
-                        IconButton(
+                        GlassIconButton(
                             onClick = { actions.onOpenBackgroundTasks() },
-                            minWidth = GlassTopAppBarDefaults.ButtonSize,
-                            minHeight = GlassTopAppBarDefaults.ButtonSize,
+                            backdrop = blurBackdrop,
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.CheckCircle,
                                 contentDescription = stringResource(R.string.ai_background_tasks),
-                                tint = colorScheme.onBackground,
+                                tint = colorScheme.onSurface,
+                                modifier = Modifier.size(28.dp),
                             )
                         }
                     }
-                    IconButton(
+                    GlassIconButton(
                         onClick = { actions.onOpenSettings(null) },
-                        minWidth = GlassTopAppBarDefaults.ButtonSize,
-                        minHeight = GlassTopAppBarDefaults.ButtonSize,
+                        backdrop = blurBackdrop,
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
                             contentDescription = stringResource(R.string.ai_settings),
-                            tint = colorScheme.onBackground,
+                            tint = colorScheme.onSurface,
+                            modifier = Modifier.size(28.dp),
                         )
                     }
                 }
@@ -1060,11 +1050,6 @@ fun AiChatMiuix(
                 onAddMcp = actions.onAddMcpServer,
                 imageInputSupport = imageInputSupport,
                 imageInputChecking = imageInputChecking,
-                onOpenSettings = {
-                    actions.onOpenSettings(AiSettingsTarget.Mcp)
-                    showPlusSheet = false
-                    plusPage = AiPlusSheetPage.MAIN
-                },
                 onDismiss = {
                     showPlusSheet = false
                     plusPage = AiPlusSheetPage.MAIN

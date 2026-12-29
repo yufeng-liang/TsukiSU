@@ -854,11 +854,6 @@ fun AiChatMaterial(
                 },
                 imageInputSupport = imageInputSupport,
                 imageInputChecking = imageInputChecking,
-                onOpenSettings = {
-                    actions.onOpenSettings(AiSettingsTarget.Mcp)
-                    showPlusSheet = false
-                    plusPage = AiPlusSheetPage.MAIN
-                },
             )
         }
     }

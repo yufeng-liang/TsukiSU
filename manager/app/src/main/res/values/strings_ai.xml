@@ -799,8 +799,7 @@
   <string name="ai_plus_pick_file">File</string>
   <string name="ai_plus_mcp">MCP servers</string>
   <string name="ai_plus_mcp_count">%1$d selected</string>
-  <string name="ai_plus_mcp_empty">No available MCP servers. Add or enable one in assistant settings.</string>
-  <string name="ai_plus_mcp_open_settings">Open assistant settings</string>
+  <string name="ai_plus_mcp_empty">No available MCP servers. Add one.</string>
   <string name="ai_plus_mcp_title">MCP servers</string>
   <string name="ai_plus_back">Back</string>
   <string name="ai_add_attachment">Add images, files, or MCP servers</string>

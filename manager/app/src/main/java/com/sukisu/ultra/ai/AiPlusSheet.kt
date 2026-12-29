@@ -116,7 +116,6 @@ fun AiPlusSheetMaterialContent(
     onPickImage: () -> Unit,
     onPickFile: () -> Unit,
     onToggleMcp: (String, Boolean) -> Unit,
-    onOpenSettings: () -> Unit,
     onAddMcp: (AiMcpServer) -> Unit,
     onDismiss: () -> Unit,
     imageInputSupport: AiImageInputSupport = AiImageInputSupport.Unknown,
@@ -257,9 +256,6 @@ fun AiPlusSheetMaterialContent(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        androidx.compose.material3.TextButton(onClick = onOpenSettings) {
-                            MaterialText(text = stringResource(R.string.ai_plus_mcp_open_settings))
-                        }
                     } else {
                         servers.forEach { server ->
                             Surface(
@@ -345,7 +341,6 @@ fun AiPlusSheetMiuixContent(
     onPickImage: () -> Unit,
     onPickFile: () -> Unit,
     onToggleMcp: (String, Boolean) -> Unit,
-    onOpenSettings: () -> Unit,
     onAddMcp: (AiMcpServer) -> Unit,
     onDismiss: () -> Unit,
     imageInputSupport: AiImageInputSupport = AiImageInputSupport.Unknown,
@@ -473,10 +468,6 @@ fun AiPlusSheetMiuixContent(
                         MiuixText(
                             text = stringResource(R.string.ai_plus_mcp_empty),
                             color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-                        )
-                        top.yukonga.miuix.kmp.basic.TextButton(
-                            text = stringResource(R.string.ai_plus_mcp_open_settings),
-                            onClick = onOpenSettings,
                         )
                     } else {
                         servers.forEach { server ->
