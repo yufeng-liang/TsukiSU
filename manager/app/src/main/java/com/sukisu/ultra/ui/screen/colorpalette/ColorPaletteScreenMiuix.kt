@@ -2117,10 +2117,10 @@ fun ColorPaletteScreenMiuix(
             }
         }
 
-        if (showHomeTitleDialog) {
+        run {
             MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
             motion = miuixGlassDialogMotion(),
-                show = true,
+                show = showHomeTitleDialog,
                 title = stringResource(R.string.settings_home_title),
                 summary = stringResource(R.string.settings_home_title_hint),
                 onDismissRequest = { showHomeTitleDialog = false },
@@ -2155,10 +2155,10 @@ fun ColorPaletteScreenMiuix(
             )
         }
 
-        if (showResetThemeDialog.value) {
+        run {
             MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
             motion = miuixGlassDialogMotion(),
-                show = true,
+                show = showResetThemeDialog.value,
                 title = stringResource(R.string.theme_reset_confirm_title),
                 summary = stringResource(R.string.theme_reset_confirm_message),
                 onDismissRequest = { showResetThemeDialog.value = false },
@@ -2183,10 +2183,10 @@ fun ColorPaletteScreenMiuix(
             )
         }
 
-        if (showClearAllDialog.value) {
+        run {
             MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
             motion = miuixGlassDialogMotion(),
-                show = true,
+                show = showClearAllDialog.value,
                 title = stringResource(R.string.theme_clear_all_confirm_title),
                 summary = stringResource(R.string.theme_clear_all_confirm_message),
                 onDismissRequest = { showClearAllDialog.value = false },

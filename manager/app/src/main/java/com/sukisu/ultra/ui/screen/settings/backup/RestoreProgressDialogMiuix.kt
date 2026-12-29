@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -42,7 +46,9 @@ fun RestoreProgressDialogMiuix(
     onDismiss: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    if (run == null) return
+    var lastRun by remember { mutableStateOf(run) }
+    if (run != null) lastRun = run
+    val activeRun = run ?: lastRun ?: return
     // 重启方式跟闪刷页同一来源：偏好软重启就软重启（保留 root、照样加载模块）。
     // late-load 模式下普通重启会掉 root，rememberRebootAction 会先弹确认再动手。
     val onReboot = rememberRebootAction()
@@ -52,12 +58,12 @@ fun RestoreProgressDialogMiuix(
     MiuixAnimatedOverlayDialog(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
-        show = true,
+        show = run != null,
         // 还在跑的时候返回键不该把它关掉：关掉就看不到进度，也没法取消。
-        onDismissRequest = { if (run.done) onDismiss() },
-        dismissEnabled = run.done,
+        onDismissRequest = { if (activeRun.done) onDismiss() },
+        dismissEnabled = activeRun.done,
         content = { dismiss, dismissAfter ->
-            if (!run.done) {
+            if (!activeRun.done) {
                 val navEventState = rememberNavigationEventState(NavigationEventInfo.None)
                 NavigationBackHandler(
                     state = navEventState,
@@ -68,31 +74,31 @@ fun RestoreProgressDialogMiuix(
             Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = stringResource(
-                        if (run.done) R.string.backup_restore_result_title else R.string.backup_restore_progress_title,
+                        if (activeRun.done) R.string.backup_restore_result_title else R.string.backup_restore_progress_title,
                     ),
                 )
-                if (run.done) {
+                if (activeRun.done) {
                     // 取消不是"没发生过"：先说要紧的那句（已经生效的不回滚），再报数字。
-                    if (run.cancelled) {
+                    if (activeRun.cancelled) {
                         Text(
                             text = stringResource(R.string.backup_restore_cancelled),
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
-                    if (run.result.isNotBlank()) {
+                    if (activeRun.result.isNotBlank()) {
                         Text(
-                            text = run.result,
+                            text = activeRun.result,
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
                     // 失败明细逐行列出：只写"1 项失败"等于让用户去别处找是哪一项。
-                    if (run.failures.isNotEmpty()) {
+                    if (activeRun.failures.isNotEmpty()) {
                         Text(
                             text = stringResource(R.string.backup_result_failed),
                             color = colorScheme.error,
                             modifier = Modifier.padding(top = 12.dp),
                         )
-                        run.failures.forEach { line ->
+                        activeRun.failures.forEach { line ->
                             Text(
                                 text = line,
                                 color = colorScheme.error,
@@ -103,7 +109,7 @@ fun RestoreProgressDialogMiuix(
                     }
                     // "恢复成功"只是文件到位：这句要跟着重启入口一起出现在眼前，
                     // 只躺在页面 snackbar 里时，弹窗一关就没人看见它。
-                    if (run.needsReboot) {
+                    if (activeRun.needsReboot) {
                         Text(
                             text = stringResource(R.string.reboot_to_apply),
                             color = colorScheme.primary,
@@ -114,19 +120,19 @@ fun RestoreProgressDialogMiuix(
                     Text(
                         text = stringResource(
                             R.string.backup_restore_progress_item,
-                            run.current.coerceAtMost(run.total),
-                            run.total,
-                            run.label,
+                            activeRun.current.coerceAtMost(activeRun.total),
+                            activeRun.total,
+                            activeRun.label,
                         ),
                         modifier = Modifier.padding(top = 8.dp),
                     )
                     LinearProgressIndicator(
-                        progress = if (run.total == 0) null else run.current.toFloat() / run.total,
+                        progress = if (activeRun.total == 0) null else activeRun.current.toFloat() / activeRun.total,
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     )
                 }
                 // 还在跑的时候给一条出路：窗口关不掉又停不下来，只能干等。
-                if (!run.done) {
+                if (!activeRun.done) {
                     GlassDialogButtonOrFallback(
                         text = stringResource(R.string.cancel),
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -135,7 +141,7 @@ fun RestoreProgressDialogMiuix(
                     )
                 }
                 // 重启是恢复完成后的下一步动作，放 Done 上面；不想要重启的用户直接 Done 关掉。
-                if (run.done && run.needsReboot) {
+                if (activeRun.done && activeRun.needsReboot) {
                     GlassDialogButtonOrFallback(
                         text = rebootLabel,
                         modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
@@ -147,7 +153,7 @@ fun RestoreProgressDialogMiuix(
                 }
                 GlassDialogButtonOrFallback(
                     text = stringResource(R.string.backup_done),
-                    enabled = run.done,
+                    enabled = activeRun.done,
                     modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     onClick = dismiss,
                     role = GlassDialogButtonRole.Primary,

@@ -39,17 +39,24 @@ fun SlotInfoDialog(
     onUseUname: (String) -> Unit,
     onUseBuildTime: (String) -> Unit,
 ) {
-    if (!showDialog) return
     if (LocalUiMode.current == UiMode.Material) {
-        SlotInfoSheetMaterial(
-            onDismiss, slotInfoList, currentActiveSlot, isLoadingSlotInfo,
-            error, onRefresh, onUseUname, onUseBuildTime,
-        )
+        if (showDialog) {
+            SlotInfoSheetMaterial(
+                onDismiss, slotInfoList, currentActiveSlot, isLoadingSlotInfo,
+                error, onRefresh, onUseUname, onUseBuildTime,
+            )
+        }
         return
     }
     val miuix = true
     var copiedFields by remember { mutableStateOf(emptySet<String>()) }
     var selectedSlot by remember(currentActiveSlot) { mutableStateOf(currentActiveSlot) }
+    LaunchedEffect(showDialog, currentActiveSlot) {
+        if (showDialog) {
+            copiedFields = emptySet()
+            selectedSlot = currentActiveSlot
+        }
+    }
     val selectedIndex = slotInfoList.indexOfFirst { it.slotName == selectedSlot }.coerceAtLeast(0)
     val body: @Composable () -> Unit = {
         Column(
@@ -125,7 +132,7 @@ fun SlotInfoDialog(
         }
     }
     if (miuix) {
-        MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = true, title = stringResource(R.string.susfs_slot_info_title), onDismissRequest = onDismiss) { dismiss, dismissAfter ->
+        MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), motion = miuixGlassDialogMotion(), show = showDialog, title = stringResource(R.string.susfs_slot_info_title), onDismissRequest = onDismiss) { dismiss, dismissAfter ->
             // 横向留白交给 OverlayDialog 默认的 24dp insideMargin，不再叠一层 24dp。
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 body()

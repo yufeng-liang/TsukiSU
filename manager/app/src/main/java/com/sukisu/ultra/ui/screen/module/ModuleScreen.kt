@@ -390,13 +390,11 @@ fun ModulePager(
 
     // 下载完成后的「是否立即安装」确认框：与 Root 与安全页共用同一状态与回调。
     when (uiMode) {
-        UiMode.Miuix -> if (zygiskNextState.showInstallPrompt) {
-            ZygiskNextInstallDialogMiuix(
-                state = zygiskNextState,
-                onConfirm = zygiskNextCallbacks.onInstall,
-                onDismiss = zygiskNextCallbacks.onDismissInstallPrompt,
-            )
-        }
+        UiMode.Miuix -> ZygiskNextInstallDialogMiuix(
+            state = zygiskNextState,
+            onConfirm = zygiskNextCallbacks.onInstall,
+            onDismiss = zygiskNextCallbacks.onDismissInstallPrompt,
+        )
 
         UiMode.Material -> if (zygiskNextState.showInstallPrompt) {
             ZygiskNextInstallDialogMaterial(

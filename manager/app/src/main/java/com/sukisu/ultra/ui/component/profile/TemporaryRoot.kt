@@ -20,6 +20,7 @@ import com.sukisu.ultra.ui.util.getRootShell
 import com.sukisu.ultra.ui.util.getKsuDaemonPath
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import androidx.compose.runtime.LaunchedEffect
 
 object TemporaryRoot {
     private const val PREFS = "temporary_root"
@@ -96,10 +97,18 @@ fun TemporaryRootPreferences() {
             TemporaryRoot.setDefaultMinutes(context, minutes)
         }
     }
-    if (showCustom) {
+    var hasShownCustom by rememberSaveable { mutableStateOf(false) }
+    if (showCustom) hasShownCustom = true
+    if (hasShownCustom) {
         var input by rememberSaveable(stateSaver = TextFieldValue.Saver) {
             val text = minutes.toString()
             mutableStateOf(TextFieldValue(text, selection = TextRange(text.length)))
+        }
+        LaunchedEffect(showCustom) {
+            if (showCustom) {
+                val text = minutes.toString()
+                input = TextFieldValue(text, selection = TextRange(text.length))
+            }
         }
         val valid = input.text.toIntOrNull()?.let { it in TemporaryRoot.MIN_CUSTOM_MINUTES..TemporaryRoot.MAX_CUSTOM_MINUTES } == true
         val onInput: (TextFieldValue) -> Unit = { value ->
@@ -114,8 +123,10 @@ fun TemporaryRootPreferences() {
             }
         }
         when (LocalUiMode.current) {
-            UiMode.Miuix -> TemporaryRootCustomDurationMiuix(input, valid, onInput, { showCustom = false }, onConfirm)
-            UiMode.Material -> TemporaryRootCustomDurationMaterial(input, valid, onInput, { showCustom = false }, onConfirm)
+            UiMode.Miuix -> TemporaryRootCustomDurationMiuix(showCustom, input, valid, onInput, { showCustom = false }, onConfirm)
+            UiMode.Material -> if (showCustom) {
+                TemporaryRootCustomDurationMaterial(input, valid, onInput, { showCustom = false }, onConfirm)
+            }
         }
     }
     when (LocalUiMode.current) {

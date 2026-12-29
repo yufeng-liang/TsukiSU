@@ -416,8 +416,9 @@ fun ModuleUploadScreen(
     // 表单专属弹窗只在表单路由里渲染：列表路由压在下面，两边都画会把同一个对话框叠两层。
     val showOutcomeDialog = isFormRoute &&
         (formState.submitting || (formState.outcome != null && !outcomeDialogDismissed))
-    if (showOutcomeDialog) {
+    run {
         ModuleUploadOutcomeDialog(
+            show = showOutcomeDialog,
             state = formState,
             onOpenStore = {
                 outcomeDialogDismissed = true
@@ -428,8 +429,9 @@ fun ModuleUploadScreen(
         )
     }
 
-    if (showArchiveSettings && !isFormRoute) {
+    run {
         ModuleUploadArchiveDialog(
+            show = showArchiveSettings && !isFormRoute,
             state = listState,
             onKeepZipChange = viewModel::setKeepModuleZip,
             onClearArchived = {
@@ -470,8 +472,9 @@ fun ModuleUploadScreen(
 
     // 顶栏 i 的说明。与「这个包不能用」共用同一个对话框外壳：两处都是「读完才关」，
     // 而且都不能被系统截断。
-    if (showUploadInfo && !isFormRoute) {
+    run {
         ModuleUploadNoticeDialog(
+            show = showUploadInfo && !isFormRoute,
             notice = UploadNotice(
                 title = stringResource(R.string.module_upload_info_title),
                 body = stringResource(R.string.module_upload_info_body),
@@ -483,9 +486,11 @@ fun ModuleUploadScreen(
     // 挑包可能发生在列表页（为某一行挑）也可能发生在表单页（挑新版 / 追加包）。
     // 表单路由在栈里时统一由表单那一侧渲染，避免列表路由压在下边也弹一份同样的对话框。
     val ownsUploadNotice = (isFormRoute && formInBackStack) || (!isFormRoute && !formInBackStack)
-    if (ownsUploadNotice) {
-        uploadNotice?.let { ModuleUploadNoticeDialog(notice = it, onDismiss = viewModel::dismissNotice) }
-    }
+    ModuleUploadNoticeDialog(
+        show = ownsUploadNotice && uploadNotice != null,
+        notice = uploadNotice,
+        onDismiss = viewModel::dismissNotice,
+    )
 }
 
 /** SAF 的 MIME 过滤。与契约一致，只收 `application/zip`。 */

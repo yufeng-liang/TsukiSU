@@ -286,10 +286,7 @@ fun AddPathDialogMiuix(
             motion = miuixGlassDialogMotion(),
             show = showDialogState.value,
             title = stringResource(titleRes),
-            onDismissRequest = {
-                onDismiss()
-                newPath = ""
-            },
+            onDismissRequest = onDismiss,
             content = { dismiss, dismissAfter ->
                 // 左右留白由 OverlayDialog 自带的 insideMargin（24dp）提供；
                 // 这里再补 24dp 会变成 60dp，比其他弹窗窄一圈。
@@ -422,10 +419,7 @@ fun AddKstatStaticallyDialogMiuix(
             motion = miuixGlassDialogMotion(),
             show = showDialog,
             title = stringResource(if (initialConfig.isNotEmpty()) R.string.edit_kstat_statically_title else R.string.add_kstat_statically_title),
-            onDismissRequest = {
-                onDismiss()
-                resetFields()
-            }
+            onDismissRequest = onDismiss,
         ) { dismiss, dismissAfter ->
             Column(
                 modifier = Modifier

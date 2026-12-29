@@ -424,21 +424,25 @@ private const val JAILBREAK_WARNING_COUNTDOWN = 10
  */
 @Composable
 fun JailbreakFlashWarningDialog(
+    show: Boolean = true,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
     var countdown by remember { mutableIntStateOf(JAILBREAK_WARNING_COUNTDOWN) }
 
-    LaunchedEffect(Unit) {
-        while (countdown > 0) {
-            delay(1000.milliseconds)
-            countdown--
+    LaunchedEffect(show) {
+        if (show) {
+            countdown = JAILBREAK_WARNING_COUNTDOWN
+            while (countdown > 0) {
+                delay(1000.milliseconds)
+                countdown--
+            }
         }
     }
 
     when (LocalUiMode.current) {
-        UiMode.Miuix -> JailbreakFlashWarningDialogMiuix(countdown, onConfirm, onDismiss)
-        UiMode.Material -> JailbreakFlashWarningDialogMaterial(countdown, onConfirm, onDismiss)
+        UiMode.Miuix -> JailbreakFlashWarningDialogMiuix(show, countdown, onConfirm, onDismiss)
+        UiMode.Material -> if (show) JailbreakFlashWarningDialogMaterial(countdown, onConfirm, onDismiss)
     }
 }
 
@@ -482,6 +486,7 @@ private fun JailbreakFlashWarningDialogMaterial(
 /** Miuix 主题实现：使用 miuix 官方 OverlayDialog 与文本按钮，不引用任何 M3 组件。 */
 @Composable
 private fun JailbreakFlashWarningDialogMiuix(
+    show: Boolean,
     countdown: Int,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
@@ -489,7 +494,7 @@ private fun JailbreakFlashWarningDialogMiuix(
     MiuixAnimatedOverlayDialog(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(android.R.string.dialog_alert_title),
         onDismissRequest = onDismiss,
     ) { onDismiss, dismissAfter ->

@@ -163,6 +163,7 @@ internal fun TemporaryRootGrantDialogMiuix(options: List<RootGrantOption>, onDis
 
 @Composable
 internal fun TemporaryRootCustomDurationMiuix(
+    show: Boolean = true,
     input: TextFieldValue,
     valid: Boolean,
     onInput: (TextFieldValue) -> Unit,
@@ -171,7 +172,7 @@ internal fun TemporaryRootCustomDurationMiuix(
 ) {
     MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(R.string.temporary_root_custom_duration),
         summary = stringResource(R.string.temporary_root_custom_range),
         onDismissRequest = onDismiss,

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,6 +43,9 @@ fun RestoreModeDialogMiuix(
     // 默认兼容：它是「只加不删」的那一边，手滑点确认也不会删掉本机独有内容。
     // 用 remember 而不是 rememberSaveable：这张单每次都要重新问一遍，上次选了覆盖不等于这次也要。
     var selected by remember { mutableStateOf(RestoreMode.MERGE) }
+    LaunchedEffect(show) {
+        if (show) selected = RestoreMode.MERGE
+    }
     val destructive = selected == RestoreMode.OVERWRITE
 
     MiuixAnimatedOverlayDialog(

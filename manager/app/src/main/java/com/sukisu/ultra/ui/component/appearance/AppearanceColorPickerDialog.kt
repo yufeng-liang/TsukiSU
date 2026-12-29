@@ -90,8 +90,6 @@ fun AppearanceColorPickerDialog(
     /** WCAG minimum for this token (4.5 body text, 3.0 icons/accents). */
     contrastThreshold: Double = 4.5,
 ) {
-    if (!show) return
-
     val miuix = LocalUiMode.current == UiMode.Miuix
     val initialArgb = initialColor.toArgb()
     val initialHsv = FloatArray(3).also { AndroidColor.colorToHSV(initialArgb, it) }
@@ -108,6 +106,18 @@ fun AppearanceColorPickerDialog(
     var hexFocused by remember { mutableStateOf(false) }
     var hexEditing by remember { mutableStateOf(false) }
     var hexError by remember { mutableStateOf(false) }
+    LaunchedEffect(show, initialArgb) {
+        if (show) {
+            hue = initialHsv[0]
+            saturation = initialHsv[1]
+            value = initialHsv[2]
+            alpha = AndroidColor.alpha(initialArgb) / 255f
+            hexText = initialArgb.toOverlayColorString()
+            hexFocused = false
+            hexEditing = false
+            hexError = false
+        }
+    }
     val focusManager = LocalFocusManager.current
 
     val currentArgb = AndroidColor.HSVToColor(
@@ -200,7 +210,7 @@ fun AppearanceColorPickerDialog(
     if (miuix) {
         MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
         motion = miuixGlassDialogMotion(),
-            show = true,
+            show = show,
             title = title,
             onDismissRequest = onDismissRequest,
             insideMargin = DpSize(0.dp, 24.dp),
@@ -233,7 +243,7 @@ fun AppearanceColorPickerDialog(
                 }
             },
         )
-    } else {
+    } else if (show) {
         ExpressiveDialog(
             onDismissRequest = onDismissRequest,
             title = { MaterialText(title) },

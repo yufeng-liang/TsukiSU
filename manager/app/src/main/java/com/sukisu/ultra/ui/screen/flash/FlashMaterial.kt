@@ -65,12 +65,11 @@ fun FlashScreenMaterial(
             }
         }
     }
-    if (state.showJailbreakWarning) {
-        JailbreakFlashWarningDialog(
-            onConfirm = actions.onConfirmJailbreakWarning,
-            onDismiss = actions.onDismissJailbreakWarning,
-        )
-    }
+    JailbreakFlashWarningDialog(
+        show = state.showJailbreakWarning,
+        onConfirm = actions.onConfirmJailbreakWarning,
+        onDismiss = actions.onDismissJailbreakWarning,
+    )
 
     ExpressiveScaffold(
         snackbarHost = {

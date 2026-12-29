@@ -65,6 +65,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.textStyles
  */
 @Composable
 fun ModuleInfoDialogMiuix(
+    show: Boolean = true,
     module: Module,
     updateInfo: ModuleUpdateInfo?,
     onDismiss: () -> Unit,
@@ -80,7 +81,7 @@ fun ModuleInfoDialogMiuix(
 
     MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
-        show = true,
+        show = show,
         title = module.name,
         summary = stringResource(R.string.module_info_title),
         onDismissRequest = onDismiss,

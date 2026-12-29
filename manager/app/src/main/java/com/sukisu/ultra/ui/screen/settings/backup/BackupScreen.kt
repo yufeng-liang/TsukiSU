@@ -105,16 +105,18 @@ fun BackupScreen(viewModel: BackupViewModel = viewModel()) {
 
     // 恢复方式选择：每次点恢复都新开一张单，选完即弃，不记「上次选了什么」。
     var restoreModeRequest by remember { mutableStateOf<RestoreModeRequest?>(null) }
-    restoreModeRequest?.let { request ->
+    var lastRestoreModeRequest by remember { mutableStateOf<RestoreModeRequest?>(null) }
+    if (restoreModeRequest != null) lastRestoreModeRequest = restoreModeRequest
+    lastRestoreModeRequest?.let { request ->
         RestoreModeDialog(
-            show = true,
+            show = restoreModeRequest != null,
             hasPartition = request.hasPartition,
             onDismissRequest = {
-                request.finish(null)
+                restoreModeRequest?.finish(null)
                 restoreModeRequest = null
             },
             onConfirm = { mode ->
-                request.finish(mode)
+                restoreModeRequest?.finish(mode)
                 restoreModeRequest = null
             },
         )

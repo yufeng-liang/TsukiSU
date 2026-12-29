@@ -541,32 +541,31 @@ internal fun rememberAiConfirmDialog(
 ): AiConfirmDialogHandle {
     val handle = remember { AiConfirmDialogHandle() }
     handle.bind(onConfirm, onDismiss)
-    if (handle.visible) {
-        when (uiMode) {
-            AiUiMode.Material -> AlertDialog(
-                onDismissRequest = handle::dismiss,
-                // 防误触：点对话框外部不关闭，只有「取消 / 确认」或返回键才关。
-                properties = DialogProperties(dismissOnClickOutside = false),
-                title = { Text(handle.title) },
-                text = { Text(handle.content) },
-                confirmButton = {
-                    TextButton(
-                        onClick = handle::confirm,
-                        colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error,
-                        ),
-                    ) { Text(handle.confirmLabel) }
-                },
-                dismissButton = {
-                    TextButton(onClick = handle::dismiss) {
-                        Text(stringResource(android.R.string.cancel))
-                    }
-                },
-            )
+    when (uiMode) {
+        AiUiMode.Material -> if (handle.visible) AlertDialog(
+            onDismissRequest = handle::dismiss,
+            // 防误触：点对话框外部不关闭，只有「取消 / 确认」或返回键才关。
+            properties = DialogProperties(dismissOnClickOutside = false),
+            title = { Text(handle.title) },
+            text = { Text(handle.content) },
+            confirmButton = {
+                TextButton(
+                    onClick = handle::confirm,
+                    colors = androidx.compose.material3.ButtonDefaults.textButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error,
+                    ),
+                ) { Text(handle.confirmLabel) }
+            },
+            dismissButton = {
+                TextButton(onClick = handle::dismiss) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            },
+        )
 
-            AiUiMode.Miuix -> MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
+        AiUiMode.Miuix -> MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
             motion = aiGlassDialogMotion(),
-                show = true,
+                show = handle.visible,
                 title = handle.title,
                 // 防误触：屏蔽外部点击与宿主返回键，返回键改由下面的
                 // OverlayNavigationBackHandler 接管，关闭时仍走容器退场动画。
@@ -600,7 +599,6 @@ internal fun rememberAiConfirmDialog(
                     }
                 }
             }
-        }
     }
     return handle
 }

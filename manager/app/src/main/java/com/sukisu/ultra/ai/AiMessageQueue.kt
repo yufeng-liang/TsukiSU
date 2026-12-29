@@ -46,6 +46,7 @@ import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * 待发送消息队列面板（Material 主题）。
@@ -337,8 +338,11 @@ fun AiQueuedMessagesPanelMiuix(
             }
         }
     }
-    editing?.let { message ->
+    var lastEditing by remember { mutableStateOf(editing) }
+    if (editing != null) lastEditing = editing
+    lastEditing?.let { message ->
         AiQueueEditDialogMiuix(
+            show = editing != null,
             message = message,
             onDismiss = { editing = null },
             onSave = { text ->
@@ -351,14 +355,18 @@ fun AiQueuedMessagesPanelMiuix(
 
 @Composable
 private fun AiQueueEditDialogMiuix(
+    show: Boolean = true,
     message: AiQueuedMessage,
     onDismiss: () -> Unit,
     onSave: (String) -> Unit,
 ) {
     var text by remember(message.id) { mutableStateOf(message.text) }
+    LaunchedEffect(show, message.id) {
+        if (show) text = message.text
+    }
     MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(R.string.ai_queue_edit_title),
         onDismissRequest = onDismiss,
         content = { onDismiss, dismissAfter ->

@@ -398,11 +398,9 @@ internal fun RootSecurityMiuix(
             }
         }
     }
-    if (zygiskNextState.showInstallPrompt) {
-        com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextInstallDialogMiuix(
-            state = zygiskNextState,
-            onConfirm = zygiskNextCallbacks.onInstall,
-            onDismiss = zygiskNextCallbacks.onDismissInstallPrompt,
-        )
-    }
+    com.sukisu.ultra.ui.screen.settings.zygisknext.ZygiskNextInstallDialogMiuix(
+        state = zygiskNextState,
+        onConfirm = zygiskNextCallbacks.onInstall,
+        onDismiss = zygiskNextCallbacks.onDismissInstallPrompt,
+    )
 }

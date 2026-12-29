@@ -181,6 +181,7 @@ import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
 import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
 
 import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 /** 风险确认短语的最大长度限制，与原 phraseInput.take(32) 行为一致。 */
 private val PhraseInputTransformation = InputTransformation.maxLengthTrim(32)
 
@@ -1136,14 +1137,14 @@ fun AiChatMiuix(
         }
     }
 
-    if (showSessions) {
+    run {
         // 会话少的时候 sheet 也别缩成薄薄一条：内容列最低给到半屏
         // （OverlayDialog 的 modifier 作用在内容列上，撑高后整块表面跟着变高）
         val minSheetHeight = LocalConfiguration.current.screenHeightDp.dp / 2
         MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
             modifier = Modifier.heightIn(min = minSheetHeight),
-            show = true,
+            show = showSessions,
             onDismissRequest = closeSessions,
             content = { closeSessions, dismissAfter ->
                 // 搜索默认收起：标题行左上角一枚图标按钮，点开才展开成玻璃搜索框，
@@ -1377,10 +1378,12 @@ fun AiChatMiuix(
         )
     }
 
-    sessionToDelete?.let { target ->
+    var lastSessionToDelete by remember { mutableStateOf(sessionToDelete) }
+    if (sessionToDelete != null) lastSessionToDelete = sessionToDelete
+    lastSessionToDelete?.let { target ->
         MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
-            show = true,
+            show = sessionToDelete != null,
             title = stringResource(R.string.ai_session_delete_title),
             onDismissRequest = { sessionToDelete = null },
             content = { dismiss, dismissAfter ->
@@ -1421,15 +1424,20 @@ fun AiChatMiuix(
         )
     }
 
-    sessionToRename?.let { target ->
+    var lastSessionToRename by remember { mutableStateOf(sessionToRename) }
+    if (sessionToRename != null) lastSessionToRename = sessionToRename
+    lastSessionToRename?.let { target ->
         var renameDraft by remember(target.id) { mutableStateOf(target.title) }
+        LaunchedEffect(sessionToRename, target.id) {
+            if (sessionToRename != null) renameDraft = target.title
+        }
         val renameTrimmed = renameDraft.trim()
         val renameBlank = renameTrimmed.isEmpty()
         val renameTooLong = renameTrimmed.length > AI_SESSION_TITLE_MAX_LENGTH
         MiuixAnimatedOverlayDialog(
             surface = aiGlassDialogSurface(),
             motion = aiGlassDialogMotion(),
-            show = true,
+            show = sessionToRename != null,
             title = stringResource(R.string.ai_session_rename_title),
             onDismissRequest = { sessionToRename = null },
             content = { dismiss, dismissAfter ->
@@ -1483,14 +1491,16 @@ fun AiChatMiuix(
         )
     }
 
-    state.pendingApproval?.let { pending ->
+    var lastPendingApproval by remember { mutableStateOf(state.pendingApproval) }
+    if (state.pendingApproval != null) lastPendingApproval = state.pendingApproval
+    lastPendingApproval?.let { pending ->
         // run_shell 这类 allowRemember=false 的请求必须每一发都真人确认：
         // 「本次请求始终允许」对它们不展示，也不生效。
         val canRemember = pending.request.allowRemember
         var alwaysAllow by remember(pending.request) { mutableStateOf(false) }
         MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
-            show = true,
+            show = state.pendingApproval != null,
             title = stringResource(R.string.ai_approval_title),
             onDismissRequest = actions.onDeny,
             content = { dismiss, dismissAfter ->
@@ -1822,15 +1832,17 @@ private fun AiMessageBubbleMiuix(
                     }
                 }
             }
-            if (editing) {
-                val draftState = key(message.id) { rememberTextFieldState(editingText) }
+            var hasShownEditing by remember(message.id) { mutableStateOf(false) }
+            if (editing) hasShownEditing = true
+            if (hasShownEditing) {
+                val draftState = key(message.id, editing) { rememberTextFieldState(editingText) }
                 LaunchedEffect(draftState.text) {
                     val current = draftState.text.toString()
                     if (current != editingText) onUpdateEditingText(message.id, current)
                 }
                 MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
                 motion = aiGlassDialogMotion(),
-                    show = true,
+                    show = editing,
                     title = stringResource(R.string.ai_edit_message),
                     onDismissRequest = { onCancelEditMessage() },
                     content = { onCancelEditMessage, dismissAfter ->
@@ -2126,10 +2138,10 @@ internal fun AiUsageLineMiuix(
             )
         }
     }
-    if (showUsage) {
+    run {
         MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
-            show = true,
+            show = showUsage,
             title = null,
             onDismissRequest = { showUsage = false },
             content = { dismiss, dismissAfter ->
@@ -2749,6 +2761,7 @@ private fun AiFullScreenInputDialogMiuix(
 
 @Composable
 internal fun AiDisclaimerDialogMiuix(
+    show: Boolean = true,
     onAccept: () -> Unit,
     onExit: () -> Unit,
 ) {
@@ -2763,7 +2776,7 @@ internal fun AiDisclaimerDialogMiuix(
     )
     MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(R.string.ai_disclaimer_title),
         onDismissRequest = onExit,
         content = { onExit, dismissAfter ->
@@ -2856,6 +2869,7 @@ internal fun AiDisclaimerDialogMiuix(
 
 @Composable
 internal fun AiRiskDialogMiuix(
+    show: Boolean = true,
     kind: AiRiskKind,
     phrase: String? = null,
     onConfirm: () -> Unit,
@@ -2864,11 +2878,17 @@ internal fun AiRiskDialogMiuix(
     val haptics = rememberAiHaptics()
     var checked by remember(kind, phrase) { mutableStateOf(false) }
     val phraseState = key(kind, phrase) { rememberTextFieldState("") }
+    LaunchedEffect(show) {
+        if (show) {
+            checked = false
+            phraseState.setTextAndPlaceCursorAtEnd("")
+        }
+    }
     val phraseMatches = phrase == null ||
         phraseState.text.toString().trim().equals(phrase, ignoreCase = true)
     MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(R.string.ai_risk_title),
         onDismissRequest = onDismiss,
         content = { onDismiss, dismissAfter ->

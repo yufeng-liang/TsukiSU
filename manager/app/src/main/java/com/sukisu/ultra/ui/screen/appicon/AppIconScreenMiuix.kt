@@ -39,6 +39,10 @@ import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -178,8 +182,11 @@ fun AppIconScreenMiuix(
         }
     }
 
-    state.pendingDelete?.let { pack ->
+    var lastPendingDelete by remember { mutableStateOf(state.pendingDelete) }
+    if (state.pendingDelete != null) lastPendingDelete = state.pendingDelete
+    lastPendingDelete?.let { pack ->
         DeletePackDialog(
+            show = state.pendingDelete != null,
             pack = pack,
             onDismiss = actions.onDismissDeletePack,
             onConfirm = actions.onConfirmDeletePack,
@@ -441,13 +448,14 @@ private fun MiuixIconTile(
 
 @Composable
 private fun DeletePackDialog(
+    show: Boolean = true,
     pack: AppIconPack,
     onDismiss: () -> Unit,
     onConfirm: (AppIconPack) -> Unit,
 ) {
     MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(R.string.app_icon_delete_pack_title),
         summary = pack.name,
         onDismissRequest = onDismiss,

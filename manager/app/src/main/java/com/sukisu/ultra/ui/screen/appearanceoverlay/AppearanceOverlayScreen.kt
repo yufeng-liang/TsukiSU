@@ -73,6 +73,14 @@ data class AppearanceOverlayActions(
     val onRequestClear: () -> Unit,
 )
 
+private data class AppearancePickerSnapshot(
+    val target: OverlayColorTarget,
+    val initialArgb: Int,
+    val clearable: Boolean,
+    val partnerArgb: Int?,
+    val contrastThreshold: Double,
+)
+
 @Composable
 fun AppearanceOverlayScreen(onBack: () -> Unit) {
     val viewModel = sharedSettingsViewModel()
@@ -97,6 +105,7 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
         onRequestClear = { showClearConfirm = true },
     )
 
+    var pickerSnapshot by remember { mutableStateOf<AppearancePickerSnapshot?>(null) }
     val target = pickerTarget
     if (target != null) {
         val effective = data.effectiveColorToken(target.mode, target.token)
@@ -108,29 +117,38 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
         val initialArgb = effective?.second
             ?.let(AppearanceOverlayStore::parseColorValue)
             ?: defaultArgb
-        val partnerArgb = target.token.partnerToken()?.let { data.resolveArgb(target.mode, it) }
-        AppearanceColorPickerDialog(
-            show = true,
-            title = "${stringResource(target.token.titleRes())} · ${
-                stringResource(target.mode.titleRes())
-            }",
-            initialColor = Color(initialArgb),
+        pickerSnapshot = AppearancePickerSnapshot(
+            target = target,
+            initialArgb = initialArgb,
             clearable = data.colorTokenValue(target.mode, target.token) != null,
-            partnerArgb = partnerArgb,
+            partnerArgb = target.token.partnerToken()?.let { data.resolveArgb(target.mode, it) },
             contrastThreshold = target.token.readabilityThreshold(),
+        )
+    }
+    pickerSnapshot?.let { snapshot ->
+        val snapshotTarget = snapshot.target
+        AppearanceColorPickerDialog(
+            show = pickerTarget != null,
+            title = "${stringResource(snapshotTarget.token.titleRes())} · ${
+                stringResource(snapshotTarget.mode.titleRes())
+            }",
+            initialColor = Color(snapshot.initialArgb),
+            clearable = snapshot.clearable,
+            partnerArgb = snapshot.partnerArgb,
+            contrastThreshold = snapshot.contrastThreshold,
             onDismissRequest = { pickerTarget = null },
             onConfirm = { color ->
                 actions.onUpdate(
                     data.withColorToken(
-                        target.mode,
-                        target.token,
+                        snapshotTarget.mode,
+                        snapshotTarget.token,
                         color.toArgb().toOverlayColorString(),
                     )
                 )
                 pickerTarget = null
             },
             onClear = {
-                actions.onUpdate(data.withColorToken(target.mode, target.token, null))
+                actions.onUpdate(data.withColorToken(snapshotTarget.mode, snapshotTarget.token, null))
                 pickerTarget = null
             },
         )
@@ -144,11 +162,10 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
         onReset = viewModel::resetCustomAppearance,
     )
 
-    if (showClearConfirm) {
-        when (LocalUiMode.current) {
-            UiMode.Miuix -> MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
-            motion = miuixGlassDialogMotion(),
-                show = true,
+    when (LocalUiMode.current) {
+        UiMode.Miuix -> MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
+        motion = miuixGlassDialogMotion(),
+            show = showClearConfirm,
                 title = stringResource(R.string.appearance_clear_all_confirm_title),
                 summary = stringResource(R.string.appearance_clear_all_confirm_message),
                 onDismissRequest = { showClearConfirm = false },
@@ -177,8 +194,8 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
                 },
             )
 
-            UiMode.Material -> ExpressiveDialog(
-                onDismissRequest = { showClearConfirm = false },
+        UiMode.Material -> if (showClearConfirm) ExpressiveDialog(
+            onDismissRequest = { showClearConfirm = false },
                 title = { MaterialText(stringResource(R.string.appearance_clear_all_confirm_title)) },
                 text = { MaterialText(stringResource(R.string.appearance_clear_all_confirm_message)) },
                 confirmButton = {
@@ -197,7 +214,6 @@ fun AppearanceOverlayScreen(onBack: () -> Unit) {
                     }
                 },
             )
-        }
     }
 
     when (LocalUiMode.current) {

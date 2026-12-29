@@ -20,6 +20,10 @@ import androidx.compose.material.icons.rounded.CheckCircleOutline
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -334,15 +338,17 @@ internal fun ZygiskNextInstallDialogMiuix(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (!state.showInstallPrompt) return
-    val version = zygiskVersionLabel(state.downloadedVersion ?: state.release?.version)
+    var lastState by remember { mutableStateOf(state) }
+    if (state.showInstallPrompt) lastState = state
+    val activeState = lastState
+    val version = zygiskVersionLabel(activeState.downloadedVersion ?: activeState.release?.version)
     val message = if (version != null) {
         stringResource(R.string.zygisk_next_install_prompt_message, version)
     } else {
         stringResource(R.string.zygisk_next_install_prompt_message_no_version)
     }
     MiuixAnimatedOverlayDialog(
-        show = true,
+        show = state.showInstallPrompt,
         title = stringResource(R.string.zygisk_next_install_prompt_title),
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),

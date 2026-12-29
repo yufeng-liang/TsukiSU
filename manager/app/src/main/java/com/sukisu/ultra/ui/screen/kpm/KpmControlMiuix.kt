@@ -84,11 +84,33 @@ internal fun KpmMiuixControlDialog(
     busy: Boolean,
     actions: KpmActions,
 ) {
-    if (!input.visible) return
+    var lastInput by remember { mutableStateOf(input) }
+    if (input.visible) lastInput = input
+    KpmMiuixControlDialogContent(
+        input = lastInput,
+        show = input.visible,
+        busy = busy,
+        actions = actions,
+    )
+}
+
+@Composable
+private fun KpmMiuixControlDialogContent(
+    input: InputDialogState,
+    show: Boolean,
+    busy: Boolean,
+    actions: KpmActions,
+) {
     val context = LocalContext.current
     var rawMode by rememberSaveable(input.moduleId) { mutableStateOf(false) }
     // 用户写的原始参数：只有他自己在原始模式里改才变，打开弹窗绝不回写
     var rawArgs by rememberSaveable(input.moduleId) { mutableStateOf(input.args) }
+    LaunchedEffect(show) {
+        if (show) {
+            rawMode = false
+            rawArgs = input.args
+        }
+    }
     val commands = input.commands
     val commandsAvailable = commands.isNotEmpty()
     val selectedCommand = commands.find { it.name == input.selectedCommand }
@@ -134,13 +156,13 @@ internal fun KpmMiuixControlDialog(
     }
 
     LaunchedEffect(commandsAvailable, rawMode, initialCommand) {
-        if (!rawMode && commandsAvailable && input.selectedCommand == null) {
+        if (show && !rawMode && commandsAvailable && input.selectedCommand == null) {
             initialCommand?.let { actions.onSelectCommand(it.name) }
         }
     }
     // 只有用户真的改过表单才把组装结果同步出去；打开弹窗不改写原始参数
     LaunchedEffect(composed, showRaw, form?.edited) {
-        if (!showRaw && form != null && form.edited) {
+        if (show && !showRaw && form != null && form.edited) {
             composed?.let { args ->
                 rawArgs = args
                 actions.onInputArgsChange(args)
@@ -150,7 +172,7 @@ internal fun KpmMiuixControlDialog(
 
     MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(R.string.kpm_control),
         summary = input.moduleId.orEmpty(),
         onDismissRequest = { if (!input.isExecuting) actions.onHideInputDialog() },

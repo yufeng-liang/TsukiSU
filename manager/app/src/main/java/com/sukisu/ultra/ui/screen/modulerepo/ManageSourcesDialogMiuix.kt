@@ -280,8 +280,11 @@ fun ManageSourcesDialogMiuix(
         }
     )
 
-    editingSource?.let { source ->
+    var lastEditingSource by remember { mutableStateOf(editingSource) }
+    if (editingSource != null) lastEditingSource = editingSource
+    lastEditingSource?.let { source ->
         RenameSourceDialogMiuix(
+            show = editingSource != null,
             source = source,
             onDismissRequest = { editingSource = null },
             onConfirm = { name ->
@@ -294,14 +297,18 @@ fun ManageSourcesDialogMiuix(
 
 @Composable
 private fun RenameSourceDialogMiuix(
+    show: Boolean = true,
     source: RepoSource,
     onDismissRequest: () -> Unit,
     onConfirm: (String) -> Unit,
 ) {
     var nameInput by rememberSaveable { mutableStateOf(source.name) }
+    LaunchedEffect(show, source.id) {
+        if (show) nameInput = source.name
+    }
     MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(R.string.module_repo_rename_source),
         onDismissRequest = onDismissRequest,
         content = { onDismissRequest, dismissAfter ->

@@ -316,9 +316,9 @@ fun InstallScreen(
     val showSlotSelectionDialog = anyKernel3State.showSlotSelectionDialog && isAbDevice
 
     // 槽位选择对话框
-    if (showSlotSelectionDialog) {
+    run {
         SlotSelectionDialog(
-            show = true,
+            show = showSlotSelectionDialog,
             onDismiss = { anyKernel3State.onDismissSlotDialog() },
             onSlotSelected = { slot ->
                 anyKernel3State.onSlotSelected(slot)

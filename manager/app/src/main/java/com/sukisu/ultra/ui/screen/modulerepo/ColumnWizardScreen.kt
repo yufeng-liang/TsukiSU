@@ -407,16 +407,22 @@ fun ColumnWizardScreen(
     }
     // 预检框两套皮肤共用同一份文案，但组件分开：Miuix 走 OverlayDialog + 玻璃表面，
     // Material 走 AlertDialog。主题包装放进各自分支里，避免 Miuix 内容被多套一层 MD3 主题。
-    state.preflight?.let { plan ->
+    var lastPreflight by remember { mutableStateOf(state.preflight) }
+    if (state.preflight != null) lastPreflight = state.preflight
+    lastPreflight?.let { plan ->
         ColumnPreflightDialog(
+            show = state.preflight != null,
             plan = plan,
             onConfirm = onConfirmPreflight,
             onDismiss = onDismissPreflight,
         )
     }
     // 一键执行跑到带 confirm 的高危步骤时，只弹一次确认；确认后继续跑剩下的步骤。
-    state.stepConfirm?.let { request ->
+    var lastStepConfirm by remember { mutableStateOf(state.stepConfirm) }
+    if (state.stepConfirm != null) lastStepConfirm = state.stepConfirm
+    lastStepConfirm?.let { request ->
         WizardConfirmDialog(
+            show = state.stepConfirm != null,
             title = request.title,
             message = request.message,
             confirmText = stringResource(R.string.column_step_confirm_run),
@@ -475,8 +481,9 @@ fun ColumnWizardScreen(
         }
     }
     // 测试菜单：长按顶栏标题才会出现，正式流程永远碰不到。
-    if (showTestMenu) {
+    run {
         WizardConfirmDialog(
+            show = showTestMenu,
             title = stringResource(R.string.column_wizard_test_title),
             message = stringResource(R.string.column_wizard_test_body),
             confirmText = stringResource(R.string.column_wizard_test_celebrate),
@@ -502,6 +509,7 @@ fun ColumnWizardScreen(
  */
 @Composable
 private fun WizardConfirmDialog(
+    show: Boolean = true,
     title: String,
     message: String,
     confirmText: String,
@@ -513,7 +521,7 @@ private fun WizardConfirmDialog(
 ) {
     if (LocalUiMode.current == UiMode.Miuix) {
         MiuixAnimatedOverlayDialog(
-            show = true,
+            show = show,
             title = title,
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
@@ -545,7 +553,7 @@ private fun WizardConfirmDialog(
                 }
             }
         }
-    } else {
+    } else if (show) {
         AiAssistantMaterialTheme {
             AlertDialog(
                 onDismissRequest = onDismiss,
@@ -2172,9 +2180,10 @@ private fun WizardChecksCardMiuix(
             )
         }
     }
-    if (confirmRollback) {
+    run {
         // 回滚是不可撤销的破坏性动作：确认键标红，且走和其余弹窗同一套玻璃表面。
         WizardConfirmDialog(
+            show = confirmRollback,
             title = stringResource(R.string.column_wizard_rollback_confirm_title),
             message = stringResource(R.string.column_wizard_rollback_confirm_body),
             confirmText = stringResource(R.string.column_wizard_rollback_confirm_confirm),
@@ -3845,6 +3854,7 @@ private fun HealthLevelRow(ok: Boolean, title: String, okText: String, noText: S
  */
 @Composable
 private fun ColumnPreflightDialog(
+    show: Boolean = true,
     plan: ColumnPreflight,
     onConfirm: () -> Unit,
     onDismiss: () -> Unit,
@@ -3864,7 +3874,7 @@ private fun ColumnPreflightDialog(
         // 玻璃档下这里必须是玻璃弹窗：预检框会用红色列出「将被覆盖」的项，
         // 实底 MD3 弹窗叠在 Miuix 玻璃页面上会显得像另一个 App。
         MiuixAnimatedOverlayDialog(
-            show = true,
+            show = show,
             title = stringResource(R.string.column_preflight_title),
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
@@ -3898,7 +3908,7 @@ private fun ColumnPreflightDialog(
                 )
             }
         }
-    } else {
+    } else if (show) {
         AiAssistantMaterialTheme {
             AlertDialog(
                 onDismissRequest = onDismiss,

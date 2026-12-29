@@ -8,6 +8,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -36,7 +40,14 @@ import top.yukonga.miuix.kmp.overlay.OverlayDialog
  * 只做单按钮：这不是「确认/取消」的选择题，包已经判为不合格，没有第二条路可走。
  */
 @Composable
-internal fun ModuleUploadNoticeDialog(notice: UploadNotice, onDismiss: () -> Unit) {
+internal fun ModuleUploadNoticeDialog(
+    show: Boolean = true,
+    notice: UploadNotice?,
+    onDismiss: () -> Unit,
+) {
+    var lastNotice by remember { mutableStateOf(notice) }
+    if (notice != null) lastNotice = notice
+    val activeNotice = notice ?: lastNotice ?: return
     val ok = stringResource(R.string.module_upload_notice_ok)
     val haptic = LocalHapticFeedback.current
     val confirm: () -> Unit = {
@@ -44,20 +55,20 @@ internal fun ModuleUploadNoticeDialog(notice: UploadNotice, onDismiss: () -> Uni
         onDismiss()
     }
     when (LocalUiMode.current) {
-        UiMode.Material -> ExpressiveDialog(
+        UiMode.Material -> if (show && notice != null) ExpressiveDialog(
             onDismissRequest = onDismiss,
-            title = { Text(notice.title) },
-            text = { Text(notice.body) },
+            title = { Text(activeNotice.title) },
+            text = { Text(activeNotice.body) },
             confirmButton = {
                 TextButton(onClick = confirm) { Text(ok) }
             },
         )
 
         UiMode.Miuix -> MiuixAnimatedOverlayDialog(
-            show = true,
+            show = show && notice != null,
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
-            title = notice.title,
+            title = activeNotice.title,
             onDismissRequest = onDismiss,
         ) { dismiss, dismissAfter ->
             // 横向留白交给 OverlayDialog 默认的 24dp insideMargin，不再叠一层 24dp（否则 48dp）。
@@ -66,7 +77,7 @@ internal fun ModuleUploadNoticeDialog(notice: UploadNotice, onDismiss: () -> Uni
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 MiuixText(
-                    text = notice.body,
+                    text = activeNotice.body,
                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                 )
                 MiuixTextButton(

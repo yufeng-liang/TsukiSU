@@ -501,11 +501,11 @@ fun DynamicWallpaperScreenMiuix(
         }
     }
 
-    if (state.showRemoveConfirm) {
+    run {
         MiuixAnimatedOverlayDialog(
             surface = miuixGlassDialogSurface(),
             motion = miuixGlassDialogMotion(),
-            show = true,
+            show = state.showRemoveConfirm,
             title = stringResource(
                 if (state.isCard) {
                     R.string.dynamic_home_card_remove_title

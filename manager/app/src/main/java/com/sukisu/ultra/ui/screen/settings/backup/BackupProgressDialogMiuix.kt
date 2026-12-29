@@ -19,6 +19,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
@@ -63,11 +67,13 @@ fun BackupProgressDialogMiuix(
     onDismiss: () -> Unit,
     onCancel: () -> Unit,
 ) {
-    val run = state.backupRun ?: return
+    var lastRun by remember { mutableStateOf(state.backupRun) }
+    if (state.backupRun != null) lastRun = state.backupRun
+    val run = lastRun ?: return
     MiuixAnimatedOverlayDialog(
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
-        show = true,
+        show = state.backupRun != null,
         // 还在跑的时候返回键不该把它关掉：关掉就再也看不到这次备份的进度和结果了。
         onDismissRequest = { if (run.done) onDismiss() },
         dismissEnabled = run.done,

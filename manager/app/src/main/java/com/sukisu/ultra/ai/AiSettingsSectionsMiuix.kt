@@ -266,8 +266,11 @@ internal fun AiSearchSettingsSectionMiuix(modifier: Modifier = Modifier) {
         }
     }
 
-    detailProvider?.let { provider ->
+    var lastDetailProvider by remember { mutableStateOf(detailProvider) }
+    if (detailProvider != null) lastDetailProvider = detailProvider
+    lastDetailProvider?.let { provider ->
         SearchProviderDetailDialogMiuix(
+            show = detailProvider != null,
             provider = provider,
             config = config,
             testing = testing,
@@ -358,6 +361,7 @@ private fun SearchProviderRowMiuix(
 /** 单个搜索服务的二级设置弹窗（Miuix）：说明、API Key、申请入口、测试与最近一次结果。 */
 @Composable
 private fun SearchProviderDetailDialogMiuix(
+    show: Boolean = true,
     provider: AiSearchProvider,
     config: AiSearchConfig,
     testing: AiSearchProvider?,
@@ -374,8 +378,11 @@ private fun SearchProviderDetailDialogMiuix(
     val haptics = rememberAiHaptics()
     // Key 输入只改本地草稿，停止输入 500ms 后才落盘，避免每敲一个字符都写 SharedPreferences。
     var draftKey by remember(provider) { mutableStateOf(config.keyOf(provider)) }
+    LaunchedEffect(show, provider) {
+        if (show) draftKey = config.keyOf(provider)
+    }
     LaunchedEffect(draftKey) {
-        if (draftKey != config.keyOf(provider)) {
+        if (show && draftKey != config.keyOf(provider)) {
             delay(500)
             onKeyChange(draftKey)
         }
@@ -383,7 +390,7 @@ private fun SearchProviderDetailDialogMiuix(
 
     MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
-        show = true,
+        show = show,
         title = providerTitle(provider),
         onDismissRequest = {
             // 关闭弹窗时把尚未到 debounce 的输入补一次落盘，避免丢字。
@@ -637,8 +644,9 @@ internal fun AiMcpSettingsSectionMiuix(
         CoolapkAuthCardMiuix()
     }
 
-    if (showAddServer) {
+    run {
         McpAddServerFlowMiuix(
+            show = showAddServer,
             onDismiss = { showAddServer = false },
             onSave = { server ->
                 showAddServer = false
@@ -829,6 +837,7 @@ internal fun McpAuthFieldsMiuix(
 /** 导入弹窗（Miuix）：粘贴 MCP 配置 JSON，解析成功后回填表单或直接落库。 */
 @Composable
 private fun McpImportDialogMiuix(
+    show: Boolean = true,
     text: String,
     failed: Boolean,
     onTextChange: (String) -> Unit,
@@ -838,7 +847,7 @@ private fun McpImportDialogMiuix(
     val haptics = rememberAiHaptics()
     MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(R.string.ai_mcp_import_title),
         onDismissRequest = onDismiss,
         content = { onDismiss, dismissAfter ->
@@ -899,6 +908,7 @@ private fun McpImportDialogMiuix(
 /** 添加服务器先选入口：粘贴 JSON 导入，或者手动填表单。 */
 @Composable
 private fun McpAddChoiceDialogMiuix(
+    show: Boolean = true,
     onDismiss: () -> Unit,
     onImport: () -> Unit,
     onForm: () -> Unit,
@@ -906,7 +916,7 @@ private fun McpAddChoiceDialogMiuix(
     val haptics = rememberAiHaptics()
     MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(),
     motion = aiGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(R.string.ai_mcp_add_choose_title),
         onDismissRequest = onDismiss,
         content = { onDismiss, dismissAfter ->
@@ -977,68 +987,83 @@ private fun McpAddChoiceRowMiuix(icon: Int, title: String, subtitle: String, onC
 // 跳过条数要到点击时才拿到，Toast 只活 2 秒；配置变化导致这一句话落后可忽略。
 @android.annotation.SuppressLint("LocalContextGetResourceValueCall")
 @Composable
-private fun McpAddServerFlowMiuix(onDismiss: () -> Unit, onSave: (AiMcpServer) -> Unit) {
+private fun McpAddServerFlowMiuix(
+    show: Boolean = true,
+    onDismiss: () -> Unit,
+    onSave: (AiMcpServer) -> Unit,
+) {
     var mode by remember { mutableStateOf(McpAddServerMode.Choose) }
     var prefill by remember { mutableStateOf<AiMcpServer?>(null) }
     var importText by remember { mutableStateOf("") }
     var importFailed by remember { mutableStateOf(false) }
     val context = LocalContext.current
 
-    when (mode) {
-        McpAddServerMode.Choose -> McpAddChoiceDialogMiuix(
-            onDismiss = onDismiss,
-            onImport = { mode = McpAddServerMode.Import },
-            onForm = {
-                prefill = null
-                mode = McpAddServerMode.Form
-            },
-        )
+    LaunchedEffect(show) {
+        if (show) {
+            mode = McpAddServerMode.Choose
+            prefill = null
+            importText = ""
+            importFailed = false
+        }
+    }
 
-        McpAddServerMode.Import -> McpImportDialogMiuix(
-            text = importText,
-            failed = importFailed,
-            onTextChange = { importText = it; importFailed = false },
-            onDismiss = { mode = McpAddServerMode.Choose },
-            onConfirm = { dismissAfter ->
-                val imported = importMcpServers(importText)
-                if (imported == null) {
-                    importFailed = true
-                } else {
-                    if (imported.skipped.isNotEmpty()) {
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.ai_mcp_import_skipped, imported.skipped.size),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+    McpAddChoiceDialogMiuix(
+        show = show && mode == McpAddServerMode.Choose,
+        onDismiss = onDismiss,
+        onImport = { mode = McpAddServerMode.Import },
+        onForm = {
+            prefill = null
+            mode = McpAddServerMode.Form
+        },
+    )
+
+    McpImportDialogMiuix(
+        show = show && mode == McpAddServerMode.Import,
+        text = importText,
+        failed = importFailed,
+        onTextChange = { importText = it; importFailed = false },
+        onDismiss = { mode = McpAddServerMode.Choose },
+        onConfirm = { dismissAfter ->
+            val imported = importMcpServers(importText)
+            if (imported == null) {
+                importFailed = true
+            } else {
+                if (imported.skipped.isNotEmpty()) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.ai_mcp_import_skipped, imported.skipped.size),
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+                if (imported.servers.size == 1) {
+                    dismissAfter {
+                        importText = ""
+                        importFailed = false
+                        prefill = imported.servers.first()
+                        mode = McpAddServerMode.Form
                     }
-                    if (imported.servers.size == 1) {
-                        dismissAfter {
-                            importText = ""
-                            importFailed = false
-                            prefill = imported.servers.first()
-                            mode = McpAddServerMode.Form
-                        }
-                    } else {
-                        dismissAfter {
-                            imported.servers.forEach(onSave)
-                            onDismiss()
-                        }
+                } else {
+                    dismissAfter {
+                        imported.servers.forEach(onSave)
+                        onDismiss()
                     }
                 }
-            },
-        )
+            }
+        },
+    )
 
-        McpAddServerMode.Form -> McpServerAddDialogMiuix(
-            prefill = prefill,
-            onDismiss = onDismiss,
-            onSave = onSave,
-        )
-    }
+    McpServerAddDialogMiuix(
+        show = show && mode == McpAddServerMode.Form,
+        prefill = prefill,
+        onDismiss = onDismiss,
+        onSave = onSave,
+    )
 }
 
 /** 新增 MCP 服务器（Miuix）：名称 → 地址 → 认证方式/密钥 → 保存。[prefill] 来自 JSON 导入。 */
 @Composable
 private fun McpServerAddDialogMiuix(
+    show: Boolean = true,
     prefill: AiMcpServer?,
     onDismiss: () -> Unit,
     onSave: (AiMcpServer) -> Unit,
@@ -1054,9 +1079,21 @@ private fun McpServerAddDialogMiuix(
 
     val urlValid = url.isBlank() || isValidMcpUrl(url)
 
+    LaunchedEffect(show, prefill) {
+        if (show) {
+            val auth = prefill?.headers?.let { detectMcpAuth(it) }
+            name = prefill?.name.orEmpty()
+            url = prefill?.url.orEmpty()
+            authMode = auth?.mode ?: McpAuthMode.Bearer
+            apiKey = auth?.key.orEmpty()
+            extraHeaders = auth?.extraHeaders.orEmpty()
+            enabled = true
+        }
+    }
+
     MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
-        show = true,
+        show = show,
         title = stringResource(R.string.ai_mcp_add),
         onDismissRequest = onDismiss,
         content = { onDismiss, dismissAfter ->

@@ -507,17 +507,18 @@ fun AiChatScreen(
         }
     }
 
-    if (!disclaimerAccepted) {
-        val onAccept = {
-            AiDisclaimer.accept(context)
-            disclaimerAccepted = true
-        }
-        val onExit = onClose
-        if (miuix) {
-            AiDisclaimerDialogMiuix(onAccept = onAccept, onExit = onExit)
-        } else {
-            AiDisclaimerDialogMaterial(onAccept = onAccept, onExit = onExit)
-        }
+    val onAcceptDisclaimer = {
+        AiDisclaimer.accept(context)
+        disclaimerAccepted = true
+    }
+    if (miuix) {
+        AiDisclaimerDialogMiuix(
+            show = !disclaimerAccepted,
+            onAccept = onAcceptDisclaimer,
+            onExit = onClose,
+        )
+    } else if (!disclaimerAccepted) {
+        AiDisclaimerDialogMaterial(onAccept = onAcceptDisclaimer, onExit = onClose)
     }
 }
 

@@ -85,14 +85,15 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
  */
 @Composable
 internal fun ModuleUploadOutcomeDialog(
+    show: Boolean = true,
     state: ModuleUploadFormState,
     onOpenStore: () -> Unit,
     onCancelSubmit: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> UploadOutcomeDialogMiuix(state, onOpenStore, onCancelSubmit, onDismiss)
-        UiMode.Material -> UploadOutcomeDialogMaterial(state, onOpenStore, onCancelSubmit, onDismiss)
+        UiMode.Miuix -> UploadOutcomeDialogMiuix(show, state, onOpenStore, onCancelSubmit, onDismiss)
+        UiMode.Material -> UploadOutcomeDialogMaterial(show, state, onOpenStore, onCancelSubmit, onDismiss)
     }
 }
 
@@ -102,6 +103,7 @@ internal fun ModuleUploadOutcomeDialog(
 
 @Composable
 private fun UploadOutcomeDialogMiuix(
+    show: Boolean,
     state: ModuleUploadFormState,
     onOpenStore: () -> Unit,
     onCancelSubmit: () -> Unit,
@@ -112,7 +114,7 @@ private fun UploadOutcomeDialogMiuix(
     val haptic = LocalHapticFeedback.current
     val maxHeight = LocalWindowInfo.current.containerDpSize.height * 0.62f
     MiuixAnimatedOverlayDialog(
-        show = true,
+        show = show,
         surface = miuixGlassDialogSurface(),
         motion = miuixGlassDialogMotion(),
         // 提交在飞时不提供关闭：只能点弹窗里的「取消本次上传」。
@@ -467,6 +469,7 @@ private fun FailureBodyMiuix(outcome: UploadOutcome.Failure) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun UploadOutcomeDialogMaterial(
+    show: Boolean,
     state: ModuleUploadFormState,
     onOpenStore: () -> Unit,
     onCancelSubmit: () -> Unit,
@@ -476,7 +479,7 @@ private fun UploadOutcomeDialogMaterial(
     val outcome = state.outcome
     val haptic = LocalHapticFeedback.current
     val maxHeight = LocalWindowInfo.current.containerDpSize.height * 0.66f
-    BasicAlertDialog(
+    if (show) BasicAlertDialog(
         onDismissRequest = { if (!inFlight) onDismiss() },
         properties = DialogProperties(
             dismissOnBackPress = !inFlight,

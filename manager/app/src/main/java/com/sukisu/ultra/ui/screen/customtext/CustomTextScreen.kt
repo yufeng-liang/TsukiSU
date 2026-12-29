@@ -34,6 +34,7 @@ import androidx.compose.material3.Text as MaterialText
 import androidx.compose.material3.TextButton as MaterialTextButton
 import com.sukisu.ultra.ui.component.material.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -140,8 +141,11 @@ fun CustomTextScreen(
         }
     }
 
-    editingKey?.let { key ->
+    var lastEditingKey by remember { mutableStateOf(editingKey) }
+    if (editingKey != null) lastEditingKey = editingKey
+    lastEditingKey?.let { key ->
         CustomTextEditDialog(
+            show = editingKey != null,
             key = key,
             initialValue = editTextValue,
             onDismiss = { editingKey = null },
@@ -156,14 +160,14 @@ fun CustomTextScreen(
         )
     }
 
-    if (showResetAllConfirm) {
-        ResetAllConfirmDialog(
-            onConfirm = {
-                viewModel.resetAllCustomTexts()
-                showResetAllConfirm = false
-            }
-        )
-    }
+    ResetAllConfirmDialog(
+        show = showResetAllConfirm,
+        onConfirm = {
+            viewModel.resetAllCustomTexts()
+            showResetAllConfirm = false
+        },
+        onDismiss = { showResetAllConfirm = false },
+    )
 }
 
 @Composable
@@ -340,6 +344,7 @@ private fun CustomTextScreenMaterial(
 
 @Composable
 private fun CustomTextEditDialog(
+    show: Boolean = true,
     key: CustomTextKey,
     initialValue: String,
     onDismiss: () -> Unit,
@@ -352,6 +357,12 @@ private fun CustomTextEditDialog(
     var text by remember(key, initialValue) { mutableStateOf(initialValue) }
     var parts by remember(key, initialValue) {
         mutableStateOf(key.splitTemplate(initialValue.ifBlank { defaultText }))
+    }
+    LaunchedEffect(show, key, initialValue) {
+        if (show) {
+            text = initialValue
+            parts = key.splitTemplate(initialValue.ifBlank { defaultText })
+        }
     }
 
     // The variable itself is never edited: the app inserts it between the two text pieces.
@@ -372,7 +383,7 @@ private fun CustomTextEditDialog(
             MiuixAnimatedOverlayDialog(
                 surface = miuixGlassDialogSurface(),
                 motion = miuixGlassDialogMotion(),
-                show = true,
+                show = show,
                 title = stringResource(R.string.custom_text_edit_title) + " - " + stringResource(key.nameRes),
                 onDismissRequest = onDismiss,
                 content = { dismiss, dismissAfter ->
@@ -437,7 +448,7 @@ private fun CustomTextEditDialog(
                 }
             )
         }
-        UiMode.Material -> {
+        UiMode.Material -> if (show) {
             AlertDialog(
                 onDismissRequest = onDismiss,
                 title = { MaterialText(stringResource(key.nameRes)) },
@@ -568,12 +579,22 @@ private fun MaterialVariableRow(arg: CustomTextArg, modifier: Modifier = Modifie
 
 @Composable
 private fun ResetAllConfirmDialog(
+    show: Boolean,
     onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
 ) {
-    val confirmDialog = rememberConfirmDialog(onConfirm = onConfirm)
-    confirmDialog.showConfirm(
-        title = stringResource(R.string.custom_text_restore_all),
-        content = stringResource(R.string.custom_text_restore_all_confirm),
-        destructive = true,
-    )
+    val confirmDialog = rememberConfirmDialog(onConfirm = onConfirm, onDismiss = onDismiss)
+    val title = stringResource(R.string.custom_text_restore_all)
+    val content = stringResource(R.string.custom_text_restore_all_confirm)
+    LaunchedEffect(show) {
+        if (show) {
+            confirmDialog.showConfirm(
+                title = title,
+                content = content,
+                destructive = true,
+            )
+        } else {
+            confirmDialog.hide()
+        }
+    }
 }

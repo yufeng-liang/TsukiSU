@@ -57,6 +57,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
  */
 @Composable
 fun ModuleUploadArchiveDialog(
+    show: Boolean = true,
     state: ModuleUploadListState,
     onKeepZipChange: (Boolean) -> Unit,
     onClearArchived: () -> Unit,
@@ -83,7 +84,7 @@ fun ModuleUploadArchiveDialog(
     if (LocalUiMode.current == UiMode.Miuix) {
         MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
         motion = miuixGlassDialogMotion(),
-            show = true,
+            show = show,
             title = stringResource(R.string.module_upload_archive_title),
             onDismissRequest = onDismissRequest,
             // 纵向留 24dp（内容区只补左右）：否则表单和底部按钮会贴住对话框上下边框。
@@ -166,7 +167,7 @@ fun ModuleUploadArchiveDialog(
                 }
             },
         )
-    } else {
+    } else if (show) {
         AlertDialog(
             onDismissRequest = onDismissRequest,
             title = { Text(stringResource(R.string.module_upload_archive_title)) },

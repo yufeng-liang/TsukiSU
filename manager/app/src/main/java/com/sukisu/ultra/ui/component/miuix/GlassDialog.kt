@@ -1,9 +1,7 @@
 package com.sukisu.ultra.ui.component.miuix
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -42,19 +40,16 @@ fun miuixGlassDialogMotion(): DialogMotion =
     if (isAppGlassDialogActive()) DialogMotion.Glass else DialogMotion.Default
 
 /**
- * 带退场动画保障的玻璃对话框容器。
+ * 玻璃对话框容器，直接透传 MIUIX 官方 [OverlayDialog] 的 `show` 时机。
  *
- * MIUIX 的 [OverlayDialog] 只有在组合仍然存活、且 `show` 从 true 变成 false 时才会播放退场动画。
- * 项目里大量弹窗写成 `if (visible) OverlayDialog(show = true, ...)`，点击外部或取消后父级状态
- * 立刻变为 false，把整个弹窗组合直接移除，退场动画来不及运行就消失了。
+ * 官方 demo 的写法是：弹窗组合常驻（不写 `if (visible) OverlayDialog(show = true, ...)`），
+ * 点击外部、系统返回、取消或确认时，同一次点击里同时把业务状态改掉、把 `show` 置为 false；
+ * [OverlayDialog] 组合仍然存活，于是会检测到 `show` 由 true 变 false 并正常播放退场动画。
  *
- * 这个封装把“请求关闭”和“真正从界面移除”拆成两步：
- * 1. [content] 收到一个 `dismiss` 回调，点击外部、返回键或取消按钮都先调用它；
- * 2. 容器先把内部的 `show` 置为 false，让 [OverlayDialog] 正常播放退场动画；
- * 3. 动画结束（`onDismissFinished`）后才调用外部 [onDismissRequest]，父级这时再移除弹窗。
- *
- * 对于一直组合、直接传 `show = state` 的调用方，外部把 show 置 false 也会照常触发退场动画，
- * 只是不再重复通知 [onDismissRequest]。
+ * 本封装只做两件事：
+ * 1. 要求调用方把弹窗常驻在组合树上，并用 `show` 显式驱动显隐（关闭时不要立刻卸载组合）；
+ * 2. 保留 `dismiss` / `dismissAfter` 回调形状：二者都会立即触发外部 [onDismissRequest]
+ *    或业务动作（不再延迟到动画结束），由调用方在同一次点击里把 `show` 置为 false。
  */
 @Composable
 fun MiuixAnimatedOverlayDialog(
@@ -81,35 +76,17 @@ fun MiuixAnimatedOverlayDialog(
     dismissOnOutsideTap: Boolean = true,
     content: @Composable (dismiss: () -> Unit, dismissAfter: (() -> Unit) -> Unit) -> Unit,
 ) {
-    var visible by remember { mutableStateOf(show) }
-    var pendingAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     val latestOnDismissRequest by rememberUpdatedState(onDismissRequest)
     val latestDismissEnabled by rememberUpdatedState(dismissEnabled)
-
-    LaunchedEffect(show) {
-        if (show) {
-            visible = true
-            pendingAction = null
-        } else {
-            visible = false
-        }
+    val dismiss: () -> Unit = remember {
+        { if (latestDismissEnabled) latestOnDismissRequest?.invoke() }
     }
-
-    val requestDismiss: ((() -> Unit)?) -> Unit = remember {
-        { action ->
-            if (latestDismissEnabled && visible) {
-                pendingAction = action ?: latestOnDismissRequest
-                visible = false
-            }
-        }
+    val dismissAfter: (() -> Unit) -> Unit = remember {
+        { action -> if (latestDismissEnabled) action() }
     }
-
-    val dismiss: () -> Unit = remember { { requestDismiss(null) } }
-
-    val dismissAfter: (() -> Unit) -> Unit = remember { { action -> requestDismiss(action) } }
 
     OverlayDialog(
-        show = visible,
+        show = show,
         modifier = modifier,
         title = title,
         titleColor = titleColor,
@@ -118,13 +95,6 @@ fun MiuixAnimatedOverlayDialog(
         backgroundColor = backgroundColor,
         enableWindowDim = enableWindowDim,
         onDismissRequest = if (onDismissRequest == null || !dismissOnOutsideTap) null else dismiss,
-        onDismissFinished = {
-            val action = pendingAction
-            if (action != null) {
-                pendingAction = null
-                action()
-            }
-        },
         outsideMargin = outsideMargin,
         insideMargin = insideMargin,
         defaultWindowInsetsPadding = defaultWindowInsetsPadding,

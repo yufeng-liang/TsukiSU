@@ -427,8 +427,11 @@ internal fun AiTurnBlockMiuix(
         }
     }
 
-    detailMessage?.let { message ->
+    var lastDetailMessage by remember { mutableStateOf(detailMessage) }
+    if (detailMessage != null) lastDetailMessage = detailMessage
+    lastDetailMessage?.let { message ->
         AiToolDetailDialogMiuix(
+            show = detailMessage != null,
             message = message,
             onDismiss = { detailMessage = null },
             onOpenArtifact = { artifact ->
@@ -457,29 +460,37 @@ internal fun AiTurnBlockMiuix(
         )
     }
 
-    pendingRiskCapability?.let { capability ->
-        val kind = capability.riskKind()
-        if (kind != null) {
-            AiRiskDialogMiuix(
-                kind = kind,
-                onConfirm = {
-                    pendingRiskCapability = null
-                    onCapabilityChange(capability, true)
-                },
-                onDismiss = { pendingRiskCapability = null },
-            )
+    var lastRiskCapability by remember { mutableStateOf(pendingRiskCapability) }
+    var lastRiskKind by remember { mutableStateOf(lastRiskCapability?.riskKind()) }
+    if (pendingRiskCapability != null) {
+        val capability = pendingRiskCapability
+        if (capability?.riskKind() != null) {
+            lastRiskCapability = capability
+            lastRiskKind = capability.riskKind()
         }
     }
-    if (pendingRootGrant) {
+    val riskCapability = lastRiskCapability
+    val riskKind = lastRiskKind
+    if (riskCapability != null && riskKind != null) {
         AiRiskDialogMiuix(
-            kind = AiRiskKind.ROOT,
+            show = pendingRiskCapability != null && pendingRiskCapability?.riskKind() != null,
+            kind = riskKind,
             onConfirm = {
-                pendingRootGrant = false
-                onGrantRoot()
+                pendingRiskCapability = null
+                onCapabilityChange(riskCapability, true)
             },
-            onDismiss = { pendingRootGrant = false },
+            onDismiss = { pendingRiskCapability = null },
         )
     }
+    AiRiskDialogMiuix(
+        show = pendingRootGrant,
+        kind = AiRiskKind.ROOT,
+        onConfirm = {
+            pendingRootGrant = false
+            onGrantRoot()
+        },
+        onDismiss = { pendingRootGrant = false },
+    )
 }
 
 private val AiChainRailWidth = 22.dp
@@ -1262,6 +1273,7 @@ private fun AiCapabilityRequestCardMiuix(
 
 @Composable
 private fun AiToolDetailDialogMiuix(
+    show: Boolean = true,
     message: AiChatMessage,
     onDismiss: () -> Unit,
     onOpenArtifact: (AiEditedFileArtifact) -> Unit,
@@ -1271,7 +1283,7 @@ private fun AiToolDetailDialogMiuix(
     val duration = rememberToolDurationMiuix(message, paused = false, clock = rememberAiElapsedClock(message.streaming))
     MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
-        show = true,
+        show = show,
         title = message.toolName ?: stringResource(R.string.ai_tool),
         onDismissRequest = onDismiss,
         content = { dismiss, dismissAfter ->

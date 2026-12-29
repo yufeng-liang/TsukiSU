@@ -47,6 +47,7 @@ import com.sukisu.ultra.ui.component.miuix.miuixGlassDialogMotion
 import top.yukonga.miuix.kmp.preference.CheckboxLocation
 import top.yukonga.miuix.kmp.preference.CheckboxPreference
 import top.yukonga.miuix.kmp.theme.MiuixTheme
+import androidx.compose.runtime.LaunchedEffect
 
 @Composable
 fun ThemeOptionsDialog(
@@ -71,8 +72,6 @@ fun ThemeOptionsDialog(
     hasDynamicHomeCard: Boolean = false,
     onUpload: ((ThemePackageOptions) -> Unit)? = null,
 ) {
-    if (!show) return
-
     var colors by rememberSaveable { mutableStateOf(true) }
     var customColors by rememberSaveable { mutableStateOf(true) }
     var imageEffects by rememberSaveable { mutableStateOf(true) }
@@ -94,6 +93,32 @@ fun ThemeOptionsDialog(
     var bottomBarIcons by rememberSaveable { mutableStateOf(true) }
     var dynamicWallpaper by rememberSaveable { mutableStateOf(true) }
     var dynamicHomeCard by rememberSaveable { mutableStateOf(true) }
+
+    LaunchedEffect(show) {
+        if (show) {
+            colors = true
+            customColors = true
+            imageEffects = true
+            backgroundImage = true
+            backgroundAppearance = true
+            homeCardImage = true
+            stickers = true
+            homeCardDisplay = true
+            appIcon = true
+            customTexts = true
+            customTextHome = true
+            customTextPageMain = true
+            customTextPageFeature = true
+            customTextSettings = true
+            interfaceMode = true
+            interfaceSwitches = true
+            interactionBehavior = true
+            moduleDisplay = true
+            bottomBarIcons = true
+            dynamicWallpaper = true
+            dynamicHomeCard = true
+        }
+    }
 
     val selectedTextGroups = buildSet {
         if (customTextHome) add(CustomTextGroup.HOME)
@@ -136,7 +161,7 @@ fun ThemeOptionsDialog(
         UiMode.Miuix -> {
             MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
             motion = miuixGlassDialogMotion(),
-                show = true,
+                show = show,
                 title = title,
                 summary = message,
                 onDismissRequest = onDismissRequest,
@@ -346,7 +371,7 @@ fun ThemeOptionsDialog(
             )
         }
         UiMode.Material -> MaterialExpressivePalette {
-            ExpressiveDialog(
+            if (show) ExpressiveDialog(
                 onDismissRequest = onDismissRequest,
                 title = { MaterialText(title) },
                 text = {

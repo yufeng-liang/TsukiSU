@@ -59,6 +59,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
 import top.yukonga.miuix.kmp.utils.overScrollVertical
 import top.yukonga.miuix.kmp.utils.scrollEndHaptic
 import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
+import androidx.compose.runtime.LaunchedEffect
 
 @Composable
 fun UmountManagerMiuix(
@@ -192,8 +193,9 @@ fun UmountManagerMiuix(
             }
         }
 
-        if (state.showAddDialog) {
+        run {
             AddUmountPathDialogMiuix(
+                show = state.showAddDialog,
                 onDismiss = actions.onDismissAddDialog,
                 onConfirm = actions.onAddPath
             )
@@ -258,21 +260,24 @@ private fun UmountPathCardMiuix(
 
 @Composable
 private fun AddUmountPathDialogMiuix(
+    show: Boolean,
     onDismiss: () -> Unit,
     onConfirm: (String, Int) -> Unit
 ) {
     var path by rememberSaveable { mutableStateOf("") }
     var flags by rememberSaveable { mutableStateOf("0") }
-    val showDialog = remember { mutableStateOf(true) }
+    LaunchedEffect(show) {
+        if (show) {
+            path = ""
+            flags = "0"
+        }
+    }
 
     MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
-        show = showDialog.value,
+        show = show,
         title = stringResource(R.string.add_umount_path),
-        onDismissRequest = {
-            showDialog.value = false
-            onDismiss()
-        },
+        onDismissRequest = onDismiss,
         content = { dismiss, dismissAfter ->
             Column {
                 AppFloatingTextField(
@@ -321,10 +326,8 @@ private fun AddUmountPathDialogMiuix(
                         text = stringResource(android.R.string.ok),
                         onClick = {
                             val flagsInt = flags.toIntOrNull() ?: 0
-                            dismissAfter {
-                                showDialog.value = false
-                                onConfirm(path, flagsInt)
-                            }
+                            onConfirm(path, flagsInt)
+                            dismiss()
                         },
                         enabled = path.isNotBlank(),
                         modifier = Modifier.weight(1f),

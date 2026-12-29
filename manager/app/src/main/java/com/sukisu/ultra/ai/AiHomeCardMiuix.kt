@@ -686,10 +686,10 @@ internal fun AiConfigEditorMiuix(
             style = MiuixTheme.textStyles.footnote1,
             color = colorScheme.onSurfaceVariantSummary,
         )
-        if (promptExpanded) {
+        run {
             MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
             motion = aiGlassDialogMotion(),
-                show = true,
+                show = promptExpanded,
                 title = stringResource(R.string.ai_system_prompt),
                 onDismissRequest = { promptExpanded = false },
                 content = { dismiss, dismissAfter ->
@@ -943,8 +943,9 @@ internal fun AiConfigEditorMiuix(
         }
     }
 
-    if (showProviderEditor) {
+    run {
         AiProviderEditDialogMiuix(
+            show = showProviderEditor,
             provider = editingProvider,
             suggestedName = editingProvider?.name?.ifBlank { null } ?: uniqueNewProviderName(),
             onDismiss = { showProviderEditor = false },
@@ -959,10 +960,12 @@ internal fun AiConfigEditorMiuix(
         )
     }
 
-    providerPendingDelete?.let { provider ->
+    var lastProviderPendingDelete by remember { mutableStateOf(providerPendingDelete) }
+    if (providerPendingDelete != null) lastProviderPendingDelete = providerPendingDelete
+    lastProviderPendingDelete?.let { provider ->
         MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
         motion = aiGlassDialogMotion(),
-            show = true,
+            show = providerPendingDelete != null,
             title = stringResource(R.string.ai_provider_delete_title),
             onDismissRequest = { providerPendingDelete = null },
             content = { dismiss, dismissAfter ->
@@ -1002,11 +1005,15 @@ internal fun AiConfigEditorMiuix(
         )
     }
 
-    pickerTarget?.let { target ->
+    var lastPickerTarget by remember { mutableStateOf(pickerTarget) }
+    if (pickerTarget != null) lastPickerTarget = pickerTarget
+    lastPickerTarget?.let { target ->
         // 打开下拉就自动拉一次模型列表，用户不用再找获取按钮。
-        LaunchedEffect(target, currentProvider?.id) {
-            // 统一走设置页的带缓存拉取，不再单独打一次接口。
-            onFetchModels(false)
+        if (pickerTarget != null) {
+            LaunchedEffect(target, currentProvider?.id) {
+                // 统一走设置页的带缓存拉取，不再单独打一次接口。
+                onFetchModels(false)
+            }
         }
         val pickerOptions = when (target) {
             MiuixModelPickerTarget.Main -> textModels
@@ -1019,6 +1026,7 @@ internal fun AiConfigEditorMiuix(
             MiuixModelPickerTarget.Title -> draft.fastModel
         }
         AiModelPickerDialogMiuix(
+            show = pickerTarget != null,
             title = stringResource(
                 when (target) {
                     MiuixModelPickerTarget.Main -> R.string.ai_main_model
@@ -1058,10 +1066,17 @@ internal fun AiConfigEditorMiuix(
         )
     }
 
-    pendingRiskKind?.let { kind ->
+    var lastRiskKind by remember { mutableStateOf(pendingRiskKind) }
+    var lastRiskPhrase by remember { mutableStateOf(pendingRiskPhrase) }
+    if (pendingRiskKind != null) {
+        lastRiskKind = pendingRiskKind
+        lastRiskPhrase = pendingRiskPhrase
+    }
+    lastRiskKind?.let { kind ->
         AiRiskDialogMiuix(
+            show = pendingRiskKind != null,
             kind = kind,
-            phrase = pendingRiskPhrase,
+            phrase = lastRiskPhrase,
             onConfirm = {
                 pendingRiskAction?.invoke()
                 pendingRiskKind = null
@@ -1278,6 +1293,7 @@ private enum class MiuixModelPickerTarget { Main, Image, Title }
 
 @Composable
 private fun AiModelPickerDialogMiuix(
+    show: Boolean = true,
     title: String,
     options: List<AiModelInfo>,
     selectedId: String,
@@ -1291,7 +1307,7 @@ private fun AiModelPickerDialogMiuix(
     val haptics = rememberAiHaptics()
     MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
-        show = true,
+        show = show,
         // 标题自己画：右侧预留固定宽度的转圈槽位，加载结束只隐藏图标，标题位置不跳。
         title = null,
         onDismissRequest = onDismiss,

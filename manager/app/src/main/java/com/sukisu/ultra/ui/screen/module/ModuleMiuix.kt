@@ -822,15 +822,19 @@ fun ModulePagerMiuix(
         }
     }
     // 模块信息弹窗：长按模块卡片打开（横幅可编辑）
-    infoModuleId?.let { id ->
-        (uiState.moduleList + uiState.searchResults).firstOrNull { it.id == id }?.let { infoModule ->
-            ModuleInfoDialogMiuix(
-                module = infoModule,
-                updateInfo = uiState.updateInfo[infoModule.id],
-                onDismiss = { infoModuleId = null },
-                onBannerChanged = { actions.onRefresh() },
-            )
-        }
+    val infoDialogModule = infoModuleId?.let { id ->
+        (uiState.moduleList + uiState.searchResults).firstOrNull { it.id == id }
+    }
+    var lastInfoDialogModule by remember { mutableStateOf(infoDialogModule) }
+    if (infoDialogModule != null) lastInfoDialogModule = infoDialogModule
+    lastInfoDialogModule?.let { infoModule ->
+        ModuleInfoDialogMiuix(
+            show = infoDialogModule != null,
+            module = infoModule,
+            updateInfo = uiState.updateInfo[infoModule.id],
+            onDismiss = { infoModuleId = null },
+            onBannerChanged = { actions.onRefresh() },
+        )
     }
 
     ModuleShortcutDialog(

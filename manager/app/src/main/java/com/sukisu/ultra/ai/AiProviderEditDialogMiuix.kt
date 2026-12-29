@@ -37,6 +37,7 @@ import top.yukonga.miuix.kmp.basic.TextButton
 import top.yukonga.miuix.kmp.overlay.OverlayDialog
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import androidx.compose.runtime.LaunchedEffect
 
 /**
  * Miuix 版新增/编辑提供商弹窗。
@@ -46,6 +47,7 @@ import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
  */
 @Composable
 internal fun AiProviderEditDialogMiuix(
+    show: Boolean = true,
     provider: AiProvider?,
     suggestedName: String,
     onDismiss: () -> Unit,
@@ -62,15 +64,25 @@ internal fun AiProviderEditDialogMiuix(
     var showKey by remember { mutableStateOf(false) }
     // 删除是不可撤销的破坏性操作（删空还会清掉旧的单配置字段），必须二次确认。
     var confirmingDelete by remember(provider?.id) { mutableStateOf(false) }
+    LaunchedEffect(show, provider?.id) {
+        if (show) {
+            name = provider?.name.orEmpty()
+            format = provider?.format ?: AiProviderFormat.AUTO
+            endpoint = provider?.endpoint.orEmpty()
+            apiKey = provider?.apiKey.orEmpty()
+            showKey = false
+            confirmingDelete = false
+        }
+    }
     val haptics = rememberAiHaptics()
     val endpointValid = endpoint.isNotBlank() && isEndpointUrlAllowed(endpoint)
 
     val editable = provider
-    if (confirmingDelete && editable != null && onDelete != null) {
+    if (editable != null && onDelete != null) {
         MiuixAnimatedOverlayDialog(
             surface = aiGlassDialogSurface(),
             motion = aiGlassDialogMotion(),
-            show = true,
+            show = show && confirmingDelete,
             title = stringResource(R.string.ai_provider_delete_title),
             onDismissRequest = { confirmingDelete = false },
             content = { dismiss, dismissAfter ->
@@ -109,12 +121,11 @@ internal fun AiProviderEditDialogMiuix(
                 }
             },
         )
-        return
     }
 
     MiuixAnimatedOverlayDialog(surface = aiGlassDialogSurface(), 
     motion = aiGlassDialogMotion(),
-        show = true,
+        show = show && !confirmingDelete,
         title = stringResource(
             if (provider == null) R.string.ai_provider_add_title else R.string.ai_provider_edit_title
         ),

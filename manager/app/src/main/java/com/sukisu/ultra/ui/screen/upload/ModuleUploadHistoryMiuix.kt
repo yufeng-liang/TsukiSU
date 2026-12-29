@@ -292,11 +292,20 @@ fun ModuleUploadHistoryMiuix(
     }
 
     // 进度弹层：只在 ViewModel 说「开着」时出现。关掉即停轮询（那边看 progressDialogIds）。
+    var lastDialogVersions by remember { mutableStateOf(dialogVersions) }
+    var lastProgressLoading by remember { mutableStateOf(progressLoading) }
+    var lastProgressError by remember { mutableStateOf(progressError) }
     if (progressDialogIds != null) {
+        lastDialogVersions = dialogVersions
+        lastProgressLoading = progressLoading
+        lastProgressError = progressError
+    }
+    run {
         UploadProgressDialogMiuix(
-            versions = dialogVersions,
-            loading = progressLoading,
-            error = progressError,
+            show = progressDialogIds != null,
+            versions = lastDialogVersions,
+            loading = lastProgressLoading,
+            error = lastProgressError,
             onRetry = onRefreshProgress,
             onDismiss = onCloseProgress,
             onOpenPr = { url -> runCatching { uriHandler.openUri(url) } },

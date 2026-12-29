@@ -134,7 +134,11 @@ fun ModuleUploadHistoryScreen(viewModel: ModuleUploadViewModel = viewModel()) {
         )
     }
 
-    uploadNotice?.let { ModuleUploadNoticeDialog(notice = it, onDismiss = viewModel::dismissNotice) }
+    ModuleUploadNoticeDialog(
+        show = uploadNotice != null,
+        notice = uploadNotice,
+        onDismiss = viewModel::dismissNotice,
+    )
 }
 
 /**

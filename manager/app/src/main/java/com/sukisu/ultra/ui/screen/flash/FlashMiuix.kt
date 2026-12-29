@@ -88,12 +88,11 @@ fun FlashScreenMiuix(
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
     val barColor = if (blurActive || hasCustomBackground) Color.Transparent else colorScheme.surface
 
-    if (state.showJailbreakWarning) {
-        JailbreakFlashWarningDialog(
-            onConfirm = actions.onConfirmJailbreakWarning,
-            onDismiss = actions.onDismissJailbreakWarning,
-        )
-    }
+    JailbreakFlashWarningDialog(
+        show = state.showJailbreakWarning,
+        onConfirm = actions.onConfirmJailbreakWarning,
+        onDismiss = actions.onDismissJailbreakWarning,
+    )
 
     AppScaffold(
         topBar = {

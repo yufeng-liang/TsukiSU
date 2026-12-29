@@ -224,6 +224,7 @@ internal fun UploadProgressActionsMiuix(
  */
 @Composable
 internal fun UploadProgressDialogMiuix(
+    show: Boolean = true,
     versions: List<ProgressVersion>,
     loading: Boolean,
     error: String?,
@@ -235,7 +236,7 @@ internal fun UploadProgressDialogMiuix(
     val haptic = LocalHapticFeedback.current
     MiuixAnimatedOverlayDialog(surface = miuixGlassDialogSurface(), 
     motion = miuixGlassDialogMotion(),
-        show = true,
+        show = show,
         // 不传 title：库签名是 title: String? = null，为 null 时压根不画标题行（传 "" 才会画一行空标题）。
         // 标题行自绘在内容顶部，「标题 + 右边转圈」才能同一行，也不会有空标题行白占 24dp。
         onDismissRequest = onDismiss,
