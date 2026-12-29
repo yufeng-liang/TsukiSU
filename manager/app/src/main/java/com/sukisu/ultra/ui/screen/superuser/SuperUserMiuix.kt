@@ -493,7 +493,7 @@ fun SuperUserPagerMiuix(
                     item {
                         Spacer(Modifier.height(6.dp))
                     }
-                    if (uiState.searchResults.isEmpty()) {
+                    if (uiState.searchResults.isEmpty() && uiState.searchStatus.searchText.isNotEmpty()) {
                         item(key = "search_empty") {
                             SearchEmptyHintMiuix(
                                 text = stringResource(

@@ -556,16 +556,18 @@ fun ModulePagerMaterial(
                         uiState.searchStatus.searchText,
                     ) { latestSearchResults.value }
                     if (uiState.searchResults.isEmpty()) {
-                        Box(
-                            modifier = Modifier.fillMaxSize(),
-                            contentAlignment = Alignment.TopCenter,
-                        ) {
-                            SearchEmptyHintMaterial(
-                                text = stringResource(
-                                    R.string.search_no_results,
-                                    uiState.searchStatus.searchText,
-                                ),
-                            )
+                        if (uiState.searchStatus.searchText.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.TopCenter,
+                            ) {
+                                SearchEmptyHintMaterial(
+                                    text = stringResource(
+                                        R.string.search_no_results,
+                                        uiState.searchStatus.searchText,
+                                    ),
+                                )
+                            }
                         }
                     } else {
                         ModuleList(

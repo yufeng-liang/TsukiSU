@@ -377,13 +377,15 @@ fun SuperUserPagerMaterial(
                         ),
                     ) {
                         if (uiState.searchResults.isEmpty()) {
-                            item(key = "search_empty") {
-                                SearchEmptyHintMaterial(
-                                    text = stringResource(
-                                        R.string.search_no_results,
-                                        uiState.searchStatus.searchText,
-                                    ),
-                                )
+                            if (uiState.searchStatus.searchText.isNotEmpty()) {
+                                item(key = "search_empty") {
+                                    SearchEmptyHintMaterial(
+                                        text = stringResource(
+                                            R.string.search_no_results,
+                                            uiState.searchStatus.searchText,
+                                        ),
+                                    )
+                                }
                             }
                         } else {
                             itemsIndexed(uiState.searchResults, key = { _, item -> item.uid }) { index, group ->
