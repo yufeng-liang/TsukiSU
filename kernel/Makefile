@@ -3,7 +3,22 @@ MDIR := $(realpath $(dir $(abspath $(lastword $(MAKEFILE_LIST)))))
 ODIR := $(MDIR)
 KMI := $(notdir $(patsubst %/,%,$(KDIR)))
 
+# Linux 6.13 added MO= for a separate module output directory. Prefer the
+# release recorded by the prepared kernel tree; if it is missing or cannot be
+# parsed, preserve the historical KMI-based selection as the fallback.
+KERNEL_RELEASE_FILE := $(KDIR)/include/config/kernel.release
+KERNEL_RELEASE := $(shell cat $(KERNEL_RELEASE_FILE) 2>/dev/null)
+KERNEL_HAS_MO := $(shell awk -F. 'NR == 1 { gsub(/\r/, "", $$2); if ($$1 ~ /^[0-9]+$$/ && $$2 ~ /^[0-9]+$$/) { if ($$1 > 6 || ($$1 == 6 && $$2 >= 13)) print "1"; else print "0" } else { print "unknown" }; exit }' "$(KERNEL_RELEASE_FILE)" 2>/dev/null)
+
+ifeq ($(filter 0 1,$(KERNEL_HAS_MO)),)
 ifeq ($(KMI),android17-6.18)
+KERNEL_HAS_MO := 1
+else
+KERNEL_HAS_MO := 0
+endif
+endif
+
+ifeq ($(KERNEL_HAS_MO),1)
 KBUILD_ARGS := M=$(MDIR) MO=$(ODIR)
 else
 KBUILD_ARGS := M=$(ODIR) src=$(MDIR)
@@ -13,6 +28,8 @@ $(info -- KDIR: $(KDIR))
 $(info -- MDIR: $(MDIR))
 $(info -- OUTPUT DIR: $(ODIR))
 $(info -- KMI: $(KMI))
+$(info -- KERNEL RELEASE: $(KERNEL_RELEASE))
+$(info -- KERNEL HAS MO: $(KERNEL_HAS_MO))
 $(info -- KBUILD_ARGS: $(KBUILD_ARGS))
 
 .PHONY: all compdb clean format check-format
