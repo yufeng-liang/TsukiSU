@@ -82,74 +82,68 @@ suspend fun download(
     val origins = listOfNotNull(url, altUrl?.takeIf { it.isNotBlank() && it != url })
     val (candidates, proxies) = expandCandidates(origins)
 
-    var lastState: DownloadManager.DownloadState? = null
-    for ((index, candidate) in candidates.withIndex()) {
-        val downloadId = DownloadManager.enqueue(
-            context = ksuApp,
-            url = candidate,
-            fileName = fileName,
-            onCompleted = onDownloaded,
-            expected = expected,
-            resumeKey = buildString {
-                append("download|").append(fileName)
-                origins.forEach { append('|').append(it) }
-            },
-            proxyBase = ProxyUrl.entryOf(candidate, proxies)?.baseUrl,
-            // 只有最后一个候选才弹失败通知：串行撞 4 个代理、每个都弹一条，等于把用户埋掉。
-            notifyOnFailure = index == candidates.lastIndex,
-            maxBytes = maxBytes,
-        )
-        // 把真实的下载 id 交出去：调用方取消任务时要靠它去撤 DownloadService 里的下载，
-        // 否则协程停了、文件还在后台下完，最后还弹一条「下载完成」。
-        if (downloadId >= 0) onEnqueued(downloadId)
-        // 服务没起来（-1）：换下一个候选，别空等一个永远不会出现的状态。
-        if (downloadId < 0) continue
-
-        val state = withTimeoutOrNull(timeoutMs ?: downloadWaitTimeoutMs(expected)) {
-            DownloadManager.downloads
-                .onEach { map -> map[downloadId]?.let { onProgress(it.progress) } }
-                .first { map ->
-                    val status = map[downloadId]?.status
-                    status == DownloadManager.Status.COMPLETED ||
-                        status == DownloadManager.Status.FAILED
-                }[downloadId]
-        }
-
-        if (state == null) {
-            // 服务被杀 / 再也不会回调：主动取消这一条，别让它继续占着通知栏和网络。
-            DownloadService.cancel(ksuApp, downloadId)
-            Log.w("Downloader", "download timed out for $candidate")
-            continue
-        }
-
-        // 只有「确实是代理包出来的」候选才计入代理健康度，直连不写粘性记忆。
-        val proxied = ProxyUrl.entryOf(candidate, proxies)
-        if (state.status == DownloadManager.Status.COMPLETED) {
-            // 速度用于判断下次还要不要粘在这个代理上；拿不到字节/耗时就是 0。
-            proxied?.let { ProxyRuntime.prefs.recordSuccess(it, state.speedBytesPerSec) }
-            return
-        }
-        lastState = state
-        // 被本地闸门当场拒掉的地址（校验型下载不认某个代理）不代表代理不可用，不能记黑账。
-        val rejectedBeforeNetwork =
-            state.verificationFailure == DownloadVerificationException.Reason.URL_NOT_ALLOWED
-        if (!rejectedBeforeNetwork) {
-            proxied?.let { ProxyRuntime.prefs.recordFailure(it.id) }
-        }
-        if (index < candidates.lastIndex) {
-            Log.w("Downloader", "download failed for $candidate, retrying ${candidates[index + 1]}")
-        }
-    }
-
-    val failed = lastState
-    if (failed != null) {
-        withContext(Dispatchers.Main) { onFailed(failed) }
+    val proxyBases = candidates.map { ProxyUrl.entryOf(it, proxies)?.baseUrl }
+    val entryIds = candidates.map { ProxyUrl.entryOf(it, proxies)?.id }
+    // 整条候选链一次交给服务层：由分片下载引擎在链内完成断点续传、失败重试与低速自动换线，
+    // 不再由调用方串行 enqueue 多个候选、每个候选都起一次前台服务与通知。
+    val downloadId = DownloadManager.enqueue(
+        context = ksuApp,
+        url = candidates.first(),
+        fileName = fileName,
+        onCompleted = onDownloaded,
+        expected = expected,
+        resumeKey = buildString {
+            append("download|").append(fileName)
+            origins.forEach { append('|').append(it) }
+        },
+        proxyBase = proxyBases.firstOrNull(),
+        notifyOnFailure = true,
+        maxBytes = maxBytes,
+        candidates = candidates,
+        candidateProxyBases = proxyBases,
+        candidateEntryIds = entryIds,
+    )
+    if (downloadId >= 0) {
+        onEnqueued(downloadId)
     } else {
-        // 全部候选在等待窗口内超时、服务也没给终态：不能静默复位，页面要能提示「超时请重试」。
         withContext(Dispatchers.Main) { onTimeout() }
+        return
     }
-}
 
+    val state = withTimeoutOrNull(timeoutMs ?: downloadWaitTimeoutMs(expected)) {
+        DownloadManager.downloads
+            .onEach { map -> map[downloadId]?.let { onProgress(it.progress) } }
+            .first { map ->
+                val status = map[downloadId]?.status
+                status == DownloadManager.Status.COMPLETED ||
+                    status == DownloadManager.Status.FAILED
+            }[downloadId]
+    }
+
+    if (state == null) {
+        // 服务被杀 / 再也不会回调：主动取消这一条，别让它继续占着通知栏和网络。
+        DownloadService.cancel(ksuApp, downloadId)
+        Log.w("Downloader", "download timed out for $downloadId")
+        withContext(Dispatchers.Main) { onTimeout() }
+        return
+    }
+
+    if (state.status == DownloadManager.Status.COMPLETED) {
+        val finalUrl = state.finalUrl ?: candidates.first()
+        ProxyUrl.entryOf(finalUrl, proxies)?.let { ProxyRuntime.prefs.recordSuccess(it, state.speedBytesPerSec) }
+        return
+    }
+    val failed = state
+    val rejectedBeforeNetwork =
+        failed.verificationFailure == DownloadVerificationException.Reason.URL_NOT_ALLOWED
+    if (!rejectedBeforeNetwork) {
+        candidates.forEach { candidate ->
+            ProxyUrl.entryOf(candidate, proxies)?.let { ProxyRuntime.prefs.recordFailure(it.id) }
+        }
+    }
+    Log.w("Downloader", "download failed for all ${candidates.size} candidates: ${failed.error}")
+    withContext(Dispatchers.Main) { onFailed(failed) }
+}
 /**
  * 把 [origins] 展开成按优先级排列的候选地址，并带回代理条目，便于事后记成功/失败。
  *
@@ -346,6 +340,7 @@ private fun fetchLatestRelease(url: String, viaMirror: Boolean, timeoutMs: Long)
 private fun parseLatestRelease(body: String, viaMirror: Boolean): LatestVersionInfo {
     val json = org.json.JSONObject(body)
     val changelog = json.optString("body")
+    val publishedAt = json.optString("published_at").trim()
     val assets = json.getJSONArray("assets")
     for (i in 0 until assets.length()) {
         val asset = assets.getJSONObject(i)
@@ -362,6 +357,8 @@ private fun parseLatestRelease(body: String, viaMirror: Boolean): LatestVersionI
             downloadUrl = asset.getString("browser_download_url"),
             changelog = changelog,
             sha256 = digest ?: "",
+            assetSizeBytes = asset.optLong("size", 0L),
+            publishedAt = publishedAt,
         )
     }
     if (viaMirror) Log.i("UpdateCheck", "latest: 直连不可用，已通过镜像获取")

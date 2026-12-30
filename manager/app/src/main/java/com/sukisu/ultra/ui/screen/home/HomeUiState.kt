@@ -21,6 +21,7 @@ data class HomeLoadState(
 
 enum class UpdateStage {
     DOWNLOADING,
+    PAUSED,
     VERIFYING,
     INSTALLING,
     COMPLETED,
@@ -43,11 +44,27 @@ data class UpdateProgress(
     val targetVersionCode: Long = 0L,
     /** 本次更新资产的 sha256（可为空），重试安装缓存 APK 时用于复核内容完整性。 */
     val expectedSha256: String = "",
+    /** 本次更新目标版本的更新日志快照：下载卡片点击时弹出查看。 */
+    val targetChangelog: String = "",
+    /** 当前下载线路名称（如 ghproxy.monkeyray.net 或「GitHub 直连」）。 */
+    val channelLabel: String = "",
+    /** 本次下载因低速自动切换过线路的次数。 */
+    val autoSwitched: Int = 0,
 ) {
     val isRunning: Boolean
         get() = stage == UpdateStage.DOWNLOADING ||
             stage == UpdateStage.VERIFYING ||
             stage == UpdateStage.INSTALLING
+
+    val isPaused: Boolean
+        get() = stage == UpdateStage.PAUSED
+
+    /** 下载中或已暂停：可以暂停/继续/删除。 */
+    val canPause: Boolean
+        get() = stage == UpdateStage.DOWNLOADING
+
+    val canResume: Boolean
+        get() = stage == UpdateStage.PAUSED
 
     /** Non-failed progress suppresses the matching update prompt and blocks new installs. */
     val isBlocking: Boolean

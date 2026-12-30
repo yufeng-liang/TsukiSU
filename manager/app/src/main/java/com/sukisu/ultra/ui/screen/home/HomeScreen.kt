@@ -99,6 +99,8 @@ fun HomePager(
     }
 
     var pendingInstall by rememberSaveable { mutableStateOf(false) }
+    // Android 13+ 通知权限：用于在通知栏展示下载进度（Live Update）；拒绝也不影响下载。
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     val storagePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             pendingInstall = false
@@ -107,6 +109,12 @@ fun HomePager(
     }
     val startUpdate: () -> Unit = {
         scope.launch {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
             val hasRoot = withContext(Dispatchers.IO) { rootAvailable() }
             val installsBlocked = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                 !context.packageManager.canRequestPackageInstalls()

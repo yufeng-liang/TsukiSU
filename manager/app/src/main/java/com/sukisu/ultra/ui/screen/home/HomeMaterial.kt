@@ -5,7 +5,10 @@ import androidx.compose.ui.platform.LocalConfiguration
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.background
 import com.sukisu.ultra.data.column.ColumnProgressEntry
@@ -23,6 +26,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -44,8 +48,11 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.VolunteerActivism
 import androidx.compose.material.icons.rounded.Block
+import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
@@ -76,7 +83,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.DrawScope
@@ -97,6 +106,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import coil.compose.rememberAsyncImagePainter
 import coil.request.ImageRequest
 import com.sukisu.ultra.KernelVersion
@@ -159,11 +169,15 @@ fun HomePagerMaterial(
                     actions = actions,
                 )
             }
-            // UpdateProgressCard 在没有进度时直接 return（不产生任何布局节点）；
-            // 放在无条件 item 里会留下一个 0 高度条目，让 spacedBy 多出一段空隙。
-            if (state.updateProgress != null) {
-                item(key = "updateProgress") {
-                    UpdateProgressCard(state)
+            // 发现新版与下载/校验/安装共用一个卡片槽位：同一高度、同一位置，
+            // 状态切换时不会让下方内容上下跳动；进度存在时优先展示进度卡。
+            if (state.updateProgress != null || state.showUpdateCard) {
+                item(key = "updateCard") {
+                    if (state.updateProgress != null) {
+                        UpdateProgressCard(state)
+                    } else {
+                        UpdateCard(state = state, actions = actions)
+                    }
                 }
             }
             if (state.showVersionMismatchWarning) {
@@ -172,13 +186,6 @@ fun HomePagerMaterial(
                         customText(CustomTextKey.HOME_WARN_VERSION_SPOOF),
                         onClick = actions.onOpenVersionSpoof,
                     )
-                }
-            }
-            // 和 updateProgress 同理：没有新版本时 UpdateCard 内部不产生布局节点，
-            // 无条件建 item 会留下 0 高度条目，spacedBy 把它上下都算间距，空隙翻倍。
-            if (state.showUpdateCard) {
-                item(key = "updateCard") {
-                    UpdateCard(state = state, actions = actions)
                 }
             }
             if (!state.hideHomeWarnings) {
@@ -272,29 +279,73 @@ private fun UpdateCard(
     actions: HomeActions,
 ) {
     val newVersion = state.latestVersionInfo
-    val title = stringResource(id = R.string.module_changelog)
+    val changelogTitle = stringResource(id = R.string.module_changelog)
     val updateText = stringResource(id = R.string.module_update)
+    val emptyChangelog = stringResource(id = R.string.update_progress_empty_changelog)
+    val detail = LocalContext.current.updateFoundDetailText(newVersion)
+    val updateDialog = rememberConfirmDialog(onConfirm = { actions.onReleaseUpdateClick() })
+    val containerColor = MaterialTheme.colorScheme.surfaceBright
+    val contentColor = contentColorFor(containerColor)
 
-    RevealAnimatedVisibility(
-        visible = state.hasUpdate && state.showReleaseUpdatePrompt,
-        enter = fadeIn() + expandVertically(),
-        exit = shrinkVertically() + fadeOut()
+    TonalCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(HomeUpdateCardHeight),
+        containerColor = containerColor,
+        contentColor = contentColor,
+        shape = MaterialTheme.shapes.extraLarge,
+        onClick = {
+            updateDialog.showConfirm(
+                title = changelogTitle,
+                content = newVersion.changelog.ifEmpty { emptyChangelog },
+                markdown = newVersion.changelog.isNotEmpty(),
+                confirm = updateText,
+            )
+        },
     ) {
-        val updateDialog = rememberConfirmDialog(onConfirm = { actions.onReleaseUpdateClick() })
-        WarningCard(
-            message = customText(CustomTextKey.HOME_UPDATE_NEW_VERSION, newVersion.versionCode),
-            level = WarningLevel.Notice
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (newVersion.changelog.isEmpty()) {
-                actions.onReleaseUpdateClick()
-            } else {
-                updateDialog.showConfirm(
-                    title = title,
-                    content = newVersion.changelog,
-                    markdown = true,
-                    confirm = updateText
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.update_card_found_version, newVersion.versionCode),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = contentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (detail.isNotEmpty()) {
+                    Text(
+                        text = detail,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = contentColor.copy(alpha = 0.75f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.update_card_view_changelog),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Rounded.Update,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(34.dp),
+            )
         }
     }
 }
@@ -311,91 +362,264 @@ private fun UpdateProgressCard(state: HomeUiState) {
     val failed = progress.stage == UpdateStage.FAILED
     val settled = progress.stage == UpdateStage.COMPLETED ||
         progress.stage == UpdateStage.AWAITING_USER
+    val paused = progress.isPaused
+    val showsFill = progress.stage == UpdateStage.DOWNLOADING || paused
     val containerColor = when {
         failed -> MaterialTheme.colorScheme.errorContainer
         settled -> MaterialTheme.colorScheme.primaryContainer
         else -> MaterialTheme.colorScheme.surfaceBright
     }
     val contentColor = contentColorFor(containerColor)
+    val fillColor = if (paused) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
+    } else {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.20f)
+    }
+    val targetFraction = if (showsFill && progress.percent != null) {
+        (progress.percent ?: 0) / 100f
+    } else {
+        0f
+    }
+    val animatedFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        label = "UpdateCardFillMaterial",
+    )
+    val emptyChangelog = stringResource(R.string.update_progress_empty_changelog)
+    val changelogTitle = stringResource(R.string.module_changelog)
+    val closeText = stringResource(R.string.close)
+    val changelogDialog = rememberConfirmDialog()
+    val deleteTitle = stringResource(R.string.update_delete_confirm_title)
+    val deleteContent = stringResource(R.string.update_delete_confirm_content)
+    val deleteLabel = stringResource(R.string.update_action_delete)
+    val deleteDialog = rememberConfirmDialog(onConfirm = { ManagerUpdateController.delete() })
+    val openChangelog: () -> Unit = {
+        val log = progress.targetChangelog.trim()
+        changelogDialog.showConfirm(
+            title = changelogTitle,
+            content = log.ifEmpty { emptyChangelog },
+            markdown = log.isNotEmpty(),
+            confirm = closeText,
+            hideDismiss = true,
+        )
+    }
+    val hasActions = progress.canPause || progress.canResume || progress.canInstallManually || progress.canDismiss
+    val detailText = updateProgressDetail(progress)
+    val channelText = updateProgressChannelLine(progress)
 
     TonalCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(HomeUpdateCardHeight),
         containerColor = containerColor,
         contentColor = contentColor,
         shape = MaterialTheme.shapes.extraLarge,
+        onClick = openChangelog,
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        text = updateProgressTitle(progress),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                    updateProgressDetail(progress)?.let { detail ->
-                        Text(
-                            text = detail,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = contentColor.copy(alpha = 0.75f),
+                .fillMaxSize()
+                .drawBehind {
+                    val fraction = animatedFraction.coerceIn(0f, 1f)
+                    val fillWidth = size.width * fraction
+                    if (fillWidth > 0f) {
+                        drawRect(
+                            color = fillColor,
+                            size = Size(fillWidth, size.height),
                         )
-                    }
-                }
-                Icon(
-                    imageVector = when {
-                        failed -> Icons.Default.Error
-                        settled -> Icons.Default.CheckCircle
-                        else -> Icons.Default.Download
-                    },
-                    contentDescription = null,
-                )
-            }
-            when {
-                progress.stage == UpdateStage.DOWNLOADING && progress.percent != null -> {
-                    val animatedProgress by animateFloatAsState(
-                        targetValue = (progress.percent ?: 0) / 100f,
-                        label = "UpdateDownloadProgress",
-                    )
-                    LinearWavyProgressIndicator(
-                        progress = { animatedProgress },
-                        modifier = Modifier.fillMaxWidth(),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = contentColor.copy(alpha = 0.2f),
-                    )
-                }
-
-                progress.isRunning -> Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    LoadingIndicator()
-                }
-            }
-            if (progress.canInstallManually || progress.canDismiss) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (progress.canInstallManually) {
-                        Button(onClick = { ManagerUpdateController.retryInstall() }) {
-                            Text(stringResource(R.string.install))
+                        // 填充前沿向内的渐隐高光，让进度边界更有动势。
+                        if (showsFill && fraction < 1f) {
+                            val edgeWidth = 20.dp.toPx().coerceAtMost(fillWidth)
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        fillColor.copy(alpha = (fillColor.alpha * 1.7f).coerceAtMost(0.36f)),
+                                    ),
+                                    startX = fillWidth - edgeWidth,
+                                    endX = fillWidth,
+                                ),
+                                topLeft = Offset(fillWidth - edgeWidth, 0f),
+                                size = Size(edgeWidth, size.height),
+                            )
                         }
                     }
-                    if (progress.canDismiss) {
-                        IconButton(onClick = { ManagerUpdateController.dismiss() }) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = stringResource(R.string.close),
+                },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        text = updateProgressTitle(progress),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = UpdateCardActionSlotWidth + 8.dp),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Row(
+                        modifier = Modifier.matchParentSize(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(UpdateCardActionSlotWidth)
+                                .wrapContentHeight(unbounded = true, align = Alignment.Top),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                        when {
+                            failed -> Icon(Icons.Default.Error, contentDescription = null, modifier = Modifier.size(24.dp))
+                            settled -> Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
+                            showsFill && progress.percent != null -> Text(
+                                text = "${progress.percent}%",
+                                modifier = Modifier.offset(y = 1.dp),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (paused) contentColor.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
                             )
+                            progress.isRunning -> CircularProgressIndicator(
+                                modifier = Modifier.size(24.dp),
+                                color = MaterialTheme.colorScheme.primary,
+                                strokeWidth = 2.5.dp,
+                            )
+                            else -> Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(24.dp))
+                        }
+                    }
+                }
+                }
+                if (detailText != null || channelText != null || hasActions) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            detailText?.let { detail ->
+                                Text(
+                                    text = detail,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = contentColor.copy(alpha = 0.75f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            channelText?.let { channel ->
+                                Text(
+                                    text = channel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = contentColor.copy(alpha = 0.7f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (hasActions) {
+                            Row(
+                                modifier = Modifier.widthIn(min = UpdateCardActionSlotWidth),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                when {
+                                    progress.canPause -> {
+                                        IconButton(
+                                            onClick = { ManagerUpdateController.pause() },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(
+                                                painter = androidx.compose.ui.res.painterResource(R.drawable.ic_pause_24),
+                                                contentDescription = stringResource(R.string.update_action_pause),
+                                                modifier = Modifier.size(22.dp).offset(y = 3.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                deleteDialog.showConfirm(
+                                                    title = deleteTitle,
+                                                    content = deleteContent,
+                                                    confirm = deleteLabel,
+                                                    destructive = true,
+                                                )
+                                            },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = deleteLabel,
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(22.dp).offset(y = 3.dp),
+                                            )
+                                        }
+                                    }
+
+                                    progress.canResume -> {
+                                        IconButton(
+                                            onClick = { ManagerUpdateController.resume() },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Default.PlayArrow,
+                                                contentDescription = stringResource(R.string.update_action_resume),
+                                                tint = MaterialTheme.colorScheme.primary,
+                                                modifier = Modifier.size(22.dp).offset(y = 3.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                deleteDialog.showConfirm(
+                                                    title = deleteTitle,
+                                                    content = deleteContent,
+                                                    confirm = deleteLabel,
+                                                    destructive = true,
+                                                )
+                                            },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Delete,
+                                                contentDescription = deleteLabel,
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(22.dp).offset(y = 3.dp),
+                                            )
+                                        }
+                                    }
+
+                                    else -> {
+                                        if (progress.canInstallManually) {
+                                            Button(
+                                                onClick = { ManagerUpdateController.retryInstall() },
+                                                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+                                            ) {
+                                                Text(stringResource(R.string.install))
+                                            }
+                                        }
+                                        if (progress.canDismiss) {
+                                            IconButton(
+                                                onClick = { ManagerUpdateController.dismiss() },
+                                                modifier = Modifier.size(40.dp),
+                                            ) {
+                                                Icon(
+                                                    Icons.Default.Close,
+                                                    contentDescription = stringResource(R.string.close),
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

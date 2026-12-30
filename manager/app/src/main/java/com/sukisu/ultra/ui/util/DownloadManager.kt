@@ -42,6 +42,8 @@ object DownloadManager {
         val elapsedMs: Long? = null,
         /** 完成/失败的时间戳，只用于清理旧记录。 */
         val finishedAt: Long? = null,
+        /** 实际成功下载所用通道的 URL（多线路切换后用于记录粘性代理）。 */
+        val finalUrl: String? = null,
     ) {
         /** 实际下载速度（字节/秒）；拿不到字节或耗时就记 0，不编数字。 */
         val speedBytesPerSec: Long
@@ -100,6 +102,12 @@ object DownloadManager {
         notifyOnFailure: Boolean = true,
         /** 本次下载允许的最大字节数，null 表示不限（有 expected 时以 expected.size 为准）。 */
         maxBytes: Long? = null,
+        /** 按优先级排好的候选地址链（原始地址/代理地址）；空表示由服务层按代理设置自动展开。 */
+        candidates: List<String>? = null,
+        /** 与 [candidates] 一一对应的代理基址（直连为 null）。 */
+        candidateProxyBases: List<String?>? = null,
+        /** 与 [candidates] 一一对应的代理条目 id（直连为 null），用于记录成功/失败记忆。 */
+        candidateEntryIds: List<String?>? = null,
     ): Int {
         // Only share an in-flight download that is verified exactly like this request.
         val existing = _downloads.value.values.find {
@@ -180,6 +188,21 @@ object DownloadManager {
             putExtra(DownloadService.EXTRA_COMPLETION_ACTION, completionAction.name)
             putExtra(DownloadService.EXTRA_PROXY_BASE, proxyBase)
             putExtra(DownloadService.EXTRA_NOTIFY_ON_FAILURE, notifyOnFailure)
+            if (!candidates.isNullOrEmpty()) {
+                putStringArrayListExtra(DownloadService.EXTRA_CANDIDATES, ArrayList(candidates))
+                putStringArrayListExtra(
+                    DownloadService.EXTRA_CANDIDATE_PROXY_BASES,
+                    ArrayList(candidateProxyBases.orEmpty().map { it ?: "" }.let { list ->
+                        if (list.size == candidates.size) list else List(candidates.size) { "" }
+                    }),
+                )
+                putStringArrayListExtra(
+                    DownloadService.EXTRA_CANDIDATE_ENTRY_IDS,
+                    ArrayList(candidateEntryIds.orEmpty().map { it ?: "" }.let { list ->
+                        if (list.size == candidates.size) list else List(candidates.size) { "" }
+                    }),
+                )
+            }
         }
         // 后台启动前台服务在部分 ROM 上会被拒（后台限制 / 省电策略）。这里必须兜住：
         // 异常抛出去会让整条候选链断掉，而调用方连 downloadId 都拿不到。
@@ -200,7 +223,13 @@ object DownloadManager {
         }
     }
 
-    internal fun markCompleted(id: Int, uri: Uri, bytes: Long? = null, elapsedMs: Long? = null) {
+    internal fun markCompleted(
+        id: Int,
+        uri: Uri,
+        bytes: Long? = null,
+        elapsedMs: Long? = null,
+        finalUrl: String? = null,
+    ) {
         _downloads.update { map ->
             val state = map[id] ?: return@update map
             prune(
@@ -211,6 +240,7 @@ object DownloadManager {
                     bytes = bytes,
                     elapsedMs = elapsedMs,
                     finishedAt = System.currentTimeMillis(),
+                    finalUrl = finalUrl,
                 ))
             )
         }

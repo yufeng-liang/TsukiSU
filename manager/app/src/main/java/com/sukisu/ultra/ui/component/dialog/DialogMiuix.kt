@@ -140,13 +140,15 @@ fun ConfirmDialogMiuix(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             modifier = Modifier.padding(top = 12.dp)
                         ) {
-                            GlassDialogButtonOrFallback(
-                                text = visuals.dismiss ?: stringResource(id = android.R.string.cancel),
-                                onClick = dismissDialog,
-                                modifier = Modifier.weight(1f),
-                                role = GlassDialogButtonRole.Normal,
-                            )
-                            Spacer(Modifier.width(20.dp))
+                            if (!visuals.hideDismiss) {
+                                GlassDialogButtonOrFallback(
+                                    text = visuals.dismiss ?: stringResource(id = android.R.string.cancel),
+                                    onClick = dismissDialog,
+                                    modifier = Modifier.weight(1f),
+                                    role = GlassDialogButtonRole.Normal,
+                                )
+                                Spacer(Modifier.width(20.dp))
+                            }
                             GlassDialogButtonOrFallback(
                                 text = visuals.confirm ?: stringResource(id = android.R.string.ok),
                                 onClick = {

@@ -43,6 +43,9 @@ interface ConfirmDialogVisuals : Parcelable {
 
     /** 破坏性操作（删除 / 卸载 / 清空 / 重置）的确认按钮用警示红字。 */
     val isDestructive: Boolean get() = false
+
+    /** 只保留主按钮（如仅仅告知的更新日志/公告弹窗），不渲染取消按钮。 */
+    val hideDismiss: Boolean get() = false
 }
 
 @Parcelize
@@ -56,6 +59,7 @@ private data class ConfirmDialogVisualsImpl(
     override val isLoading: Boolean = false,
     override val isRestricted: Boolean = false,
     override val isDestructive: Boolean = false,
+    override val hideDismiss: Boolean = false,
 ) : ConfirmDialogVisuals {
     companion object {
         val Empty: ConfirmDialogVisuals = ConfirmDialogVisualsImpl("", "", isMarkdown = false, isHtml = false, confirm = null, dismiss = null)
@@ -92,6 +96,7 @@ interface ConfirmDialogHandle : DialogHandle {
         restricted: Boolean = false,
         destructive: Boolean = false,
         loading: Boolean = false,
+        hideDismiss: Boolean = false,
     )
 
     suspend fun awaitConfirm(
@@ -104,6 +109,7 @@ interface ConfirmDialogHandle : DialogHandle {
         restricted: Boolean = false,
         destructive: Boolean = false,
         loading: Boolean = false,
+        hideDismiss: Boolean = false,
     ): ConfirmResult
 }
 
@@ -274,9 +280,10 @@ private class ConfirmDialogHandleImpl(
         restricted: Boolean,
         destructive: Boolean,
         loading: Boolean,
+        hideDismiss: Boolean,
     ) {
         coroutineScope.launch {
-            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss, loading, restricted, destructive))
+            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss, loading, restricted, destructive, hideDismiss))
             show()
         }
     }
@@ -291,9 +298,10 @@ private class ConfirmDialogHandleImpl(
         restricted: Boolean,
         destructive: Boolean,
         loading: Boolean,
+        hideDismiss: Boolean,
     ): ConfirmResult {
         coroutineScope.launch {
-            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss, loading, restricted, destructive))
+            updateVisuals(ConfirmDialogVisualsImpl(title, content, markdown, html, confirm, dismiss, loading, restricted, destructive, hideDismiss))
             show()
         }
         return awaitResult()

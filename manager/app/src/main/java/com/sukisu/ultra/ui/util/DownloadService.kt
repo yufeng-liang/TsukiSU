@@ -26,9 +26,17 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.network.DownloadLimitExceededException
 import com.sukisu.ultra.data.network.ResumableDownload
+import com.sukisu.ultra.data.network.SegmentedDownload
+import com.sukisu.ultra.data.network.SegmentedDownloadRequest
+import com.sukisu.ultra.data.network.SegmentedDownloadResult
+import com.sukisu.ultra.data.proxy.GithubProxyRouter
+import com.sukisu.ultra.data.proxy.ProxyEntry
+import com.sukisu.ultra.data.proxy.ProxyMode
+import com.sukisu.ultra.data.proxy.ProxyRuntime
 import com.sukisu.ultra.data.proxy.ProxyUrl
 import com.sukisu.ultra.data.registry.DownloadVerificationException
 import com.sukisu.ultra.data.registry.ExpectedFile
@@ -96,10 +104,15 @@ class DownloadService : Service() {
         const val EXTRA_DELETE_FILE_ON_DISMISS = "deleteFileOnDismiss"
         const val EXTRA_PROXY_BASE = "proxyBase"
         const val EXTRA_NOTIFY_ON_FAILURE = "notifyOnFailure"
+        const val EXTRA_CANDIDATES = "candidates"
+        const val EXTRA_CANDIDATE_PROXY_BASES = "candidateProxyBases"
+        const val EXTRA_CANDIDATE_ENTRY_IDS = "candidateEntryIds"
 
         private const val COMPLETION_NOTIFICATION_ID_BASE = 100000
         private const val REGISTRY_DOWNLOAD_MAX_AGE_MS = 24L * 60 * 60 * 1000
         private const val UNVERIFIED_DOWNLOAD_DIR_NAME = "download_resume"
+        private const val SEGMENTED_DOWNLOAD_DIR_NAME = "segmented_downloads"
+        private const val SEGMENTED_MERGE_DIR_NAME = "segment_merge"
 
         /** 拿不到 Content-Length 时的落盘空间下限：至少留 128 MB 可用再写。 */
         private const val MIN_FALLBACK_FREE_BYTES = 128L * 1024 * 1024
@@ -163,6 +176,12 @@ class DownloadService : Service() {
                 REGISTRY_DOWNLOAD_MAX_AGE_MS,
             )
         }.onFailure { Log.w("DownloadService", "unverified resume cleanup failed", it) }
+        runCatching {
+            SegmentedDownload.cleanupStale(
+                File(cacheDir, SEGMENTED_DOWNLOAD_DIR_NAME),
+                REGISTRY_DOWNLOAD_MAX_AGE_MS,
+            )
+        }.onFailure { Log.w("DownloadService", "segmented cleanup failed", it) }
         sweepStalePendingMediaStore()
     }
 
@@ -206,10 +225,16 @@ class DownloadService : Service() {
                 val proxyBase = intent.getStringExtra(EXTRA_PROXY_BASE)
                 val notifyOnFailure = intent.getBooleanExtra(EXTRA_NOTIFY_ON_FAILURE, true)
                 val resumeKey = intent.getStringExtra(EXTRA_RESUME_KEY)
+                val extraCandidates = intent.getStringArrayListExtra(EXTRA_CANDIDATES)?.filter { it.isNotBlank() }.orEmpty()
+                val extraBases = intent.getStringArrayListExtra(EXTRA_CANDIDATE_PROXY_BASES).orEmpty()
+                val extraIds = intent.getStringArrayListExtra(EXTRA_CANDIDATE_ENTRY_IDS).orEmpty()
                 startDownload(
                     downloadId, url, fileName, mimeType, cookie, userAgent,
                     completionAction, expected, proxyBase, silentFailure = !notifyOnFailure,
                     maxBytes = maxBytes, resumeKey = resumeKey,
+                    extraCandidates = extraCandidates,
+                    extraProxyBases = extraBases,
+                    extraEntryIds = extraIds,
                 )
             }
 
@@ -306,138 +331,170 @@ class DownloadService : Service() {
         silentFailure: Boolean,
         maxBytes: Long? = null,
         resumeKey: String? = null,
+        extraCandidates: List<String> = emptyList(),
+        extraProxyBases: List<String?> = emptyList(),
+        extraEntryIds: List<String?> = emptyList(),
     ) {
         val job = serviceScope.launch(start = CoroutineStart.LAZY) {
             var pendingUri: Uri? = null
             var displayName = fileName
             var transferred = 0L
+            var finalChannelUrl: String? = null
+            var succeeded = false
             val startedAt = System.currentTimeMillis()
             try {
+                val candidates = resolveCandidates(
+                    rawUrl = url,
+                    rawProxyBase = proxyBase,
+                    extraUrls = extraCandidates,
+                    extraBases = extraProxyBases,
+                    extraIds = extraEntryIds,
+                )
+                val primary = candidates.first()
                 val uri = if (expected != null) {
-                    // 带哈希的下载：GitHub 白名单地址走流式校验；其它 https 主机落盘后补算哈希。
-                    val isGithubWhitelist = RegistryUrls.isAccelerableGithubUrl(url) ||
-                        proxiedInnerGithubUrl(url, proxyBase) != null
+                    // 带哈希的下载：GitHub 白名单地址走分片引擎（合并后校验再入库）；其它 https 主机落盘后补算哈希。
+                    val isGithubWhitelist = RegistryUrls.isAccelerableGithubUrl(primary.url) ||
+                        proxiedInnerGithubUrl(primary.url, primary.proxyBase) != null
                     if (isGithubWhitelist) {
-                        // Already stored under its final name: delete it if cancelled before completion.
-                        downloadVerified(id, url, fileName, expected, proxyBase).also {
-                            pendingUri = it
-                            transferred = expected.size
-                        }
+                        val (uri, channel) = downloadVerifiedViaEngine(id, fileName, expected, candidates)
+                        pendingUri = uri
+                        transferred = expected.size
+                        finalChannelUrl = channel
+                        uri
                     } else {
-                        if (!RegistryUrls.isHttpsUrl(url)) {
+                        if (!RegistryUrls.isHttpsUrl(primary.url)) {
                             throw DownloadVerificationException(
                                 DownloadVerificationException.Reason.URL_NOT_ALLOWED,
                                 "Download URL must be https"
                             )
                         }
-                        downloadHashVerifiedRemote(id, url, fileName, expected, proxyBase).also {
+                        downloadHashVerifiedRemote(id, primary.url, fileName, expected, primary.proxyBase).also {
                             pendingUri = it
                             transferred = expected.size
+                            finalChannelUrl = primary.url
                         }
                     }
                 } else {
                     // 未校验分支：硬性 https 闸门；代理前缀仍必须配 GitHub 内层，不能当任意转发器。
-                    if (!RegistryUrls.isHttpsUrl(url)) {
+                    if (!RegistryUrls.isHttpsUrl(primary.url)) {
                         throw DownloadVerificationException(
                             DownloadVerificationException.Reason.URL_NOT_ALLOWED,
                             "Download URL must be https"
                         )
                     }
-                    if (ProxyUrl.looksLikeProxied(url) && proxiedInnerGithubUrl(url, proxyBase) == null) {
+                    if (ProxyUrl.looksLikeProxied(primary.url) && proxiedInnerGithubUrl(primary.url, primary.proxyBase) == null) {
                         throw DownloadVerificationException(
                             DownloadVerificationException.Reason.URL_NOT_ALLOWED,
                             "Download URL not allowed"
                         )
                     }
-                    // 索引/服务端都给不出体积时，用 512 MB 硬上限兜底，避免无限流写满存储。
                     val effectiveMaxBytes = maxBytes ?: DEFAULT_MAX_BYTES
-                    var liveReporter: ProgressReporter? = null
-                    val resumePart = ResumableDownload.partFile(
-                        File(cacheDir, UNVERIFIED_DOWNLOAD_DIR_NAME),
-                        resumeKey?.takeIf { it.isNotBlank() } ?: "$url|$fileName",
-                    )
-                    val result = try {
-                        ResumableDownload.downloadToPart(
-                            client = unverifiedClient(proxyBase),
-                            partFile = resumePart,
+                    val accelerable = RegistryUrls.isAccelerableGithubUrl(primary.url) ||
+                        proxiedInnerGithubUrl(primary.url, primary.proxyBase) != null ||
+                        candidates.size > 1
+                    val needsEngine = accelerable || ProxyRuntime.prefs.segmentedDownloadEnabled()
+                    if (needsEngine) {
+                        val outcome = downloadUnverifiedViaEngine(
+                            id = id,
+                            fileName = fileName,
+                            mimeType = mimeType,
+                            candidates = candidates,
+                            resumeKey = resumeKey,
                             maxBytes = effectiveMaxBytes,
-                            requestBuilder = { Request.Builder().url(url).apply {
-                                cookie?.takeIf { it.isNotEmpty() }?.let { addHeader("Cookie", it) }
-                                userAgent?.takeIf { it.isNotEmpty() }?.let { addHeader("User-Agent", it) }
-                            }.build() },
-                            onProgress = { soFar, total ->
-                                if (total > 0L) {
-                                    val reporter = liveReporter
-                                        ?: ProgressReporter(id, fileName, total).also { liveReporter = it }
-                                    if (soFar < total) reporter.report(soFar)
-                                }
-                            },
-                            checkActive = { ensureActive() },
-                            beforeWrite = { _, remainingBytes ->
-                                // 恢复落盘前预检：先看内部缓存能否装下剩余字节（已知按 1.2 倍余量，
-                                // 未知大小给一个下限），不足就在创建/截断 `.part` 前失败。
-                                val requiredBytes = if (remainingBytes > 0L) {
-                                    (remainingBytes * 12 / 10).coerceAtLeast(remainingBytes)
-                                } else {
-                                    MIN_FALLBACK_FREE_BYTES
-                                }
-                                val free = cacheDir.usableSpace
-                                if (free < requiredBytes) {
-                                    throw IOException(
-                                        "Not enough free space for $requiredBytes bytes on ${cacheDir.absolutePath}",
-                                    )
-                                }
-                            },
-                            onCall = { activeCalls[id] = it },
-                            onNonSuccess = { code, _ -> IOException("HTTP $code") },
                         )
-                    } catch (e: DownloadLimitExceededException) {
-                        throw DownloadVerificationException(
-                            DownloadVerificationException.Reason.SIZE_MISMATCH,
-                            "Download is larger than the $effectiveMaxBytes byte limit",
+                        pendingUri = outcome.uri
+                        finalChannelUrl = outcome.finalUrl
+                        displayName = outcome.displayName
+                        transferred = outcome.bytes
+                        outcome.uri
+                    } else {
+                        // 非 GitHub 的普通直链：沿用单连接 ResumableDownload 续传。
+                        var liveReporter: ProgressReporter? = null
+                        val resumePart = ResumableDownload.partFile(
+                            File(cacheDir, UNVERIFIED_DOWNLOAD_DIR_NAME),
+                            resumeKey?.takeIf { it.isNotBlank() } ?: "$url|$fileName",
                         )
-                    }
-                    ensureActive()
-                    val downloaded = result.file
-                    val total = if (result.totalBytes > 0L) result.totalBytes else downloaded.length()
-                    // 先落到私有 `.part` 续传，完整后再写入系统下载目录；写公共目录失败时保留 `.part` 供重试。
-                    val requiredBytes = (total * 12 / 10).coerceAtLeast(total)
-                    val destination = DownloadDestination.create(
-                        this@DownloadService,
-                        fileName,
-                        mimeType,
-                        requiredBytes = requiredBytes,
-                    )
-                    pendingUri = destination.uri
-                    displayName = destination.displayName
-                    // 续传阶段已经按网络字节报过进度了；复制阶段不要新建 0% 的进度器，
-                    // 否则进度条会从网络下载的百分比突然跳回 0%。
-                    val reporter = liveReporter ?: ProgressReporter(id, displayName, total)
-                    var copied = 0L
-                    destination.openOutputStream().use { fos ->
-                        downloaded.inputStream().use { input ->
-                            val buf = ByteArray(64 * 1024)
-                            while (true) {
-                                ensureActive()
-                                val read = input.read(buf)
-                                if (read == -1) break
-                                fos.write(buf, 0, read)
-                                copied += read
-                                if (liveReporter == null) reporter.report(copied)
-                            }
-                            fos.flush()
+                        val result = try {
+                            ResumableDownload.downloadToPart(
+                                client = unverifiedClient(primary.proxyBase),
+                                partFile = resumePart,
+                                maxBytes = effectiveMaxBytes,
+                                requestBuilder = { Request.Builder().url(primary.url).apply {
+                                    cookie?.takeIf { it.isNotEmpty() }?.let { value -> this.addHeader("Cookie", value) }
+                                    userAgent?.takeIf { it.isNotEmpty() }?.let { value -> this.addHeader("User-Agent", value) }
+                                }.build() },
+                                onProgress = { soFar, total ->
+                                    if (total > 0L) {
+                                        val reporter = liveReporter
+                                            ?: ProgressReporter(id, fileName, total).also { liveReporter = it }
+                                        if (soFar < total) reporter.report(soFar)
+                                    }
+                                },
+                                checkActive = { ensureActive() },
+                                beforeWrite = { _, remainingBytes ->
+                                    val requiredBytes = if (remainingBytes > 0L) {
+                                        (remainingBytes * 12 / 10).coerceAtLeast(remainingBytes)
+                                    } else {
+                                        MIN_FALLBACK_FREE_BYTES
+                                    }
+                                    val free = cacheDir.usableSpace
+                                    if (free < requiredBytes) {
+                                        throw IOException(
+                                            "Not enough free space for $requiredBytes bytes on ${cacheDir.absolutePath}",
+                                        )
+                                    }
+                                },
+                                onCall = { activeCalls[id] = it },
+                                onNonSuccess = { code, _ -> IOException("HTTP $code") },
+                            )
+                        } catch (e: DownloadLimitExceededException) {
+                            throw DownloadVerificationException(
+                                DownloadVerificationException.Reason.SIZE_MISMATCH,
+                                "Download is larger than the $effectiveMaxBytes byte limit",
+                            )
                         }
+                        ensureActive()
+                        val downloaded = result.file
+                        val total = if (result.totalBytes > 0L) result.totalBytes else downloaded.length()
+                        val requiredBytes = (total * 12 / 10).coerceAtLeast(total)
+                        val destination = DownloadDestination.create(
+                            this@DownloadService,
+                            fileName,
+                            mimeType,
+                            requiredBytes = requiredBytes,
+                        )
+                        pendingUri = destination.uri
+                        displayName = destination.displayName
+                        val reporter = liveReporter ?: ProgressReporter(id, displayName, total)
+                        var copied = 0L
+                        destination.openOutputStream().use { fos ->
+                            downloaded.inputStream().use { input ->
+                                val buf = ByteArray(64 * 1024)
+                                while (true) {
+                                    ensureActive()
+                                    val read = input.read(buf)
+                                    if (read == -1) break
+                                    fos.write(buf, 0, read)
+                                    copied += read
+                                    if (liveReporter == null) reporter.report(copied)
+                                }
+                                fos.flush()
+                            }
+                        }
+                        ensureActive()
+                        destination.publish()
+                        transferred = copied
+                        reporter.report(total)
+                        downloaded.delete()
+                        finalChannelUrl = primary.url
+                        destination.uri
                     }
-                    ensureActive()
-                    destination.publish()
-                    transferred = copied
-                    reporter.report(total)
-                    downloaded.delete()
-                    destination.uri
                 }
                 ensureActive()
                 pendingUri = null
-                DownloadManager.markCompleted(id, uri, transferred, System.currentTimeMillis() - startedAt)
+                succeeded = true
+                recordChannelSuccess(candidates, finalChannelUrl, transferred, startedAt)
+                DownloadManager.markCompleted(id, uri, transferred, System.currentTimeMillis() - startedAt, finalChannelUrl)
 
                 notificationManager.cancel(id)
                 notificationManager.notify(
@@ -532,6 +589,245 @@ class DownloadService : Service() {
             )
         }
         return downloadToRegistryStore(id, url, fileName, expected, proxyBase, registryClient(proxyBase))
+    }
+
+    private data class DownloadCandidate(
+        val url: String,
+        val proxyBase: String?,
+        val entryId: String?,
+    )
+
+    private data class UnverifiedOutcome(
+        val uri: Uri,
+        val finalUrl: String?,
+        val displayName: String,
+        val bytes: Long,
+    )
+
+    /**
+     * 决定这次下载实际要走的候选链：调用方已经展开过就原样用；单条 GitHub 地址入队时
+     * 在这里按当前代理模式自动展开（读取测速排序最多等 2 秒，超时就按已有顺序开跑）。
+     */
+    private suspend fun resolveCandidates(
+        rawUrl: String,
+        rawProxyBase: String?,
+        extraUrls: List<String>,
+        extraBases: List<String?>,
+        extraIds: List<String?>,
+    ): List<DownloadCandidate> {
+        if (extraUrls.isNotEmpty()) {
+            return extraUrls.mapIndexed { i, u ->
+                DownloadCandidate(
+                    url = u,
+                    proxyBase = extraBases.getOrNull(i)?.takeIf { it.isNotBlank() },
+                    entryId = extraIds.getOrNull(i)?.takeIf { it.isNotBlank() },
+                )
+            }
+        }
+        val proxiedDirect = proxiedInnerGithubUrl(rawUrl, rawProxyBase) != null
+        if (!RegistryUrls.isAccelerableGithubUrl(rawUrl) && !proxiedDirect) {
+            return listOf(DownloadCandidate(rawUrl, rawProxyBase, null))
+        }
+        val proxies = runCatching { ProxyRuntime.list.load() }.getOrDefault(emptyList())
+        val mode = runCatching { ProxyRuntime.prefs.mode() }.getOrDefault(ProxyMode.AUTO)
+        if (mode == ProxyMode.OFFICIAL || proxies.isEmpty()) {
+            return listOf(DownloadCandidate(rawUrl, rawProxyBase, null))
+        }
+        val ranking = if (mode == ProxyMode.AUTO) {
+            ProxyRuntime.prober.warmRanking(rawUrl)
+            withTimeoutOrNull(2_000L) {
+                runCatching { ProxyRuntime.prober.ranking(rawUrl) }.getOrDefault(emptyList())
+            } ?: emptyList()
+        } else {
+            emptyList()
+        }
+        val urls = runCatching {
+            GithubProxyRouter.candidates(
+                rawUrl, mode, proxies,
+                ProxyRuntime.prefs.pinnedId(),
+                ProxyRuntime.prefs.lastGoodId(),
+                ranking,
+            )
+        }.getOrDefault(emptyList())
+        if (urls.isEmpty()) return listOf(DownloadCandidate(rawUrl, rawProxyBase, null))
+        return urls.map { u ->
+            ProxyUrl.entryOf(u, proxies)?.let {
+                DownloadCandidate(u, it.baseUrl, it.id)
+            } ?: DownloadCandidate(u, null, null)
+        }
+    }
+
+    private fun recordChannelSuccess(
+        candidates: List<DownloadCandidate>,
+        finalUrl: String?,
+        bytes: Long,
+        startedAt: Long,
+    ) {
+        val matched = candidates.firstOrNull { it.url == finalUrl } ?: return
+        val id = matched.entryId ?: return
+        val base = matched.proxyBase ?: return
+        val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(1L)
+        val speed = if (bytes > 0) bytes * 1000L / elapsed else 0L
+        runCatching {
+            ProxyRuntime.prefs.recordSuccess(
+                ProxyEntry(id = id, name = base.removePrefix("https://").removePrefix("http://"), baseUrl = base, builtin = false),
+                speed,
+            )
+        }
+    }
+
+    /**
+     * 统一引擎入口：分片多线程 + 断点续传 + 失败换线 + 低速自动换线。
+     */
+    private suspend fun CoroutineScope.downloadViaEngine(
+        expected: ExpectedFile?,
+        candidates: List<DownloadCandidate>,
+        taskKey: String,
+        destination: File,
+        maxBytes: Long?,
+        onProgress: (downloaded: Long, total: Long) -> Unit,
+        clientFor: (DownloadCandidate) -> OkHttpClient,
+    ): SegmentedDownloadResult {
+        val prefs = ProxyRuntime.prefs
+        val threads = if (prefs.segmentedDownloadEnabled()) prefs.segmentThreads() else 1
+        val allowAutoSwitch = runCatching { prefs.mode() } .getOrDefault(ProxyMode.AUTO) == ProxyMode.AUTO &&
+            prefs.lowSpeedAutoSwitchEnabled()
+        val byUrl = candidates.associateBy { it.url }
+        val request = SegmentedDownloadRequest(
+            taskKey = taskKey,
+            cacheDir = File(cacheDir, SEGMENTED_DOWNLOAD_DIR_NAME),
+            candidates = candidates.map { it.url },
+            destination = destination,
+            expectedSha256 = expected?.sha256,
+            maxBytes = maxBytes,
+            threads = threads,
+            maxAutoSwitches = if (allowAutoSwitch) 2 else 0,
+            onProgress = { downloaded, total, _ ->
+                if (total > 0L && downloaded < total) onProgress(downloaded, total)
+            },
+        )
+        return SegmentedDownload.download(
+            request = request,
+            clientFor = { url -> clientFor(byUrl[url] ?: candidates.first()) },
+            checkActive = { ensureActive() },
+        )
+    }
+
+    private suspend fun CoroutineScope.downloadVerifiedViaEngine(
+        id: Int,
+        fileName: String,
+        expected: ExpectedFile,
+        candidates: List<DownloadCandidate>,
+    ): Pair<Uri, String> {
+        val allowed = candidates.filter {
+            RegistryUrls.isAccelerableGithubUrl(it.url) || proxiedInnerGithubUrl(it.url, it.proxyBase) != null
+        }
+        if (allowed.isEmpty()) {
+            throw DownloadVerificationException(
+                DownloadVerificationException.Reason.URL_NOT_ALLOWED,
+                "Download URL not allowed",
+            )
+        }
+        val root = registryStoreRoot()
+        val destination = File(File(cacheDir, SEGMENTED_MERGE_DIR_NAME), "verified-$id.bin").apply {
+            parentFile?.mkdirs()
+        }
+        val reporter = ProgressReporter(id, fileName, expected.size)
+        try {
+            val result = downloadViaEngine(
+                expected = expected,
+                candidates = allowed,
+                taskKey = "registry|${expected.sha256}|${expected.size}",
+                destination = destination,
+                maxBytes = expected.size,
+                onProgress = { downloaded, _ -> reporter.report(downloaded) },
+                clientFor = { candidate -> registryClient(candidate.proxyBase) },
+            )
+            ensureActive()
+            val imported = RegistryDownloadStore.importVerified(result.file, root, expected, fileName)
+            reporter.report(expected.size)
+            return Uri.fromFile(imported) to result.finalUrl
+        } finally {
+            destination.delete()
+        }
+    }
+
+    private suspend fun CoroutineScope.downloadUnverifiedViaEngine(
+        id: Int,
+        fileName: String,
+        mimeType: String?,
+        candidates: List<DownloadCandidate>,
+        resumeKey: String?,
+        maxBytes: Long,
+    ): UnverifiedOutcome {
+        val destination = File(File(cacheDir, SEGMENTED_MERGE_DIR_NAME), "unverified-$id.bin").apply {
+            parentFile?.mkdirs()
+        }
+        val taskKey = resumeKey?.takeIf { it.isNotBlank() }
+            ?: "unverified|${candidates.first().url}|$fileName"
+        var liveReporter: ProgressReporter? = null
+        try {
+            val result = try {
+                downloadViaEngine(
+                    expected = null,
+                    candidates = candidates,
+                    taskKey = taskKey,
+                    destination = destination,
+                    maxBytes = maxBytes,
+                    onProgress = { downloaded, total ->
+                        val reporter = liveReporter
+                            ?: ProgressReporter(id, fileName, total).also { liveReporter = it }
+                        reporter.report(downloaded)
+                    },
+                    clientFor = { candidate -> unverifiedClient(candidate.proxyBase) },
+                )
+            } catch (e: DownloadLimitExceededException) {
+                throw DownloadVerificationException(
+                    DownloadVerificationException.Reason.SIZE_MISMATCH,
+                    "Download is larger than the $maxBytes byte limit",
+                )
+            }
+            ensureActive()
+            val downloaded = result.file
+            val total = if (result.totalBytes > 0L) result.totalBytes else downloaded.length()
+            val requiredBytes = (total * 12 / 10).coerceAtLeast(total)
+            val outDestination = DownloadDestination.create(
+                this@DownloadService,
+                fileName,
+                mimeType,
+                requiredBytes = requiredBytes,
+            )
+            val reporter = liveReporter ?: ProgressReporter(id, outDestination.displayName, total)
+            var copied = 0L
+            outDestination.openOutputStream().use { fos ->
+                downloaded.inputStream().use { input ->
+                    val buf = ByteArray(64 * 1024)
+                    while (true) {
+                        ensureActive()
+                        val read = input.read(buf)
+                        if (read == -1) break
+                        fos.write(buf, 0, read)
+                        copied += read
+                        if (liveReporter == null) reporter.report(copied)
+                    }
+                    fos.flush()
+                }
+            }
+            ensureActive()
+            outDestination.publish()
+            reporter.report(total)
+            return UnverifiedOutcome(
+                uri = outDestination.uri,
+                finalUrl = result.finalUrl,
+                displayName = outDestination.displayName,
+                bytes = copied,
+            )
+        } catch (e: Exception) {
+            // 写公共目录失败等：尽量清掉未发布的落盘文件，避免遗留垃圾。
+            throw e
+        } finally {
+            destination.delete()
+        }
     }
 
     /**

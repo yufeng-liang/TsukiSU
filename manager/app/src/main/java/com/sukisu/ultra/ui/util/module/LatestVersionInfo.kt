@@ -11,5 +11,9 @@ data class LatestVersionInfo(
      * 空值在下载侧是一条安全边界（见 `CiManagerUpdater.download`）：没有校验值就不允许走代理，
      * 因为代理是 TLS 终点，改包没人看得出来。
      */
-    val sha256: String = ""
+    val sha256: String = "",
+    /** 发布资产大小（字节）；GitHub release API 的 asset.size，缺失时为 0。 */
+    val assetSizeBytes: Long = 0L,
+    /** 发布资产的发布时间，GitHub release API 的 published_at（ISO 8601 字符串）。 */
+    val publishedAt: String = ""
 )

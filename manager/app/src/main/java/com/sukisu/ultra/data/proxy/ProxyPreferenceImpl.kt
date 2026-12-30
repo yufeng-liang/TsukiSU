@@ -17,6 +17,9 @@ private const val KEY_LAST_GOOD_AT = "last_good_at"
 private const val KEY_RANKING = "ranking"
 private const val KEY_RANKING_AT = "ranking_at"
 private const val KEY_RANKING_NETWORK = "ranking_network"
+private const val KEY_SEGMENTED_ENABLED = "segmented_enabled"
+private const val KEY_SEGMENT_THREADS = "segment_threads"
+private const val KEY_LOW_SPEED_SWITCH = "low_speed_switch"
 
 /**
  * 竞速排序的可信期。
@@ -133,6 +136,27 @@ class ProxyPreferenceImpl(
             .putLong(KEY_RANKING_AT, System.currentTimeMillis())
             .putString(KEY_RANKING_NETWORK, networkKey())
             .apply()
+    }
+
+    override fun segmentedDownloadEnabled(): Boolean =
+        prefs.getBoolean(KEY_SEGMENTED_ENABLED, true)
+
+    override fun setSegmentedDownloadEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_SEGMENTED_ENABLED, enabled).apply()
+    }
+
+    override fun segmentThreads(): Int =
+        prefs.getInt(KEY_SEGMENT_THREADS, 4).let { if (it in listOf(1, 2, 4, 6)) it else 4 }
+
+    override fun setSegmentThreads(threads: Int) {
+        prefs.edit().putInt(KEY_SEGMENT_THREADS, threads.coerceIn(1, 6)).apply()
+    }
+
+    override fun lowSpeedAutoSwitchEnabled(): Boolean =
+        prefs.getBoolean(KEY_LOW_SPEED_SWITCH, true)
+
+    override fun setLowSpeedAutoSwitchEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_LOW_SPEED_SWITCH, enabled).apply()
     }
 
     /** 只改顺序、不动「什么时候测的」：失败降级不该伪造出一份新鲜排序。 */

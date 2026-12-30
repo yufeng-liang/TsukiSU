@@ -325,4 +325,19 @@ interface ProxyPreference {
 
     /** 写入一次竞速结果（同时写时间戳与当时的网络指纹）。 */
     fun setRanking(order: List<String>)
+
+    /** 多线程分片下载开关（默认开）。 */
+    fun segmentedDownloadEnabled(): Boolean = true
+
+    fun setSegmentedDownloadEnabled(enabled: Boolean) {}
+
+    /** 分片并发线程数（1/2/4/6，默认 4）。 */
+    fun segmentThreads(): Int = 4
+
+    fun setSegmentThreads(threads: Int) {}
+
+    /** 连续低速时自动切换到下一条线路（仅 AUTO 模式生效，默认开）。 */
+    fun lowSpeedAutoSwitchEnabled(): Boolean = true
+
+    fun setLowSpeedAutoSwitchEnabled(enabled: Boolean) {}
 }

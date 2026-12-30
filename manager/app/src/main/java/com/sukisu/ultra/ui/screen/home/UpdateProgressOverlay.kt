@@ -1,7 +1,6 @@
 package com.sukisu.ultra.ui.screen.home
 
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -12,7 +11,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,7 +22,6 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,20 +48,26 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.basic.ButtonDefaults as MiuixButtonDefaults
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
 import top.yukonga.miuix.kmp.basic.IconButton as MiuixIconButton
-import top.yukonga.miuix.kmp.basic.LinearProgressIndicator as MiuixLinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
 import top.yukonga.miuix.kmp.basic.TextButton as MiuixTextButton
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 
 /**
- * 顶栏悬浮进度胶囊。下载、校验、安装阶段显示进度；失败或等待系统确认时
- * 保留横幅并提供「安装」重试与关闭按钮。
+ * 顶栏悬浮兜底横幅（方案 A）。
+ *
+ * 下载/校验/安装期间不显示应用内悬浮层，进度统一由通知栏（Live Update）和首页下载卡片呈现。
+ * 只有通知权限被关闭、同时出现失败或等待系统确认等需要用户手动操作的状态时，
+ * 才在顶栏保留这条横幅，提供「安装」重试与关闭入口。
  */
 @Composable
 fun UpdateProgressOverlay(modifier: Modifier = Modifier) {
     val progress by ManagerUpdateController.progress.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // 方案 A：下载中不再显示应用内悬浮横幅（改由通知栏 + 首页卡片展示）；
+    // 只有在通知权限被关闭、且出现失败/等待确认需要用户操作时，才保留顶部兜底横幅。
+    val notificationsEnabled = androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()
     RevealAnimatedVisibility(
-        visible = progress?.let { it.isRunning || it.canInstallManually } == true,
+        visible = progress?.let { it.canInstallManually && !notificationsEnabled } == true,
         enter = fadeIn() + slideInVertically { -it },
         exit = fadeOut() + slideOutVertically { -it },
         modifier = modifier,
@@ -79,11 +82,6 @@ fun UpdateProgressOverlay(modifier: Modifier = Modifier) {
 
 @Composable
 private fun MaterialUpdateProgressPill(progress: UpdateProgress) {
-    val percent = progress.percent
-    val animatedProgress by animateFloatAsState(
-        targetValue = (percent ?: 0) / 100f,
-        label = "ManagerUpdateOverlayProgress",
-    )
     Surface(
         modifier = Modifier
             .widthIn(max = 560.dp)
@@ -95,7 +93,6 @@ private fun MaterialUpdateProgressPill(progress: UpdateProgress) {
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
@@ -135,22 +132,10 @@ private fun MaterialUpdateProgressPill(progress: UpdateProgress) {
                         )
                     }
                 }
-                when {
-                    progress.canInstallManually -> {
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(onClick = { ManagerUpdateController.retryInstall() }) {
-                            Text(stringResource(R.string.install))
-                        }
-                    }
-
-                    progress.isRunning && percent != null -> {
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "$percent%",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
+                if (progress.canInstallManually) {
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(onClick = { ManagerUpdateController.retryInstall() }) {
+                        Text(stringResource(R.string.install))
                     }
                 }
                 if (progress.canDismiss) {
@@ -163,33 +148,12 @@ private fun MaterialUpdateProgressPill(progress: UpdateProgress) {
                     }
                 }
             }
-            if (progress.isRunning) {
-                if (percent != null) {
-                    LinearWavyProgressIndicator(
-                        progress = { animatedProgress },
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                } else {
-                    LinearWavyProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = MaterialTheme.colorScheme.surfaceVariant,
-                    )
-                }
-            }
         }
     }
 }
 
 @Composable
 private fun MiuixUpdateProgressPill(progress: UpdateProgress) {
-    val percent = progress.percent
-    val animatedProgress by animateFloatAsState(
-        targetValue = (percent ?: 0) / 100f,
-        label = "ManagerUpdateOverlayProgressMiuix",
-    )
     val colors = MiuixTheme.colorScheme
     AppCard(
         modifier = Modifier
@@ -201,7 +165,6 @@ private fun MiuixUpdateProgressPill(progress: UpdateProgress) {
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 MiuixIcon(
@@ -240,25 +203,13 @@ private fun MiuixUpdateProgressPill(progress: UpdateProgress) {
                         )
                     }
                 }
-                when {
-                    progress.canInstallManually -> {
-                        Spacer(Modifier.width(8.dp))
-                        MiuixTextButton(
-                            text = stringResource(R.string.install),
-                            onClick = { ManagerUpdateController.retryInstall() },
-                            colors = MiuixButtonDefaults.textButtonColorsPrimary(),
-                        )
-                    }
-
-                    progress.isRunning && percent != null -> {
-                        Spacer(Modifier.width(10.dp))
-                        MiuixText(
-                            text = "$percent%",
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.primary,
-                        )
-                    }
+                if (progress.canInstallManually) {
+                    Spacer(Modifier.width(8.dp))
+                    MiuixTextButton(
+                        text = stringResource(R.string.install),
+                        onClick = { ManagerUpdateController.retryInstall() },
+                        colors = MiuixButtonDefaults.textButtonColorsPrimary(),
+                    )
                 }
                 if (progress.canDismiss) {
                     MiuixIconButton(onClick = { ManagerUpdateController.dismiss() }) {
@@ -268,18 +219,6 @@ private fun MiuixUpdateProgressPill(progress: UpdateProgress) {
                             modifier = Modifier.size(20.dp),
                         )
                     }
-                }
-            }
-            if (progress.isRunning) {
-                if (percent != null) {
-                    MiuixLinearProgressIndicator(
-                        progress = animatedProgress,
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
-                    )
-                } else {
-                    MiuixLinearProgressIndicator(
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
-                    )
                 }
             }
         }

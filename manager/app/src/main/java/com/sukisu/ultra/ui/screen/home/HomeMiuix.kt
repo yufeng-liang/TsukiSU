@@ -16,12 +16,14 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -29,6 +31,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.LazyColumn
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
@@ -42,6 +47,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -49,6 +57,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +73,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -175,13 +185,15 @@ fun HomePagerMiuix(
                         )
                     }
                 }
-                // 与 Material 分支保持一致的区块顺序：状态卡之后紧跟自更新进度卡；
-                // 卡片内部在 updateProgress 为 null 时自动 return 隐藏，无进度时不占位置。
-                // UpdateProgressCard 在没有进度时直接 return（不产生任何布局节点）；
-                // 放在无条件 item 里会留下一个 0 高度条目，让 spacedBy 多出一段空隙。
-                if (state.updateProgress != null) {
-                    item(key = "updateProgress") {
-                        UpdateProgressCard(state = state)
+                // 发现新版与下载/校验/安装共用一个卡片槽位：同一高度、同一位置，
+                // 状态切换时不会让下方内容上下跳动；进度存在时优先展示进度卡。
+                if (state.updateProgress != null || state.showUpdateCard) {
+                    item(key = "updateCard") {
+                        if (state.updateProgress != null) {
+                            UpdateProgressCard(state = state)
+                        } else {
+                            UpdateCard(state = state, actions = actions)
+                        }
                     }
                 }
                 if (state.showVersionMismatchWarning) {
@@ -190,13 +202,6 @@ fun HomePagerMiuix(
                             customText(CustomTextKey.HOME_WARN_VERSION_SPOOF),
                             onClick = actions.onOpenVersionSpoof,
                         )
-                    }
-                }
-                // 和 updateProgress 同理：没有新版本时 UpdateCard 内部不产生布局节点，
-                // 无条件建 item 会留下 0 高度条目，spacedBy 把它上下都算间距，空隙翻倍。
-                if (state.showUpdateCard) {
-                    item(key = "updateCard") {
-                        UpdateCard(state = state, actions = actions)
                     }
                 }
                 if (!state.hideHomeWarnings) {
@@ -299,31 +304,74 @@ private fun UpdateCard(
     actions: HomeActions,
 ) {
     val newVersion = state.latestVersionInfo
-    val title = stringResource(id = R.string.module_changelog)
+    val changelogTitle = stringResource(id = R.string.module_changelog)
     val updateText = stringResource(id = R.string.module_update)
+    val emptyChangelog = stringResource(id = R.string.update_progress_empty_changelog)
+    val detail = LocalContext.current.updateFoundDetailText(newVersion)
     val updateDialog = rememberConfirmDialog(onConfirm = { actions.onReleaseUpdateClick() })
 
-    RevealAnimatedVisibility(
-        visible = state.hasUpdate && state.showReleaseUpdatePrompt,
-        enter = fadeIn() + expandVertically(),
-        exit = shrinkVertically() + fadeOut()
+    AppCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(HomeUpdateCardHeight),
+        cornerRadius = CardDefaults.CornerRadius,
+        insideMargin = PaddingValues(0.dp),
+        colors = backgroundAwareCardColors(),
+        onClick = {
+            updateDialog.showConfirm(
+                title = changelogTitle,
+                content = newVersion.changelog.ifEmpty { emptyChangelog },
+                markdown = newVersion.changelog.isNotEmpty(),
+                confirm = updateText,
+            )
+        },
+        showIndication = true,
+        pressFeedbackType = PressFeedbackType.Sink,
     ) {
-        WarningCard(
-            message = customText(CustomTextKey.HOME_UPDATE_NEW_VERSION, newVersion.versionCode),
-            level = WarningLevel.Notice,
-            onClick = {
-                if (newVersion.changelog.isEmpty()) {
-                    actions.onReleaseUpdateClick()
-                } else {
-                    updateDialog.showConfirm(
-                        title = title,
-                        content = newVersion.changelog,
-                        markdown = true,
-                        confirm = updateText
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.update_card_found_version, newVersion.versionCode),
+                    style = MiuixTheme.textStyles.body1,
+                    fontWeight = FontWeight.Medium,
+                    color = colorScheme.onSurfaceContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                if (detail.isNotEmpty()) {
+                    Text(
+                        text = detail,
+                        style = MiuixTheme.textStyles.footnote1,
+                        fontFamily = FontFamily.Monospace,
+                        color = colorScheme.onSurfaceVariantSummary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Text(
+                    text = stringResource(R.string.update_card_view_changelog),
+                    style = MiuixTheme.textStyles.footnote2,
+                    color = colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
-        )
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Update),
+                contentDescription = null,
+                tint = colorScheme.primary,
+                modifier = Modifier.size(34.dp),
+            )
+        }
     }
 }
 
@@ -339,6 +387,8 @@ private fun UpdateProgressCard(state: HomeUiState) {
     val failed = progress.stage == UpdateStage.FAILED
     val settled = progress.stage == UpdateStage.COMPLETED ||
         progress.stage == UpdateStage.AWAITING_USER
+    val paused = progress.isPaused
+    val showsFill = progress.stage == UpdateStage.DOWNLOADING || paused
     val titleColor = when {
         failed -> colorScheme.error
         settled -> colorScheme.onSecondaryContainer
@@ -362,95 +412,282 @@ private fun UpdateProgressCard(state: HomeUiState) {
 
         else -> backgroundAwareCardColors()
     }
+    val fillColor = if (paused) {
+        colorScheme.primary.copy(alpha = 0.10f)
+    } else {
+        colorScheme.primary.copy(alpha = 0.18f)
+    }
+    val targetFraction = if (showsFill && progress.percent != null) {
+        (progress.percent ?: 0) / 100f
+    } else {
+        0f
+    }
+    val animatedFraction by animateFloatAsState(
+        targetValue = targetFraction,
+        label = "UpdateCardFillMiuix",
+    )
+    val emptyChangelog = stringResource(R.string.update_progress_empty_changelog)
+    val changelogTitle = stringResource(R.string.module_changelog)
+    val closeText = stringResource(R.string.close)
+    val changelogDialog = rememberConfirmDialog()
+    val deleteTitle = stringResource(R.string.update_delete_confirm_title)
+    val deleteContent = stringResource(R.string.update_delete_confirm_content)
+    val deleteLabel = stringResource(R.string.update_action_delete)
+    val deleteDialog = rememberConfirmDialog(onConfirm = { ManagerUpdateController.delete() })
+    val openChangelog: () -> Unit = {
+        val log = progress.targetChangelog.trim()
+        changelogDialog.showConfirm(
+            title = changelogTitle,
+            content = log.ifEmpty { emptyChangelog },
+            markdown = log.isNotEmpty(),
+            confirm = closeText,
+            hideDismiss = true,
+        )
+    }
+    val hasActions = progress.canPause || progress.canResume || progress.canInstallManually || progress.canDismiss
+    val detailText = updateProgressDetail(progress)
+    val channelText = updateProgressChannelLine(progress)
 
     AppCard(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(HomeUpdateCardHeight),
+        cornerRadius = CardDefaults.CornerRadius,
+        insideMargin = PaddingValues(0.dp),
         colors = cardColors,
+        onClick = openChangelog,
+        showIndication = true,
+        pressFeedbackType = PressFeedbackType.Sink,
     ) {
-        Column(
+        Box(
             modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .fillMaxSize()
+                .drawBehind {
+                    val fraction = animatedFraction.coerceIn(0f, 1f)
+                    val fillWidth = size.width * fraction
+                    if (fillWidth > 0f) {
+                        drawRect(
+                            color = fillColor,
+                            size = Size(fillWidth, size.height),
+                        )
+                        // 填充前沿留一段向内的柔和高光，让进度边界更有速度感，而不是生硬的色块。
+                        if (showsFill && fraction < 1f) {
+                            val edgeWidth = 20.dp.toPx().coerceAtMost(fillWidth)
+                            drawRect(
+                                brush = Brush.horizontalGradient(
+                                    colors = listOf(
+                                        Color.Transparent,
+                                        fillColor.copy(alpha = (fillColor.alpha * 1.7f).coerceAtMost(0.34f)),
+                                    ),
+                                    startX = fillWidth - edgeWidth,
+                                    endX = fillWidth,
+                                ),
+                                topLeft = Offset(fillWidth - edgeWidth, 0f),
+                                size = Size(edgeWidth, size.height),
+                            )
+                        }
+                    }
+                },
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(modifier = Modifier.fillMaxWidth()) {
                     Text(
                         text = updateProgressTitle(progress),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(end = UpdateCardActionSlotWidth + 8.dp),
                         style = MiuixTheme.textStyles.body1,
                         fontWeight = FontWeight.Medium,
                         color = titleColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    updateProgressDetail(progress)?.let { detail ->
-                        Text(
-                            text = detail,
-                            style = MiuixTheme.textStyles.footnote1,
-                            fontFamily = FontFamily.Monospace,
-                            color = detailColor,
-                        )
-                    }
-                }
-                when {
-                    failed -> Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
-                        contentDescription = null,
-                        tint = colorScheme.error,
-                    )
-
-                    settled -> Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.CheckmarkWithCircleBottom),
-                        contentDescription = null,
-                        tint = if (isInDarkTheme()) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight,
-                    )
-
-                    else -> Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
-                        contentDescription = null,
-                        tint = colorScheme.primary,
-                    )
-                }
-            }
-            when {
-                progress.stage == UpdateStage.DOWNLOADING && progress.percent != null -> {
-                    val animatedProgress by animateFloatAsState(
-                        targetValue = (progress.percent ?: 0) / 100f,
-                        label = "UpdateDownloadProgress",
-                    )
-                    LinearProgressIndicator(
-                        progress = animatedProgress,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                progress.isRunning -> Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    InfiniteProgressIndicator()
-                }
-            }
-            if (progress.canInstallManually || progress.canDismiss) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (progress.canInstallManually) {
-                        TextButton(
-                            text = stringResource(R.string.install),
-                            onClick = { ManagerUpdateController.retryInstall() },
-                            colors = ButtonDefaults.textButtonColorsPrimary(),
-                        )
-                    }
-                    if (progress.canDismiss) {
-                        IconButton(onClick = { ManagerUpdateController.dismiss() }) {
-                            Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
-                                contentDescription = stringResource(R.string.close),
+                    Row(
+                        modifier = Modifier.matchParentSize(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .width(UpdateCardActionSlotWidth)
+                                .wrapContentHeight(unbounded = true, align = Alignment.Top),
+                            contentAlignment = Alignment.TopCenter,
+                        ) {
+                        when {
+                            failed -> Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
+                                contentDescription = null,
+                                tint = colorScheme.error,
+                                modifier = Modifier.size(24.dp),
                             )
+
+                            settled -> Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.CheckmarkWithCircleBottom),
+                                contentDescription = null,
+                                tint = if (isInDarkTheme()) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight,
+                                modifier = Modifier.size(24.dp),
+                            )
+
+                            showsFill && progress.percent != null -> Text(
+                                text = "${progress.percent}%",
+                                modifier = Modifier.offset(y = (-3).dp),
+                                style = MiuixTheme.textStyles.body1,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (paused) detailColor else colorScheme.primary,
+                                maxLines = 1,
+                            )
+
+                            // 校验、安装以及总量未知的下载阶段没有百分比，给一个持续转动的指示器，
+                            // 避免用户看着静态图标以为任务卡住了。
+                            progress.isRunning -> InfiniteProgressIndicator(
+                                size = 24.dp,
+                                color = colorScheme.primary,
+                            )
+
+                            else -> Icon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Download),
+                                contentDescription = null,
+                                tint = colorScheme.primary,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        }
+                    }
+                }
+                }
+                if (detailText != null || channelText != null || hasActions) {
+                    Spacer(modifier = Modifier.height(3.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            detailText?.let { detail ->
+                                Text(
+                                    text = detail,
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = detailColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            channelText?.let { channel ->
+                                Text(
+                                    text = channel,
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = detailColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.width(8.dp))
+                        if (hasActions) {
+                            Row(
+                                modifier = Modifier.widthIn(min = UpdateCardActionSlotWidth),
+                                horizontalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                when {
+                                    progress.canPause -> {
+                                        IconButton(
+                                            onClick = { ManagerUpdateController.pause() },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Pause),
+                                                contentDescription = stringResource(R.string.update_action_pause),
+                                                tint = colorScheme.onSurfaceContainer,
+                                                modifier = Modifier.size(22.dp).offset(y = 3.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                deleteDialog.showConfirm(
+                                                    title = deleteTitle,
+                                                    content = deleteContent,
+                                                    confirm = deleteLabel,
+                                                    destructive = true,
+                                                )
+                                            },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                                                contentDescription = deleteLabel,
+                                                tint = colorScheme.error,
+                                                modifier = Modifier.size(22.dp).offset(y = 3.dp),
+                                            )
+                                        }
+                                    }
+
+                                    progress.canResume -> {
+                                        IconButton(
+                                            onClick = { ManagerUpdateController.resume() },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Play),
+                                                contentDescription = stringResource(R.string.update_action_resume),
+                                                tint = colorScheme.primary,
+                                                modifier = Modifier.size(22.dp).offset(y = 3.dp),
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                deleteDialog.showConfirm(
+                                                    title = deleteTitle,
+                                                    content = deleteContent,
+                                                    confirm = deleteLabel,
+                                                    destructive = true,
+                                                )
+                                            },
+                                            modifier = Modifier.size(40.dp),
+                                        ) {
+                                            Icon(
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Delete),
+                                                contentDescription = deleteLabel,
+                                                tint = colorScheme.error,
+                                                modifier = Modifier.size(22.dp).offset(y = 3.dp),
+                                            )
+                                        }
+                                    }
+
+                                    else -> {
+                                        if (progress.canInstallManually) {
+                                            // 安装是这里唯一会跳出「查看进度」语义的关键动作，保留文字按钮，
+                                            // 暂停/继续/删除仍保持纯图标。
+                                            TextButton(
+                                                text = stringResource(R.string.install),
+                                                onClick = { ManagerUpdateController.retryInstall() },
+                                                colors = ButtonDefaults.textButtonColorsPrimary(),
+                                            )
+                                        }
+                                        if (progress.canDismiss) {
+                                            IconButton(
+                                                onClick = { ManagerUpdateController.dismiss() },
+                                                modifier = Modifier.size(40.dp),
+                                            ) {
+                                                Icon(
+                                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                                    contentDescription = stringResource(R.string.close),
+                                                    tint = detailColor,
+                                                    modifier = Modifier.size(22.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }

@@ -237,6 +237,28 @@ object RegistryDownloadStore {
         }
     }
 
+    /** 把已经校验通过的外部文件（例如分片引擎合并结果）移入 `{root}/{sha256}-{size}/{fileName}`。 */
+    @Throws(IOException::class)
+    fun importVerified(source: File, root: File, expected: ExpectedFile, fileName: String): File {
+        verifyFile(source, expected)
+        val dir = File(root, dirNameFor(expected))
+        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create $dir")
+        val target = File(dir, sanitizeFileName(fileName))
+        if (target.exists() && !target.delete()) throw IOException("Cannot replace $target")
+        if (!source.renameTo(target)) {
+            try {
+                source.inputStream().use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+                source.delete()
+            } catch (e: IOException) {
+                target.delete()
+                throw e
+            }
+        }
+        return target
+    }
+
     /**
      * 断点续传要用的固定 .part 路径。
      *

@@ -115,7 +115,7 @@ fun ConfirmDialogMaterial(
                     }
                 }
             },
-            dismissButton = if (visuals.isLoading) null else {
+            dismissButton = if (visuals.isLoading || visuals.hideDismiss) null else {
                 {
                     TextButton(
                         onClick = {

@@ -16,6 +16,9 @@ import android.util.Log
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.network.DownloadLimitExceededException
 import com.sukisu.ultra.data.network.ResumableDownload
+import com.sukisu.ultra.data.network.SegmentedChecksumException
+import com.sukisu.ultra.data.network.SegmentedDownload
+import com.sukisu.ultra.data.network.SegmentedDownloadRequest
 import com.sukisu.ultra.data.proxy.GithubProxyRouter
 import com.sukisu.ultra.data.proxy.ProxyEntry
 import com.sukisu.ultra.data.proxy.ProxyMode
@@ -31,7 +34,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import android.os.SystemClock
 import com.sukisu.ultra.BuildConfig
-import okhttp3.Request
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -63,42 +65,28 @@ class CiManagerUpdater(private val context: Context) {
     /** root 安装失败且没有“安装未知应用”权限，需要跳系统授权页。 */
     class InstallPermissionRequiredException(message: String) : IOException(message)
 
-    /**
-     * [keepApk] false installs straight from the private cache copy and never
-     * writes the APK to Downloads, so nothing is left behind after the update.
-     *
-     * The downloaded APK is kept in the private cache even when installation fails
-     * or is handed off to the system installer, so [installDownloaded] can retry
-     * the installation without downloading again.
-     *
-     * [onProgress], [onApkReady] and [onStage] are invoked on the calling (IO)
-     * thread. Progress is throttled to a few updates per second; the final
-     * callback reports 100%.
-     */
-    fun updateAndInstall(
+    /** 下载阶段结果：临时 APK 文件、归一化后的原始地址与目标 ABI。 */
+    data class DownloadOutcome(
+        val file: File,
+        val originalUrl: String,
+        val abi: String,
+        val automaticSwitches: Int,
+    )
+
+    /** 把下载好的临时 APK 校验并挪到私有缓存待安装位置；[keepApk] 时另存一份到 Downloads。 */
+    fun preparePendingApk(
+        outcome: DownloadOutcome,
         update: LatestVersionInfo,
-        keepApk: Boolean = true,
+        keepApk: Boolean,
         onStage: (Stage) -> Unit = {},
-        onProgress: (downloadedBytes: Long, totalBytes: Long, bytesPerSecond: Long) -> Unit = { _, _, _ -> },
         onApkReady: (apkPath: String) -> Unit = {},
-    ): InstallOutcome {
-        // 传进来的地址可能已经被上一跳套了代理前缀（下载链路会做候选展开）。前缀校验必须针对
-        // 还原后的原始 GitHub 地址，否则被代理包过的地址永远通不过 startsWith，更新直接判成「地址无效」。
-        // 还原不出来（代理列表加载失败/不是已知代理）时保留原样，交给下面的校验去拒绝。
-        val entries = proxyEntries()
-        val originalUrl = ProxyUrl.unwrap(update.downloadUrl, entries) ?: update.downloadUrl
-        if (!isAllowedReleaseAsset(originalUrl)) {
-            throw IOException(context.getString(R.string.ci_update_request_failed))
-        }
-        val abi = supportedAbi()
+    ): File {
+        val abi = outcome.abi
         val pending = pendingApkFile(context)
-        val apk = File.createTempFile("manager-ci-", ".apk", context.cacheDir)
+        val apk = outcome.file
         try {
             // 新一轮下载开始前先丢弃旧的待安装缓存，避免把上一版的 APK 当成本次结果。
             pending.delete()
-            // 候选通道都基于原始地址展开，所以把归一化后的地址连同 sha256 一起往下传。
-            onStage(Stage.DOWNLOADING)
-            download(update.copy(downloadUrl = originalUrl), apk, entries, onProgress)
             onStage(Stage.VERIFYING)
             if (!verifyApk(apk, abi, update.versionCode)) {
                 throw IOException(context.getString(R.string.ci_update_not_newer))
@@ -106,6 +94,7 @@ class CiManagerUpdater(private val context: Context) {
             if (!apk.renameTo(pending)) {
                 try {
                     apk.inputStream().use { input -> pending.outputStream().use { input.copyTo(it) } }
+                    apk.delete()
                 } catch (e: Exception) {
                     pending.delete()
                     throw e
@@ -116,17 +105,15 @@ class CiManagerUpdater(private val context: Context) {
             if (keepApk) {
                 try {
                     // 文件名从原始地址取：别把代理域名带进 Downloads。
-                    saveToDownloads(pending, originalUrl)
+                    saveToDownloads(pending, outcome.originalUrl)
                 } catch (e: Exception) {
                     Log.w(TAG, "Failed to keep a copy of the update APK in Downloads", e)
                 }
             }
-            onStage(Stage.INSTALLING)
-            val outcome = installPrepared(pending)
-            if (outcome == InstallOutcome.INSTALLED) pending.delete()
-            return outcome
-        } finally {
+            return pending
+        } catch (e: Throwable) {
             apk.delete()
+            throw e
         }
     }
 
@@ -249,36 +236,44 @@ class CiManagerUpdater(private val context: Context) {
         }
     }
 
+    /** 把传入地址还原成原始 GitHub 下载地址（剥掉上一跳可能套上的代理前缀）。 */
+    fun normalizedOriginalUrl(update: LatestVersionInfo): String {
+        val entries = proxyEntries()
+        return ProxyUrl.unwrap(update.downloadUrl, entries) ?: update.downloadUrl
+    }
+
     /**
-     * 下载 [update] 到 [destination]：按路由展开候选通道、逐个尝试，并按 [LatestVersionInfo.sha256]
-     * 校验内容。
+     * 可暂停的下载段：按路由展开候选通道，交给分片多线程引擎下载到 [destination]。
      *
-     * 安全底线（这是唯一一条会把 APK 装进系统的链路，不能容忍内容被中间人改写）：
+     * 安全底线（这条链路会把 APK 装进系统，不能容忍内容被中间人改写）：
      * - 代理是 TLS 终点，能看见也能改下载内容，所以**拿不到 sha256 时只许直连**，一个代理都不套；
-     * - 有 sha256 才展开代理候选，每个候选下完立刻比对，不匹配就丢弃并换下一个；
-     * - 直连同样会比对 sha256（发布端换了包却没改版本时能提前发现）。
+     * - 有 sha256 才展开代理候选，引擎合并后比对 sha256，不匹配就丢弃分片换下一个；
+     * - 用户选了「官方直连」时只走原始地址，不把请求打到第三方。
      */
-    private fun download(
+    suspend fun downloadUpdate(
         update: LatestVersionInfo,
         destination: File,
-        entries: List<ProxyEntry>,
+        threads: Int,
+        allowLowSpeedSwitch: Boolean,
         onProgress: (downloadedBytes: Long, totalBytes: Long, bytesPerSecond: Long) -> Unit,
-    ) {
+        onChannel: (label: String, automaticSwitch: Boolean) -> Unit,
+        checkActive: suspend () -> Unit,
+    ): DownloadOutcome {
+        // 传进来的地址可能已经被上一跳套了代理前缀，前缀校验必须针对还原后的原始 GitHub 地址。
+        val entries = proxyEntries()
+        val originalUrl = ProxyUrl.unwrap(update.downloadUrl, entries) ?: update.downloadUrl
+        if (!isAllowedReleaseAsset(originalUrl)) {
+            throw IOException(context.getString(R.string.ci_update_request_failed))
+        }
+        val abi = supportedAbi()
         val expectedSha256 = expectedSha256Of(update.sha256)
-        val originalUrl = update.downloadUrl
-        // sha256 为空 = 没有校验依据：候选列表只有直连，绝不套代理（代理能改包，改完也无从发现）。
-        // 用户选了「官方直连」时同理：不竞速、不把请求打到第三方。
         val mode = ProxyRuntime.prefs.mode()
         val candidates = if (expectedSha256 == null || mode == ProxyMode.OFFICIAL) {
             listOf(originalUrl)
         } else {
-            // 竞速排序（含直连）可能为空：拿不到就交给路由的保守默认顺序。
-            // 先触发测速再最多软等 2s，和 Downloader 一致 —— 别让首次更新白等满竞速的 8s。
             ProxyRuntime.prober.warmRanking(originalUrl)
-            val ranking = runBlocking {
-                withTimeoutOrNull(RANKING_SOFT_WAIT_MS) {
-                    runCatching { ProxyRuntime.prober.ranking(originalUrl) }.getOrDefault(emptyList())
-                }
+            val ranking = withTimeoutOrNull(RANKING_SOFT_WAIT_MS) {
+                runCatching { ProxyRuntime.prober.ranking(originalUrl) }.getOrDefault(emptyList())
             } ?: emptyList()
             GithubProxyRouter.candidates(
                 originalUrl = originalUrl,
@@ -289,107 +284,42 @@ class CiManagerUpdater(private val context: Context) {
                 ranking = ranking,
             )
         }
-
-        val partFile = ResumableDownload.partFile(
-            File(context.cacheDir, "manager-update"),
-            "manager-update|${originalUrl}|${update.versionCode}|${update.sha256}",
+        var lastSpeed = 0L
+        val request = SegmentedDownloadRequest(
+            taskKey = updateTaskKey(originalUrl, update.versionCode, update.sha256),
+            cacheDir = managerUpdateCacheDir(context),
+            candidates = candidates,
+            destination = destination,
+            expectedSha256 = expectedSha256,
+            maxBytes = MAX_APK_BYTES,
+            threads = threads.coerceAtLeast(1),
+            maxAutoSwitches = if (allowLowSpeedSwitch) SegmentedDownloadRequest.DEFAULT_MAX_AUTO_SWITCHES else 0,
+            onProgress = { downloaded, total, speed ->
+                lastSpeed = speed
+                onProgress(downloaded, total, speed)
+            },
+            onChannel = { url, automatic ->
+                val label = ProxyUrl.entryOf(url, entries)?.name ?: DIRECT_CHANNEL_LABEL
+                onChannel(label, automatic)
+            },
         )
-        var lastError: IOException? = null
-        for (candidate in candidates) {
-            val startedAt = System.nanoTime()
-            try {
-                val bytes = downloadOne(candidate, destination, expectedSha256, partFile, onProgress)
-                if (expectedSha256 != null) {
-                    // 粘性记忆只记代理通道；直连没有 id 可记。
-                    ProxyUrl.entryOf(candidate, entries)?.let { entry ->
-                        val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000
-                        val speed = if (elapsedMs > 0) bytes * 1000 / elapsedMs else 0L
-                        ProxyRuntime.prefs.recordSuccess(entry, speed)
-                    }
-                }
-                return
-            } catch (e: IOException) {
-                // 只清掉本轮完整输出文件；`.part` 由统一下载助手保留，换通道或下次重试继续续传。
-                destination.delete()
-                ProxyUrl.entryOf(candidate, entries)?.let { ProxyRuntime.prefs.recordFailure(it.id) }
-                if (candidates.size > 1) {
-                    Log.w(TAG, "update asset failed on channel, trying next: $candidate", e)
-                }
-                lastError = e
-            }
-        }
-        throw lastError ?: IOException(context.getString(R.string.ci_update_download_failed))
-    }
-
-    /**
-     * 单通道流式下载到 [destination]，边写边算 sha256。
-     *
-     * 绝不把整包读进内存：上限 [MAX_APK_BYTES] 是 512MB，整包读取在低端机上必 OOM。
-     * 大小上限查两次（Content-Length + 实际累计），避免服务端不报长度时无限写盘。
-     *
-     * @return 实际写入的字节数。
-     */
-    private fun downloadOne(
-        url: String,
-        destination: File,
-        expectedSha256: String?,
-        partFile: File,
-        onProgress: (downloadedBytes: Long, totalBytes: Long, bytesPerSecond: Long) -> Unit,
-    ): Long {
-        // 进度采样：速度按「本次单通道下载」的起点算，节流到 200ms 一次，末尾再补报一次。
-        val startedAt = SystemClock.elapsedRealtime()
-        var lastReportAt = 0L
         val result = try {
-            runBlocking {
-                ResumableDownload.downloadToPart(
-                    client = ksuApp.okhttpClient,
-                    partFile = partFile,
-                    maxBytes = MAX_APK_BYTES,
-                    requestBuilder = { Request.Builder().url(url).build() },
-                    onProgress = { downloaded, total ->
-                        val now = SystemClock.elapsedRealtime()
-                        if (now - lastReportAt >= 200L || downloaded == total) {
-                            lastReportAt = now
-                            val elapsed = (now - startedAt).coerceAtLeast(1L)
-                            onProgress(downloaded, total, downloaded * 1000 / elapsed)
-                        }
-                    },
-                    onNonSuccess = { code, _ ->
-                        IOException(context.getString(R.string.ci_update_http_error, code))
-                    },
-                )
-            }
+            SegmentedDownload.download(
+                request = request,
+                clientFor = { ksuApp.okhttpClient },
+                checkActive = checkActive,
+            )
         } catch (e: DownloadLimitExceededException) {
-            throw IOException(context.getString(R.string.ci_update_archive_too_large))
+            throw IOException(context.getString(R.string.ci_update_archive_too_large), e)
+        } catch (e: SegmentedChecksumException) {
+            throw IOException(context.getString(R.string.ci_update_download_failed), e)
         }
-        val part = result.file
         if (expectedSha256 != null) {
-            val actual = sha256Of(part)
-            // 常量时间比较：哈希比对不需要防时序，但和仓库里其它校验保持一致。
-            if (!MessageDigest.isEqual(actual.toByteArray(), expectedSha256.toByteArray())) {
-                Log.w(TAG, "sha256 mismatch: expected=$expectedSha256 actual=$actual url=$url")
-                part.delete()
-                throw IOException(context.getString(R.string.ci_update_download_failed))
+            ProxyUrl.entryOf(result.finalUrl, entries)?.let { entry ->
+                ProxyRuntime.prefs.recordSuccess(entry, lastSpeed)
             }
         }
-        if (destination.exists() && !destination.delete()) {
-            throw IOException(context.getString(R.string.ci_update_download_failed))
-        }
-        if (!part.renameTo(destination)) {
-            try {
-                part.inputStream().use { input ->
-                    destination.outputStream().use { output -> input.copyTo(output) }
-                }
-                part.delete()
-            } catch (e: IOException) {
-                destination.delete()
-                throw e
-            }
-        }
-        val bytes = destination.length()
-        val elapsed = (SystemClock.elapsedRealtime() - startedAt).coerceAtLeast(1L)
-        onProgress(bytes, bytes, bytes * 1000 / elapsed)
-        return bytes
+        return DownloadOutcome(result.file, originalUrl, abi, result.automaticSwitches)
     }
 
     /**
@@ -575,7 +505,16 @@ class CiManagerUpdater(private val context: Context) {
 
         private const val MAX_APK_BYTES = 512L * 1024 * 1024
         private const val PROGRESS_SAMPLE_INTERVAL_MS = 400L
+        private const val DIRECT_CHANNEL_LABEL = "GitHub 直连"
         private val SUPPORTED_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "riscv64")
+
+        /** 管理器更新包的续传/分片根目录。 */
+        internal fun managerUpdateCacheDir(context: Context): File =
+            File(context.cacheDir, "manager-update")
+
+        /** 一次更新任务的断点续传 key：版本或哈希变了就是新任务，不会把旧分片拼进来。 */
+        internal fun updateTaskKey(originalUrl: String, versionCode: Long, sha256: String): String =
+            "manager-update|$originalUrl|$versionCode|$sha256"
 
         private const val TAG = "CiManagerUpdater"
 
@@ -623,8 +562,14 @@ class CiManagerUpdater(private val context: Context) {
             }
             // 更新包续传分片保留 7 天；只清过期残留，避免每次回首页/重启就把可续传进度删掉。
             runCatching {
+                SegmentedDownload.cleanupStale(
+                    managerUpdateCacheDir(context),
+                    7L * 24 * 60 * 60 * 1000,
+                )
+            }
+            runCatching {
                 ResumableDownload.cleanupStale(
-                    File(context.cacheDir, "manager-update"),
+                    managerUpdateCacheDir(context),
                     7L * 24 * 60 * 60 * 1000,
                 )
             }
