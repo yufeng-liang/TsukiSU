@@ -335,7 +335,10 @@ object SettingsSearchIndex {
             page = SettingsPage.MAINTENANCE,
             anchor = SettingsSection.GITHUB_PROXY,
             summaryRes = R.string.settings_proxy_summary,
-            aliases = listOf("代理", "加速", "vpn", "proxy", "github 加速", "mirror"),
+            aliases = listOf(
+                "代理", "加速", "vpn", "proxy", "github 加速", "mirror",
+                "多线程", "分片", "线程", "线程数", "低速", "segmented", "threads", "slow",
+            ),
             titleEn = "GitHub download acceleration",
         ),
         SettingsSearchEntry(

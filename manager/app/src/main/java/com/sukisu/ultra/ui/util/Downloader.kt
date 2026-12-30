@@ -223,6 +223,18 @@ internal suspend fun isDownloadAvailable(uri: Uri): Boolean = withContext(Dispat
 internal const val SELF_UPDATE_REPO = "yufeng-liang/SukiSU-Ultra"
 
 /**
+ * 代理测速样本：固定指向本仓库一个真实的 Release 二进制资产，而不是 `releases/latest` 页面。
+ *
+ * 原因：HTML 页面只有一百多 KB，而且部分加速线路只转发 `/releases/download/` 资产、不转发
+ * release 页面（实测 ghproxy.monkeyray.net 对页面返回 550，对资产返回正常 206）。资产支持
+ * Range，可以稳定读最多 1 MB / 2 秒来测真实下载速度；选 `ksud`（约 7 MB）是因为它比整个
+ * APK 小，又足够大、不会在慢网测速结束前就下完。若将来清理了 v42033 这个 Release，需要同步
+ * 把这个常量换到仍在的归档 Release 资产地址。
+ */
+internal const val PROXY_TEST_SAMPLE_URL =
+    "https://github.com/$SELF_UPDATE_REPO/releases/download/v42033/ksud-aarch64-linux-android"
+
+/**
  * 从 release 资产名里认出管理器 APK 并抽出 versionCode。
  *
  * 本 fork 的 APK 形如 `TsukiSU_mod_41749-release.apk`（versionName 是品牌标识 mod，

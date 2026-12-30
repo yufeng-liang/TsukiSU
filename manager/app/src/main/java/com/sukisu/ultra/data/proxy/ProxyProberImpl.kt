@@ -8,27 +8,26 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.sukisu.ultra.ksuApp
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeout
-import okhttp3.Call
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.Response
+import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * 代理探测：一次并发体检 + 一次通道竞速。
+ * 代理探测：一次「延迟 + 实测下载速度」体检 + 一次通道竞速。
  *
- * 两件事分开做是有意的。体检只需要知道「连不连得上」，用 HEAD 最省流量；HEAD 成功却不代表
- * 下得动东西（有的代理对 HEAD 放行、对 GET 限速），所以真正排序走 [race]：谁先吐出第一个
- * 字节谁靠前，用户感知的快慢本来就取决于这个。
+ * 两件事分开做是有意的。设置页的「测试全部」走 [probeAll]：顺序逐条用带 Range 的 GET
+ * 流式读取，同一次请求既记下首字节时间（[ProxyHealth.latencyMs]），也记下最多 2 秒 / 1 MB
+ * 的平均下载速度（[ProxyHealth.downloadBytesPerSec]）。顺序测而不是并发测，是因为并发请求
+ * 会互相抢带宽，把每条线路的速度都测低。真正选路前仍用 [race] 做一次轻量的首包竞速兜底：
+ * 谁先吐出第一个字节谁靠前，用户感知的「打开下载」快慢取决于它。
  */
 class ProxyProberImpl(
     /**
@@ -67,24 +66,25 @@ class ProxyProberImpl(
         val budget = timeoutMs.coerceAtLeast(MIN_TIMEOUT_MS)
         val targets = buildProbeTargets(entries, sampleUrl, includeDirect)
         if (targets.isEmpty()) return@coroutineScope emptyList()
-        // 用 Channel 收集：谁先测完谁先回填，最慢的那条（可能打满 8 秒超时）不再拖住全部结果。
-        // UNLIMITED 是因为最多也就几条到十几条代理，没必要让探测协程等消费者。
-        val finished = Channel<ProxyHealth>(Channel.UNLIMITED)
         val collected = mutableListOf<ProxyHealth>()
-        val collector = launch(Dispatchers.Default) {
-            for (health in finished) {
-                collected += health
-                // 界面回调失败（例如页面已销毁）只影响展示，不该让整轮测速变成异常。
-                onResult?.let { callback -> runCatching { callback(health) } }
+        // 顺序逐条测：每条线路独占带宽，测出来的速度才代表它自己；并发测会互相抢带宽，
+        // 把好线路也测成慢线路。每测完一条就立刻回调，界面仍然能边测边显示，不用等最慢的一条。
+        for ((id, target) in targets) {
+            // 阻塞的 socket 读写放到 IO 线程，不占调用方（通常是主线程）的协程调度器。
+            val health = withContext(Dispatchers.IO) { probeTarget(id, target, budget) }
+            collected += health
+            // 界面回调失败（例如页面已销毁）只影响展示，不该让整轮测速变成异常。
+            // 取消异常必须原样往外抛，否则页面关闭时会把这一轮当成正常跑完。
+            if (onResult != null) {
+                try {
+                    onResult(health)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    // 忽略单次回调异常，继续测下一条。
+                }
             }
         }
-        // 一个代理卡住不该拖住其他代理的结果：每个探测自己带超时，失败也只是它自己那条
-        // 变成 unreachable。
-        targets.map { (id, target) ->
-            launch(Dispatchers.IO) { finished.send(probeTarget(id, target, budget)) }
-        }.forEach { it.join() }
-        finished.close()
-        collector.join()
         collected
     }
 
@@ -145,40 +145,90 @@ class ProxyProberImpl(
     }
 
     /**
-     * 探测单个通道（代理或官方直连）。
+     * 探测单个通道（代理或官方直连），一次请求同时拿到首字节延迟和实测下载速度。
      *
-     * [target] 已经是最终要请求的地址：代理是「代理 + 一个真实 release 地址」，
-     * 直连则是原始 GitHub 样本地址；这样能顺带验证它真的会转发 GitHub 的内容。
+     * [target] 已经是最终要请求的地址：代理是「代理 + 一个真实 release 资产地址」，
+     * 直连则是原始 GitHub 样本地址；这样能顺带验证它真的会转发 GitHub 的二进制内容。
+     *
+     * 用带 Range 的 GET 流式读取，最多读 [SPEED_SAMPLE_MAX_BYTES] 字节或读满
+     * [SPEED_SAMPLE_DURATION_MS] 毫秒就主动关掉连接；拿到首包后即使后面限速/断流，
+     * 也保留已经测到的字节并记为可达，不让一条能下一点的线路被判死。
      */
-    private suspend fun probeTarget(
+    private fun probeTarget(
         id: String,
         target: String,
         timeoutMs: Long,
     ): ProxyHealth {
         val startedAt = System.currentTimeMillis()
         var reachable = false
+        var firstByteAt = 0L
+        var lastReadAt = 0L
+        var bytesRead = 0L
         var message = ""
         try {
-            val call = client.newCall(Request.Builder().url(target).head().build())
-            val code = withTimeout(timeoutMs) { execute(call, timeoutMs).use { it.code } }
-            // 2xx/3xx 都算活着：3xx 只是把人往源站或别的节点带，连通性本身没问题。
-            reachable = code in 200..399
-            if (!reachable) message = "HTTP $code"
-        } catch (e: TimeoutCancellationException) {
-            message = "timeout after $timeoutMs ms"
+            val request = Request.Builder()
+                .url(target)
+                .header("Range", "bytes=0-${SPEED_SAMPLE_MAX_BYTES - 1}")
+                .build()
+            val call = client.newCall(request)
+            runCatching { call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS) }
+                .onFailure { Log.w("ProxyProber", "设置 callTimeout 失败: " + it.message) }
+            call.execute().use { response ->
+                val code = response.code
+                // 2xx/3xx 都算响应成功：3xx 只是把人往源站或别的节点带，连通性本身没问题。
+                reachable = code in 200..399
+                if (!reachable) {
+                    message = "HTTP $code"
+                    return@use
+                }
+                val stream = response.body.byteStream()
+                val buffer = ByteArray(SPEED_BUFFER_BYTES)
+                try {
+                    while (bytesRead < SPEED_SAMPLE_MAX_BYTES) {
+                        val want = minOf(
+                            buffer.size.toLong(),
+                            SPEED_SAMPLE_MAX_BYTES - bytesRead,
+                        ).toInt()
+                        val read = stream.read(buffer, 0, want)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        val now = System.currentTimeMillis()
+                        if (firstByteAt == 0L) firstByteAt = now
+                        bytesRead += read
+                        lastReadAt = now
+                        if (now - firstByteAt >= SPEED_SAMPLE_DURATION_MS) break
+                    }
+                } catch (e: IOException) {
+                    if (bytesRead > 0) {
+                        // 已经收到首包后中途断流/限速：用失败时刻算平均速度，避免把 8KB
+                        // 的瞬时首包误当成极高的速度。
+                        lastReadAt = System.currentTimeMillis()
+                        message = e.message ?: e.javaClass.simpleName
+                    } else {
+                        throw e
+                    }
+                }
+            }
         } catch (e: CancellationException) {
             // 调用方取消（页面关了）要照常往外传，不能记成「这个代理不行」。
             throw e
         } catch (e: Exception) {
+            // 没拿到任何数据就失败：这条通道这次不可用。
+            reachable = false
             message = e.message ?: e.javaClass.simpleName
         }
         val finishedAt = System.currentTimeMillis()
+        val latency = if (firstByteAt > 0L) firstByteAt - startedAt else finishedAt - startedAt
+        val readDurationMs = if (bytesRead > 0L) (lastReadAt - firstByteAt).coerceAtLeast(1L) else 0L
+        val bytesPerSec = if (bytesRead > 0L) bytesRead * 1000L / readDurationMs else 0L
         return ProxyHealth(
             id = id,
             reachable = reachable,
-            latencyMs = finishedAt - startedAt,
+            latencyMs = latency,
             checkedAt = finishedAt,
             message = message,
+            downloadBytesPerSec = bytesPerSec,
+            sampledBytes = bytesRead,
         )
     }
 
@@ -215,22 +265,18 @@ class ProxyProberImpl(
         }
     }
 
-    /**
-     * 阻塞执行，并把整次调用的上限压到 [timeoutMs]。
-     *
-     * `call.execute()` 不响应协程取消，光靠外面的 `withTimeout` 拦不住卡在 socket 上的线程；
-     * 这里再给 OkHttp 自己的 callTimeout 设同一个值，两层同时到点，线程才真的能回来——
-     * 否则一批探测里只要有一个黑洞地址，Dispatchers.IO 的线程就会被它占着。
-     */
-    private fun execute(call: Call, timeoutMs: Long): Response {
-        runCatching { call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS) }
-            .onFailure { Log.w("ProxyProber", "设置 callTimeout 失败: " + it.message) }
-        return call.execute()
-    }
-
     internal companion object {
-        /** 0 或负数的超时在 `withTimeout` 里等于「立刻失败」，没有诊断价值，兜到 1ms 起。 */
+        /** 0 或负数的超时等于「立刻失败」，没有诊断价值，兜到 1ms 起。 */
         private const val MIN_TIMEOUT_MS = 1L
+
+        /** 下载速度采样的最长观察时间：读满 2 秒就停，不为了测速拖住整轮测试。 */
+        private const val SPEED_SAMPLE_DURATION_MS = 2_000L
+
+        /** 下载速度采样的最大字节数：最多读 1 MB，够区分「几百 KB/s」和「几 MB/s」就停。 */
+        private const val SPEED_SAMPLE_MAX_BYTES = 1L * 1024L * 1024L
+
+        /** 流式读取缓冲区：16 KB 接近常见 TLS/TCP 分段，小缓冲既能及时响应 2 秒截止，也不至于太碎。 */
+        private const val SPEED_BUFFER_BYTES = 16 * 1024
 
         /** 没有样本地址时，直连默认探 GitHub 首页，至少能验证 GitHub 本身是否可达。 */
         private const val DEFAULT_DIRECT_PROBE_URL = "https://github.com"

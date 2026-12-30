@@ -41,14 +41,73 @@ data class ProxyEntry(
     val builtin: Boolean = true,
 )
 
-/** 代理健康检查结果。 */
+/** 代理健康检查结果：既包含首字节延迟，也包含实测下载速度。 */
 data class ProxyHealth(
     val id: String,
     val reachable: Boolean,
+    /** 首字节时间（TTFB），单位毫秒。 */
     val latencyMs: Long,
     val checkedAt: Long,
     val message: String = "",
+    /** 实测平均下载速度，单位字节/秒；0 表示没读到数据或未测出速度。 */
+    val downloadBytesPerSec: Long = 0L,
+    /** 这一轮速度采样实际读到的字节数，用于排查测速是否真的下到了数据。 */
+    val sampledBytes: Long = 0L,
 )
+
+/**
+ * 代理列表与自动选优共用的比较规则：**下载速度优先，延迟其次，未测/不可达垫底**。
+ *
+ * 返回负数表示 [a] 应该排在 [b] 前面，和 Kotlin `sortedWith` / `minWithOrNull` 的约定一致。
+ * 规则：
+ * 1. 可达排在不可达/未测之前；
+ * 2. 有实测速度（>0）的排在没测出速度的之前；
+ * 3. 速度从高到低；
+ * 4. 速度相同（或都没测出速度）时，延迟从低到高。
+ */
+fun compareProxyHealthBySpeed(a: ProxyHealth?, b: ProxyHealth?): Int {
+    val aReachable = a?.reachable == true
+    val bReachable = b?.reachable == true
+    if (aReachable != bReachable) return if (aReachable) -1 else 1
+    if (!aReachable) return 0
+    val aSpeed = a?.downloadBytesPerSec ?: 0L
+    val bSpeed = b?.downloadBytesPerSec ?: 0L
+    val aHasSpeed = aSpeed > 0L
+    val bHasSpeed = bSpeed > 0L
+    if (aHasSpeed != bHasSpeed) return if (aHasSpeed) -1 else 1
+    if (aSpeed != bSpeed) return bSpeed.compareTo(aSpeed)
+    return (a?.latencyMs ?: Long.MAX_VALUE).compareTo(b?.latencyMs ?: Long.MAX_VALUE)
+}
+
+/** 把一批测速结果整理成「速度优先」的通道 id 顺序（只含可达通道）。 */
+fun rankProxyIdsBySpeed(health: List<ProxyHealth>): List<String> =
+    health.asSequence()
+        .filter { it.reachable }
+        .sortedWith { a, b -> compareProxyHealthBySpeed(a, b) }
+        .map { it.id }
+        .distinct()
+        .toList()
+
+/** 把字节/秒格式化成界面与状态文案通用的速度文本。 */
+fun formatProxySpeed(bytesPerSec: Long): String {
+    if (bytesPerSec <= 0L) return "0 B/s"
+    return when {
+        bytesPerSec < 1024L -> "$bytesPerSec B/s"
+        bytesPerSec < 1024L * 1024L -> {
+            val kb = bytesPerSec / 1024.0
+            if (kb < 10.0) String.format(java.util.Locale.ROOT, "%.1f KB/s", kb)
+            else String.format(java.util.Locale.ROOT, "%.0f KB/s", kb)
+        }
+        bytesPerSec < 1024L * 1024L * 1024L -> {
+            String.format(java.util.Locale.ROOT, "%.1f MB/s", bytesPerSec / (1024.0 * 1024.0))
+        }
+        else -> String.format(
+            java.util.Locale.ROOT,
+            "%.2f GB/s",
+            bytesPerSec / (1024.0 * 1024.0 * 1024.0),
+        )
+    }
+}
 
 /**
  * 内置代理列表（2026-12 用真实 Release 附件 `SukiSU_mod_41151-release.apk`（17.3 MB）
@@ -65,7 +124,7 @@ data class ProxyHealth(
  * 前四条完整下载的 SHA-256 均与 GitHub API 摘要一致；gh-proxy.org 本轮只做了 15 秒采样
  * （59～142 KB/s，曾作为原主站长期可用），留作兜底；cdn.gh-proxy.org 本轮复测 HEAD/Range/CORS
  * 均正常（200/206、Access-Control-Allow-Origin: *），未做整包 SHA 校验。
- * 以上各条的 Range / HEAD 请求均正常（206/3xx），能被首包竞速（Range）与设置页连通性探测（HEAD）测到。
+ * 以上各条的 Range / HEAD 请求均正常（206/3xx），能被首包竞速（Range）与设置页测速测到（Range GET 同时测延迟与下载速度）。
  * 移出的：gh-proxy.com（采样 12～20 KB/s）、hk.gh-proxy.com（本地卡在 302、下不来）、
  * ghproxy.net（15s 内无响应）、ghproxy.imciel.com（完整下载虽可用，但带 Range 或 HEAD 请求一律 403，
  * 竞速和「测试全部」都会把它判成失败，按远程列表的收录规则也不收）。
@@ -233,10 +292,10 @@ interface ProxyListRepository {
 /** 健康检查与首包竞速。 */
 interface ProxyProber {
     /**
-     * 并发探测每个通道的可用性与延迟。
+     * 顺序探测每个通道的可用性、首字节延迟和实测下载速度。
      * @param includeDirect 是否把官方直连也加入这一轮探测。设置页要把直连和代理放在同一张表里排序，
      * 所以传 true；下载链路的竞速另有 [race]，不依赖这里。
-     * @param sampleUrl 用于探测的原始 GitHub Release 地址；为空时只看连通性（探测代理根路径）。
+     * @param sampleUrl 用于探测的原始 GitHub Release 资产地址；为空时只看连通性（探测代理根路径）。
      */
     suspend fun probeAll(
         entries: List<ProxyEntry>,
@@ -245,7 +304,7 @@ interface ProxyProber {
         includeDirect: Boolean = false,
         /**
          * 每测完一个通道就回调一次，用于让界面边测边显示；不需要逐条结果时可以不传。
-         * 回调按「谁先测完谁先回调」的顺序串行执行，不会并发进入。
+         * 顺序逐条探测，因此回调也按探测顺序串行执行，不会并发进入。
          */
         onResult: (suspend (ProxyHealth) -> Unit)? = null,
     ): List<ProxyHealth>

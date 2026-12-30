@@ -38,17 +38,29 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.outlined.Info as MaterialInfo
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material3.DropdownMenuGroup
+import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SelectableDropdownMenuItem
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,24 +79,35 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.data.proxy.DIRECT_ID
 import com.sukisu.ultra.data.proxy.ProxyEntry
 import com.sukisu.ultra.data.proxy.ProxyHealth
+import com.sukisu.ultra.data.proxy.compareProxyHealthBySpeed
 import com.sukisu.ultra.data.proxy.ProxyMode
+import com.sukisu.ultra.data.proxy.ProxyRuntime
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
+import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
+import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import top.yukonga.miuix.kmp.blur.layerBackdrop
 import top.yukonga.miuix.kmp.basic.Icon as MiuixIcon
+import top.yukonga.miuix.kmp.icon.MiuixIcons
+import top.yukonga.miuix.kmp.icon.symbol.Info as MiuixInfo
+import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.SmallTitle
 import top.yukonga.miuix.kmp.basic.Text as MiuixText
+import top.yukonga.miuix.kmp.preference.SwitchPreference
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 
@@ -112,9 +135,33 @@ internal fun ProxySettingsScreen(
     LaunchedEffect(Unit) {
         actions.onEnsureProxyTested()
     }
+    // 页面说明收进顶栏右上角的 i 图标弹窗：正文只留模式选择、当前模式说明和线路列表，
+    // 避免一进来先被四五行解释文字占满首屏。弹窗复用全局确认弹窗，Miuix/Material 自动跟主题。
+    val infoDialog = rememberConfirmDialog()
+    val infoTitle = stringResource(R.string.settings_proxy_info_title)
+    val infoContent = stringResource(R.string.settings_proxy_intro)
+    val infoClose = stringResource(R.string.close)
+    val showInfo = {
+        infoDialog.showConfirm(
+            title = infoTitle,
+            content = infoContent,
+            confirm = infoClose,
+            hideDismiss = true,
+        )
+    }
     when (LocalUiMode.current) {
-        UiMode.Miuix -> ProxySettingsScreenMiuix(uiState = uiState, actions = actions, onBack = onBack)
-        UiMode.Material -> ProxySettingsScreenMaterial(uiState = uiState, actions = actions, onBack = onBack)
+        UiMode.Miuix -> ProxySettingsScreenMiuix(
+            uiState = uiState,
+            actions = actions,
+            onBack = onBack,
+            onShowInfo = showInfo,
+        )
+        UiMode.Material -> ProxySettingsScreenMaterial(
+            uiState = uiState,
+            actions = actions,
+            onBack = onBack,
+            onShowInfo = showInfo,
+        )
     }
 }
 
@@ -124,9 +171,11 @@ private fun ProxySettingsScreenMaterial(
     uiState: SettingsUiState,
     actions: SettingsScreenActions,
     onBack: () -> Unit,
+    onShowInfo: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
+    val infoTitle = stringResource(R.string.settings_proxy_info_title)
 
     ExpressiveScaffold(
         topBar = {
@@ -137,6 +186,17 @@ private fun ProxySettingsScreenMaterial(
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                         onBack()
                     })
+                },
+                actions = {
+                    IconButton(onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        onShowInfo()
+                    }) {
+                        TopBarActionIcon(
+                            imageVector = Icons.Outlined.MaterialInfo,
+                            contentDescription = infoTitle,
+                        )
+                    }
                 },
                 colors = expressiveTopAppBarColors(),
                 windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
@@ -190,12 +250,8 @@ private fun ProxySettingsContentMaterial(
     )
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = stringResource(R.string.settings_proxy_intro),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 12.dp),
-        )
+        // 标题栏下方直接进模式胶囊：原先把整段说明摊在这里，首屏被文字吃掉太多高度。
+        Spacer(Modifier.height(4.dp))
         ProxyModeCapsule(
             selected = proxyMode,
             onSelect = { actions.onSetProxyMode(it.value) },
@@ -220,7 +276,7 @@ private fun ProxySettingsContentMaterial(
             text = stringResource(proxyModeFootnoteRes(proxyMode)),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 14.dp),
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
         )
         SegmentedColumn(modifier = Modifier.padding(horizontal = 16.dp)) {
             // 选了「指定代理」但还没选具体哪一条、或选的那条已经失效时，
@@ -276,10 +332,191 @@ private fun ProxySettingsContentMaterial(
                 }
             }
         }
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
         TestAllCapsuleMaterial(testing = testing) {
             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
             actions.onTestProxies()
+        }
+        Spacer(Modifier.height(16.dp))
+        DownloadOptionsMaterial()
+    }
+}
+
+@Composable
+private fun DownloadOptionsMaterial() {
+    val prefs = ProxyRuntime.prefs
+    val haptic = LocalHapticFeedback.current
+    var segmented by remember { mutableStateOf(prefs.segmentedDownloadEnabled()) }
+    var threads by remember { mutableStateOf(prefs.segmentThreads()) }
+    var lowSpeed by remember { mutableStateOf(prefs.lowSpeedAutoSwitchEnabled()) }
+    var threadMenuExpanded by remember { mutableStateOf(false) }
+    val threadOptions = listOf(1, 2, 4, 6)
+    val threadLabels = threadOptions.map { stringResource(R.string.settings_proxy_threads_option, it) }
+    val selectedThreadIndex = threadOptions.indexOf(threads).takeIf { it >= 0 } ?: threadOptions.indexOf(4)
+    Column(modifier = Modifier.padding(horizontal = 16.dp)) {
+        Text(
+            text = stringResource(R.string.settings_proxy_download_options_title),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(bottom = 8.dp),
+        )
+        SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+            item {
+                SegmentedListItem(
+                    onClick = {
+                        segmented = !segmented
+                        if (!segmented) threadMenuExpanded = false
+                        prefs.setSegmentedDownloadEnabled(segmented)
+                    },
+                    headlineContent = { Text(stringResource(R.string.settings_proxy_segmented_title)) },
+                    supportingContent = {
+                        Text(
+                            stringResource(R.string.settings_proxy_segmented_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingContent = { Switch(checked = segmented, onCheckedChange = null) },
+                )
+            }
+            item {
+                Box {
+                    val valueColor = if (segmented) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    }
+                    val supportColor = if (segmented) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                    }
+                    SegmentedListItem(
+                        onClick = { threadMenuExpanded = true },
+                        enabled = segmented,
+                        headlineContent = { Text(stringResource(R.string.settings_proxy_threads_title)) },
+                        supportingContent = {
+                            Text(
+                                stringResource(R.string.settings_proxy_threads_summary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = supportColor,
+                            )
+                        },
+                        trailingContent = {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = threadLabels[selectedThreadIndex],
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = if (segmented) MaterialTheme.colorScheme.primary else valueColor,
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = if (threadMenuExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                    contentDescription = null,
+                                    tint = if (segmented) MaterialTheme.colorScheme.primary else valueColor,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        },
+                    )
+                    DropdownMenuPopup(
+                        expanded = threadMenuExpanded && segmented,
+                        onDismissRequest = { threadMenuExpanded = false },
+                    ) {
+                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
+                            threadOptions.forEachIndexed { index, option ->
+                                SelectableDropdownMenuItem(
+                                    text = { Text(threadLabels[index]) },
+                                    selected = option == threads,
+                                    selectedLeadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                        )
+                                    },
+                                    onClick = {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        threads = option
+                                        prefs.setSegmentThreads(option)
+                                        threadMenuExpanded = false
+                                    },
+                                    shapes = MenuDefaults.itemShape(index = index, count = threadOptions.size),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                SegmentedListItem(
+                    onClick = {
+                        lowSpeed = !lowSpeed
+                        prefs.setLowSpeedAutoSwitchEnabled(lowSpeed)
+                    },
+                    headlineContent = { Text(stringResource(R.string.settings_proxy_low_speed_title)) },
+                    supportingContent = {
+                        Text(
+                            stringResource(R.string.settings_proxy_low_speed_summary),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    trailingContent = { Switch(checked = lowSpeed, onCheckedChange = null) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DownloadOptionsMiuix() {
+    val prefs = ProxyRuntime.prefs
+    var segmented by remember { mutableStateOf(prefs.segmentedDownloadEnabled()) }
+    var threads by remember { mutableStateOf(prefs.segmentThreads()) }
+    var lowSpeed by remember { mutableStateOf(prefs.lowSpeedAutoSwitchEnabled()) }
+    val threadOptions = listOf(1, 2, 4, 6)
+    val threadLabels = threadOptions.map { stringResource(R.string.settings_proxy_threads_option, it) }
+    val selectedThreadIndex = threadOptions.indexOf(threads).takeIf { it >= 0 } ?: threadOptions.indexOf(4)
+
+    Column {
+        SmallTitle(
+            text = stringResource(R.string.settings_proxy_download_options_title),
+            insideMargin = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+        )
+        AppCard(modifier = Modifier.fillMaxWidth(), insideMargin = PaddingValues(0.dp)) {
+            Column {
+                SwitchPreference(
+                    title = stringResource(R.string.settings_proxy_segmented_title),
+                    summary = stringResource(R.string.settings_proxy_segmented_summary),
+                    checked = segmented,
+                    onCheckedChange = {
+                        segmented = it
+                        prefs.setSegmentedDownloadEnabled(it)
+                    },
+                )
+                OverlayDropdownPreference(
+                    title = stringResource(R.string.settings_proxy_threads_title),
+                    summary = stringResource(R.string.settings_proxy_threads_summary),
+                    items = threadLabels,
+                    selectedIndex = selectedThreadIndex,
+                    enabled = segmented,
+                    onSelectedIndexChange = { index ->
+                        val count = threadOptions.getOrNull(index) ?: return@OverlayDropdownPreference
+                        threads = count
+                        prefs.setSegmentThreads(count)
+                    },
+                )
+                SwitchPreference(
+                    title = stringResource(R.string.settings_proxy_low_speed_title),
+                    summary = stringResource(R.string.settings_proxy_low_speed_summary),
+                    checked = lowSpeed,
+                    onCheckedChange = {
+                        lowSpeed = it
+                        prefs.setLowSpeedAutoSwitchEnabled(it)
+                    },
+                )
+            }
         }
     }
 }
@@ -289,16 +526,27 @@ private fun ProxySettingsScreenMiuix(
     uiState: SettingsUiState,
     actions: SettingsScreenActions,
     onBack: () -> Unit,
+    onShowInfo: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
     val scrollBehavior = MiuixScrollBehavior()
     val enableBlur = LocalEnableBlur.current
     val backdrop = rememberBlurBackdrop(enableBlur)
+    val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    val infoTitle = stringResource(R.string.settings_proxy_info_title)
+    // 有实时模糊或自定义背景时顶栏底色必须透明：模糊带由 BlurredBar 画在内容下面，
+    // 不透明 surface 会把整条渐进模糊盖住；两者都没有时才用实底，避免内容穿过标题。
+    val barColor = if (backdrop != null || hasCustomBackground) {
+        Color.Transparent
+    } else {
+        MiuixTheme.colorScheme.surface
+    }
 
     AppScaffold(
         topBar = {
             BlurredBar(backdrop = backdrop, scrollBehavior = scrollBehavior) {
                 TopAppBar(
+                    color = barColor,
                     title = stringResource(R.string.settings_proxy_title),
                     navigationIcon = {
                         MiuixBackButton(onClick = {
@@ -308,20 +556,42 @@ private fun ProxySettingsScreenMiuix(
                             tint = MiuixTheme.colorScheme.onSurface,
                         )
                     },
+                    actions = {
+                        TopBarIconButton(onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                            onShowInfo()
+                        }) {
+                            MiuixIcon(
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.MiuixInfo),
+                                contentDescription = infoTitle,
+                                tint = MiuixTheme.colorScheme.onSurface,
+                            )
+                        }
+                    },
                     scrollBehavior = scrollBehavior,
                 )
             }
         },
     ) { innerPadding ->
-        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .then(if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier)
+        ) {
             Column(
                 modifier = Modifier
-                    // 这页一直漏挂页面采样层，顶栏玻璃没有可采样的内容。
-                    .padding(innerPadding)
+                    .fillMaxSize()
                     .nestedScroll(scrollBehavior.nestedScrollConnection)
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                    // 顶/底留白必须放在滚动内容里：外层 padding 会把滚动视口截在顶栏下缘，
+                    // 内容永远不从顶栏下面经过，顶栏采样层只能采到纯底色而不是滚动内容。
+                    .padding(
+                        start = 12.dp,
+                        end = 12.dp,
+                        top = innerPadding.calculateTopPadding() + 4.dp,
+                        bottom = innerPadding.calculateBottomPadding() + 24.dp,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 ProxySettingsContentMiuix(uiState = uiState, actions = actions)
             }
@@ -358,15 +628,8 @@ private fun ProxySettingsContentMiuix(
         testing = testing,
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        MiuixText(
-            text = stringResource(R.string.settings_proxy_intro),
-            color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
-            fontSize = 13.sp,
-            // 和胶囊下面那句 footnote 同一套左右边距：页面 12dp + 这里 4dp = 16dp，
-            // 两段说明文字的左边缘才对得齐。
-            modifier = Modifier.padding(horizontal = 4.dp),
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // 长说明已收进顶栏 i 弹窗，首屏直接从模式胶囊开始；胶囊下只保留会随模式变化的短注释。
         ProxyModeCapsule(
             selected = proxyMode,
             onSelect = { actions.onSetProxyMode(it.value) },
@@ -437,6 +700,7 @@ private fun ProxySettingsContentMiuix(
             haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
             actions.onTestProxies()
         }
+        DownloadOptionsMiuix()
     }
 }
 
@@ -552,8 +816,9 @@ private data class ProxyListRow(
 )
 
 /**
- * 把官方直连和代理拼成同一张列表，按测速延迟升序排列。
- * 未测或不可达的条目统一排在最后；[sortedWith] 是稳定排序，会保留原有相对顺序。
+ * 把官方直连和代理拼成同一张列表，按测速结果排列：下载速度从高到低，速度相同/未测出速度时
+ * 按首字节延迟从低到高；未测或不可达的条目统一排在最后。
+ * [sortedWith] 是稳定排序，会保留原有相对顺序。
  */
 private fun buildProxyListRows(
     entries: List<ProxyEntry>,
@@ -561,19 +826,16 @@ private fun buildProxyListRows(
 ): List<ProxyListRow> = buildList {
     add(ProxyListRow(DIRECT_ID, null))
     entries.forEach { entry -> add(ProxyListRow(entry.id, entry)) }
-}.sortedWith(
-    compareBy<ProxyListRow> { row ->
-        val item = health[row.id]
-        if (item == null || !item.reachable) Long.MAX_VALUE else item.latencyMs
-    },
-)
+}.sortedWith { a, b ->
+    compareProxyHealthBySpeed(health[a.id], health[b.id])
+}
 
 /**
  * 列表里该打勾的通道。
  *
  * - 官方直连：勾 github.com。即使这轮测速显示它不可达，下载也确实会走它，勾不能跟着测速结果跑。
  * - 指定代理：勾用户选中的那条；选中的 id 已经不在列表里时不勾，靠上面的提示条解释现状。
- * - 自动选优：勾这轮测速最快且可达的一条；测速过程中结果还在陆续回填，勾会来回跳，
+ * - 自动选优：勾这轮测速下载速度最快且可达的一条；测速过程中结果还在陆续回填，勾会来回跳，
  *   所以只在测速结束后才给勾（用户要的就是「测完再打勾」）。
  */
 private fun resolveCheckedChannelId(
@@ -592,11 +854,9 @@ private fun resolveCheckedChannelId(
         null
     } else {
         rows.asSequence()
-            .mapNotNull { row ->
-                health[row.id]?.takeIf { it.reachable }?.let { row.id to it.latencyMs }
-            }
-            .minByOrNull { it.second }
-            ?.first
+            .filter { health[it.id]?.reachable == true }
+            .minWithOrNull { a, b -> compareProxyHealthBySpeed(health[a.id], health[b.id]) }
+            ?.id
     }
 }
 
@@ -817,11 +1077,7 @@ private fun ProxyTestingWave(color: Color) {
 }
 
 @Composable
-private fun miuixProxyLatencyLabel(health: ProxyHealth?): String = when {
-    health == null -> stringResource(R.string.settings_proxy_untested)
-    !health.reachable -> stringResource(R.string.settings_proxy_unavailable)
-    else -> stringResource(R.string.settings_proxy_latency, health.latencyMs)
-}
+private fun miuixProxyLatencyLabel(health: ProxyHealth?): String = proxyLatencyLabel(health)
 
 @Composable
 private fun ProxyStatusDotMiuix(health: ProxyHealth?) {

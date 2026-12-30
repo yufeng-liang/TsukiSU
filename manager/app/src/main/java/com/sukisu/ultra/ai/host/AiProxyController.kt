@@ -8,9 +8,12 @@ import com.sukisu.ultra.data.proxy.ProxyEntry
 import com.sukisu.ultra.data.proxy.ProxyHealth
 import com.sukisu.ultra.data.proxy.ProxyMode
 import com.sukisu.ultra.data.proxy.ProxyRuntime
+import com.sukisu.ultra.data.proxy.compareProxyHealthBySpeed
+import com.sukisu.ultra.data.proxy.formatProxySpeed
+import com.sukisu.ultra.data.proxy.rankProxyIdsBySpeed
 import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.ksuApp
-import com.sukisu.ultra.ui.util.SELF_UPDATE_REPO
+import com.sukisu.ultra.ui.util.PROXY_TEST_SAMPLE_URL
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
@@ -32,13 +35,13 @@ import kotlinx.coroutines.withContext
  */
 object AiProxyController : AiProxyService {
 
-    /** 健康探测用的样本地址：与设置页同一条 release 页，保证测的是真实下载路径。 */
-    private const val SAMPLE_URL = "https://github.com/" + SELF_UPDATE_REPO + "/releases/latest"
+    /** 健康探测用的样本地址：与设置页共用同一个真实 Release 二进制资产，保证测的是真实下载路径。 */
+    private const val SAMPLE_URL = PROXY_TEST_SAMPLE_URL
 
     /** 单次探测超时。设置页是 8 秒，助手对话里等太久不合适，压到 4 秒。 */
     private const val HEALTH_TIMEOUT_MS = 4_000L
 
-    /** 延迟结果的复用窗口：与设置页的测速缓存同一量级，避免每次 status 都打一轮网络。 */
+    /** 测速结果的复用窗口：与设置页的测速缓存同一量级，避免每次 status 都打一轮网络。 */
     private const val HEALTH_TTL_MS = 3 * 60 * 1000L
 
     /** 排序榜单在 status 里最多展示几条。 */
@@ -164,7 +167,7 @@ object AiProxyController : AiProxyService {
             appendLine("- Official direct connection: " + healthText(byHealth[DIRECT_ID]))
             if (ordered.isNotEmpty()) {
                 val shown = ordered.take(TOP_COUNT)
-                appendLine("- Top " + shown.size + " by racing order (id | name | latency | source | note):")
+                appendLine("- Top " + shown.size + " by racing order (id | name | speed / latency | source | note):")
                 shown.forEachIndexed { index, entry ->
                     append("  ").append(index + 1).append(". ").append(entry.id)
                     append(" | ").append(entry.name)
@@ -309,7 +312,7 @@ object AiProxyController : AiProxyService {
             appendLine("- Official direct connection: " + healthText(byHealth[DIRECT_ID]))
             if (ordered.isNotEmpty()) {
                 val shown = ordered.take(TOP_COUNT)
-                appendLine("- New top " + shown.size + " by racing order (id | name | latency | source | note):")
+                appendLine("- New top " + shown.size + " by racing order (id | name | speed / latency | source | note):")
                 shown.forEachIndexed { index, entry ->
                     append("  ").append(index + 1).append(". ").append(entry.id)
                     append(" | ").append(entry.name)
@@ -435,13 +438,19 @@ object AiProxyController : AiProxyService {
                 healthCache = measured
                 healthCacheIds = ids
                 healthCacheAt = System.currentTimeMillis()
+                // 与设置页「测试全部」保持一致：同一套测速结果按速度顺序写回线路排序缓存，
+                // 让 AI 侧的状态查询也能让 AUTO 模式下次下载直接用上更快的线路。
+                val rankedIds = rankProxyIdsBySpeed(measured)
+                if (rankedIds.isNotEmpty()) {
+                    ProxyRuntime.prefs.setRanking(rankedIds)
+                }
                 measured
             }
         }
     }
 
     /**
-     * 展示顺序：先照竞速排序（下载链路真正用的顺序），没排进来的按「可达优先、延迟升序」补在后面。
+     * 展示顺序：先照线路排序缓存（下载链路真正用的顺序），没排进来的按「下载速度优先、延迟其次」补在后面。
      * 这样即使缓存里的 id 指向已下架的节点，榜单也不会凭空少人。
      */
     private fun rankedOrder(
@@ -454,12 +463,9 @@ object AiProxyController : AiProxyService {
         val head = ranking.mapNotNull { byId[it] }
         val tail = entries
             .filter { it.id !in rankedIds }
-            .sortedWith(
-                compareBy<ProxyEntry>(
-                    { byHealth[it.id]?.reachable != true },
-                    { byHealth[it.id]?.latencyMs ?: Long.MAX_VALUE },
-                ),
-            )
+            .sortedWith { a, b ->
+                compareProxyHealthBySpeed(byHealth[a.id], byHealth[b.id])
+            }
         return (head + tail).distinctBy { it.id }
     }
 
@@ -471,7 +477,14 @@ object AiProxyController : AiProxyService {
 
     private fun healthText(health: ProxyHealth?): String = when {
         health == null -> ksuApp.getString(R.string.settings_proxy_untested)
-        health.reachable -> ksuApp.getString(R.string.settings_proxy_latency, health.latencyMs)
+        health.reachable -> {
+            val latency = ksuApp.getString(R.string.settings_proxy_latency, health.latencyMs)
+            if (health.downloadBytesPerSec > 0L) {
+                "${formatProxySpeed(health.downloadBytesPerSec)} / $latency"
+            } else {
+                latency
+            }
+        }
         else -> ksuApp.getString(R.string.settings_proxy_unavailable)
     }
 

@@ -5,7 +5,7 @@ package com.sukisu.ultra.ui.viewmodel
 import android.content.Context
 import android.os.SystemClock
 import android.util.Log
-import com.sukisu.ultra.ui.util.SELF_UPDATE_REPO
+import com.sukisu.ultra.ui.util.PROXY_TEST_SAMPLE_URL
 import androidx.core.content.edit
 import android.net.Uri
 import android.system.OsConstants
@@ -34,6 +34,8 @@ import com.sukisu.ultra.data.proxy.ProxyEntry
 import com.sukisu.ultra.data.proxy.ProxyHealth
 import com.sukisu.ultra.data.proxy.ProxyMode
 import com.sukisu.ultra.data.proxy.ProxyRuntime
+import com.sukisu.ultra.data.proxy.compareProxyHealthBySpeed
+import com.sukisu.ultra.data.proxy.rankProxyIdsBySpeed
 import com.sukisu.ultra.data.repository.SettingsRepository
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import com.sukisu.ultra.ksuApp
@@ -81,28 +83,16 @@ import java.io.File
 private const val PROXY_TEST_CACHE_MS = 3 * 60 * 1000L
 
 /**
- * 测速样本：本 fork 的 latest release 页。
+ * 按「下载速度优先、延迟其次」排列代理；不可达/未测统一排在最后。
  *
- * 以前 sampleUrl 传 null，探测的是代理根路径——那只能证明「这台机器活着」，很多代理根路径
- * 直接回 200 或 403，和真实下载毫无关系，设置页的延迟排序因此系统性偏悲观。用 release 页
- * （真实下载的重定向起点）更接近用户点「更新」时走的路径。
+ * [sortedWith] 是稳定排序，所以速度与延迟都相同的条目、以及都排在最后的条目会保持原有相对顺序。
  */
-private val PROXY_TEST_SAMPLE_URL = "https://github.com/$SELF_UPDATE_REPO/releases/latest"
-
-/**
- * 按测速延迟升序排列代理；不可达/未测统一排在最后。
- *
- * [sortedWith] 是稳定排序，所以同延迟、以及都排在最后的条目会保持原有相对顺序。
- */
-private fun sortProxyEntriesByLatency(
+private fun sortProxyEntriesByHealth(
     entries: List<ProxyEntry>,
     health: Map<String, ProxyHealth>,
-): List<ProxyEntry> = entries.sortedWith(
-    compareBy<ProxyEntry> { entry ->
-        val item = health[entry.id]
-        if (item == null || !item.reachable) Long.MAX_VALUE else item.latencyMs
-    },
-)
+): List<ProxyEntry> = entries.sortedWith { a, b ->
+    compareProxyHealthBySpeed(health[a.id], health[b.id])
+}
 
 private data class CurrentThemePayload(
     val data: ThemePackageData,
@@ -2856,7 +2846,7 @@ homePillScale = repo.homePillScale,
                 val entries = withContext(Dispatchers.IO) { ProxyRuntime.list.load() }
                 // 列表刷新不能打乱刚测出来的展示顺序：缓存还在有效期内时按现有健康结果重排。
                 val health = _uiState.value.proxyHealth.associateBy { it.id }
-                _uiState.update { it.copy(proxyEntries = sortProxyEntriesByLatency(entries, health)) }
+                _uiState.update { it.copy(proxyEntries = sortProxyEntriesByHealth(entries, health)) }
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
@@ -2873,7 +2863,10 @@ homePillScale = repo.homePillScale,
     }
 
     /**
-     * 测速官方直连与全部代理。结果只用于展示；下载选路仍由 [ProxyMode.AUTO] 的排序决定。
+     * 测速官方直连与全部代理（首字节延迟 + 实测下载速度）。
+     *
+     * 结果用于展示与排序：测完后按速度从高到低把可达通道写回线路排序缓存，
+     * [ProxyMode.AUTO] 下次下载直接采用；下载前仍保留轻量首包竞速兜底。
      *
      * @param force true 表示用户手动点「测试全部」，跳过 3 分钟缓存强制重测。
      */
@@ -2900,8 +2893,8 @@ homePillScale = repo.homePillScale,
                 // 开测前先清空旧结果：否则上一轮的延迟会和新结果混在一起，看不出谁还在测。
                 _uiState.update { it.copy(proxyHealth = emptyList()) }
                 val health = withContext(Dispatchers.IO) {
-                    // 逐条回填：谁先测完谁先上屏，界面不必等最慢的那条（可能打满 8 秒超时）。
-                    // 回调在采集协程里串行执行，partial 只在这一次回调线程里读写，无需额外加锁。
+                    // 逐条回填：每测完一条就上屏，界面不必等最慢的那条（可能打满 8 秒超时）。
+                    // 探测本身顺序执行，partial 只在这一次调用里串行读写，无需额外加锁。
                     val partial = LinkedHashMap<String, ProxyHealth>()
                     ProxyRuntime.prober.probeAll(
                         entries,
@@ -2911,15 +2904,21 @@ homePillScale = repo.homePillScale,
                             partial[single.id] = single
                             _uiState.update { state ->
                                 state.copy(
-                                    proxyEntries = sortProxyEntriesByLatency(entries, partial),
+                                    proxyEntries = sortProxyEntriesByHealth(entries, partial),
                                     proxyHealth = partial.values.toList(),
                                 )
                             }
                         },
                     )
                 }
-                // 测完按延迟升序展示；不可达/未测排在最后（稳定排序保留原顺序）。
-                val sortedEntries = sortProxyEntriesByLatency(entries, health.associateBy { it.id })
+                // 测完按「下载速度优先、延迟其次」展示；不可达/未测排在最后（稳定排序保留原顺序）。
+                val sortedEntries = sortProxyEntriesByHealth(entries, health.associateBy { it.id })
+                // 把同一轮测出来的可达通道按速度顺序写回线路排序缓存，AUTO 模式下次下载直接采用；
+                // 全部失败时不覆盖旧排序，避免把还能用的排序清空。
+                val rankedIds = rankProxyIdsBySpeed(health)
+                if (rankedIds.isNotEmpty()) {
+                    ProxyRuntime.prefs.setRanking(rankedIds)
+                }
                 _uiState.update {
                     it.copy(
                         proxyEntries = sortedEntries,

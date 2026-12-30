@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.Natives
 import com.sukisu.ultra.data.proxy.ProxyHealth
+import com.sukisu.ultra.data.proxy.formatProxySpeed
 import com.sukisu.ultra.ui.UiMode
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.IconTile
@@ -429,12 +430,22 @@ private fun TopBar(
     )
 }
 
-/** 延迟文案：未测 / 不可用 / 具体毫秒三种情况分开，避免把内部值 -1 ms 直接显示出来。 */
+/**
+ * 通道健康文案：未测 / 不可用 / 「实测速度 · 首字节延迟」三种情况分开，
+ * 避免把内部值 -1 ms 直接显示出来。下载速度排在前面，与列表排序和自动选优的优先级一致。
+ */
 @Composable
 internal fun proxyLatencyLabel(health: ProxyHealth?): String = when {
     health == null -> stringResource(R.string.settings_proxy_untested)
     !health.reachable -> stringResource(R.string.settings_proxy_unavailable)
-    else -> stringResource(R.string.settings_proxy_latency, health.latencyMs)
+    else -> {
+        val latency = stringResource(R.string.settings_proxy_latency, health.latencyMs)
+        if (health.downloadBytesPerSec > 0L) {
+            "${formatProxySpeed(health.downloadBytesPerSec)} · $latency"
+        } else {
+            latency
+        }
+    }
 }
 
 /**
