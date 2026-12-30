@@ -675,7 +675,7 @@ private fun SelectInstallMethod(
 ) {
     val confirmDialog = rememberConfirmDialog(
         onConfirm = {
-            onSelected(InstallMethod.DirectInstallToInactiveSlot)
+            onSelected(InstallMethod.DirectInstallToInactiveSlot())
         }
     )
     val dialogTitle = stringResource(id = android.R.string.dialog_alert_title)

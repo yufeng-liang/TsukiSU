@@ -251,9 +251,12 @@ fun InstallScreen(
     val effectiveSpoofVersion = if (spoofEnabled) spoofVersion else ""
 
     LaunchedEffect(bootConfig) {
-        // boot 镜像里已有伪装配置时，默认打开开关，避免静默覆盖
+        // boot 镜像里已有伪装配置/高级选项时，默认保留原值，避免静默覆盖
         if (bootConfig.spoofRelease.isNotEmpty() || bootConfig.spoofVersion.isNotEmpty()) {
             spoofEnabled = true
+        }
+        if (bootConfig.allowShell) {
+            allowShell = true
         }
         spoofRelease = bootConfig.spoofRelease.ifEmpty { spoofRelease }
         spoofVersion = bootConfig.spoofVersion.ifEmpty { spoofVersion }
@@ -281,22 +284,35 @@ fun InstallScreen(
     val isAbDevice by produceState(initialValue = false) { value = isAbDevice() }
     val isGkiDevice by produceState(initialValue = false) { value = getKernelVersion().isGKI() }
 
-    val selectFileTip = stringResource(id = R.string.select_file_tip, defaultPartition)
-
-    val downloadFileMsg = stringResource(id = R.string.download_dialog_msg)
+    // 新手说明：每个安装方式下面都带一句「什么时候用它、它做什么」，避免只看到术语不敢选。
+    val selectFileSummary = stringResource(id = R.string.install_method_select_file_summary, defaultPartition)
+    val downloadFileSummary = stringResource(R.string.install_method_download_file_summary)
+    val directInstallSummary = stringResource(R.string.install_method_direct_install_summary)
+    val inactiveSlotSummary = stringResource(R.string.install_method_inactive_slot_summary)
 
     val horizonKernelSummary = stringResource(R.string.horizon_kernel_summary)
-    val installMethodOptions = remember(rootAvailable, isAbDevice, isGkiDevice, selectFileTip, downloadFileMsg, horizonKernelSummary) {
+    val installMethodOptions = remember(
+        rootAvailable,
+        isAbDevice,
+        isGkiDevice,
+        selectFileSummary,
+        downloadFileSummary,
+        directInstallSummary,
+        inactiveSlotSummary,
+        horizonKernelSummary,
+    ) {
         buildList {
             // LKM boot-image patching needs a GKI 5.10+ kernel. Pre-5.10
             // kernels cannot load the bundled module, so only AnyKernel3
             // (kernel image replacement) is offered there.
             if (isGkiDevice) {
-                add(InstallMethod.SelectFile(summary = selectFileTip))
-                add(InstallMethod.DownloadFile(summary = downloadFileMsg))
+                add(InstallMethod.SelectFile(summary = selectFileSummary))
+                add(InstallMethod.DownloadFile(summary = downloadFileSummary))
                 if (rootAvailable) {
-                    add(InstallMethod.DirectInstall)
-                    if (isAbDevice) add(InstallMethod.DirectInstallToInactiveSlot)
+                    add(InstallMethod.DirectInstall(summary = directInstallSummary))
+                    if (isAbDevice) {
+                        add(InstallMethod.DirectInstallToInactiveSlot(summary = inactiveSlotSummary))
+                    }
                 }
             }
             if (rootAvailable) {
@@ -483,7 +499,7 @@ fun InstallScreen(
                         installMethod = InstallMethod.DownloadFile(
                             url = url,
                             partition = result.partitions[defaultIdx],
-                            summary = downloadFileMsg,
+                            summary = downloadFileSummary,
                         )
                     }
                 } catch (e: CancellationException) {
@@ -523,7 +539,7 @@ fun InstallScreen(
             return@rememberLauncherForActivityResult
         }
         val option = when (installMethod) {
-            is InstallMethod.SelectFile -> InstallMethod.SelectFile(uri, summary = selectFileTip)
+            is InstallMethod.SelectFile -> InstallMethod.SelectFile(uri, summary = selectFileSummary)
             is InstallMethod.HorizonKernel -> InstallMethod.HorizonKernel(uri, summary = horizonKernelSummary)
             else -> null
         }

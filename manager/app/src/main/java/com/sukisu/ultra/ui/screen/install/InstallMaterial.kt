@@ -519,7 +519,7 @@ private fun SelectInstallMethod(
 ) {
     val confirmDialog = rememberConfirmDialog(
         onConfirm = {
-            onSelected(InstallMethod.DirectInstallToInactiveSlot)
+            onSelected(InstallMethod.DirectInstallToInactiveSlot())
         },
         onDismiss = null
     )

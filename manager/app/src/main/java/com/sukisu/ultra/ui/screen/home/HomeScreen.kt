@@ -50,6 +50,7 @@ import com.sukisu.ultra.ui.navigation3.Navigator
 import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.util.rootAvailable
 import com.sukisu.ultra.ui.viewmodel.HomeViewModel
+import kotlinx.coroutines.CancellationException
 import kotlin.time.Duration.Companion.milliseconds
 
 @Composable
@@ -135,8 +136,48 @@ fun HomePager(
     }
 
     val mainPagerState = LocalMainPagerState.current
+    // 点「内嵌 LKM 有可用更新」横幅：直接按安装页「直接安装」默认参数开刷；
+    // 条件不满足（安全模式、越狱模式、无 root、KMI/分区未知等）则提示原因并回退安装页。
+    var lkmQuickUpdateInProgress by remember { mutableStateOf(false) }
+    val onLkmUpdateClick: () -> Unit = {
+        if (!lkmQuickUpdateInProgress) {
+            lkmQuickUpdateInProgress = true
+            scope.launch {
+                try {
+                    val result = loadingDialog.withLoading {
+                        prepareLkmQuickUpdate(
+                            isSafeMode = state.isSafeMode,
+                            isLateLoadMode = state.isLateLoadMode,
+                            lkmMode = state.lkmMode,
+                            isLkmBundled = state.isLkmBundled,
+                        )
+                    }
+                    when (result) {
+                        is LkmQuickUpdateResult.Ready ->
+                            navigator.push(Route.Flash(result.flashIt))
+                        is LkmQuickUpdateResult.Fallback -> {
+                            Toast.makeText(context, result.reason.messageRes, Toast.LENGTH_SHORT).show()
+                            navigator.push(Route.Install())
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Throwable) {
+                    Toast.makeText(
+                        context,
+                        R.string.lkm_quick_update_fallback_probe_failed,
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                    navigator.push(Route.Install())
+                } finally {
+                    lkmQuickUpdateInProgress = false
+                }
+            }
+        }
+    }
     val actions = HomeActions(
         onInstallClick = { navigator.push(Route.Install()) },
+        onLkmUpdateClick = onLkmUpdateClick,
         onSuperuserClick = { mainPagerState.animateToPage(BottomBarDestination.SuperUser.ordinal) },
         onModuleClick = { mainPagerState.animateToPage(BottomBarDestination.Module.ordinal) },
         onKpmClick = { navigator.push(Route.Kpm) },

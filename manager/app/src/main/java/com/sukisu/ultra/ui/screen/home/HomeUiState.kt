@@ -263,6 +263,8 @@ data class HomeActions(
     val onOpenHideEnv: () -> Unit = {},
     // 主页左上角商店按钮：指模块商店（模块生态版的主入口），不再进主题商店。
     val onOpenModuleStore: () -> Unit = {},
+    /** 点击「内嵌 LKM 有可用更新」横幅：默认走一键更新，条件不满足时由实现方回退到安装页。 */
+    val onLkmUpdateClick: () -> Unit = onInstallClick,
 )
 
 private val LKM_REV_SUFFIX = Regex("""\+lkm\.([0-9a-fA-F]{6,40})\s*$""")

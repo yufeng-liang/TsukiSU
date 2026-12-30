@@ -26,6 +26,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.data.repository.isSoftRebootPreferred
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.util.reboot
 import com.sukisu.ultra.ui.viewmodel.ModuleRepoViewModel
@@ -112,6 +113,36 @@ fun FlashScreen(flashIt: FlashIt, onBackEnabledChange: (Boolean) -> Unit) {
         }
     }
 
+    val onRebootAction: () -> Unit = {
+        autoCloseCancelled = true
+        actionInProgress = true
+        scope.launch {
+            withContext(Dispatchers.IO) {
+                reboot(if (softReboot) "soft_reboot" else "")
+            }
+        }
+    }
+
+    // 一键 LKM 更新：刷写成功后主动弹窗询问是否立即重启，避免新手停在完成页不知道还要重启才生效。
+    val rebootPromptDialog = rememberConfirmDialog(onConfirm = { onRebootAction() })
+    var rebootPromptShown by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(flashingStatus, showRebootAction, rebootPromptShown) {
+        val isOneClickLkmUpdate = (flashIt as? FlashIt.FlashBoot)?.oneClickLkmUpdate == true
+        if (flashingStatus == FlashingStatus.SUCCESS &&
+            showRebootAction &&
+            isOneClickLkmUpdate &&
+            !rebootPromptShown
+        ) {
+            rebootPromptShown = true
+            rebootPromptDialog.showConfirm(
+                title = context.getString(R.string.lkm_update_completed_title),
+                content = context.getString(R.string.lkm_update_completed_message),
+                confirm = context.getString(R.string.reboot_now),
+                dismiss = context.getString(R.string.later),
+            )
+        }
+    }
+
     val state = FlashUiState(
         text = text,
         showRebootAction = showRebootAction,
@@ -129,15 +160,7 @@ fun FlashScreen(flashIt: FlashIt, onBackEnabledChange: (Boolean) -> Unit) {
             }
             saveLogAction()
         },
-        onReboot = {
-            autoCloseCancelled = true
-            actionInProgress = true
-            scope.launch {
-                withContext(Dispatchers.IO) {
-                    reboot(if (softReboot) "soft_reboot" else "")
-                }
-            }
-        },
+        onReboot = onRebootAction,
         onClose = dropUnlessResumed { navigator.pop() },
         onConfirmJailbreakWarning = { flashingEnabled = true },
         onDismissJailbreakWarning = dropUnlessResumed { navigator.pop() },

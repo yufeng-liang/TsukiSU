@@ -24,12 +24,12 @@ sealed class InstallMethod : Parcelable {
         override val summary: String?
     ) : InstallMethod()
 
-    data object DirectInstall : InstallMethod() {
+    data class DirectInstall(override val summary: String? = null) : InstallMethod() {
         override val label: Int
             get() = R.string.direct_install
     }
 
-    data object DirectInstallToInactiveSlot : InstallMethod() {
+    data class DirectInstallToInactiveSlot(override val summary: String? = null) : InstallMethod() {
         override val label: Int
             get() = R.string.install_inactive_slot
     }

@@ -116,6 +116,8 @@ sealed class FlashIt : Parcelable {
         val kpmEnabled: Boolean = false,
         val kpmUndo: Boolean = false,
         val kpmBoot: Uri? = null,
+        /** 来自主页「内嵌 LKM 有可用更新」横幅的一键更新：成功后主动弹窗询问是否立即重启。 */
+        val oneClickLkmUpdate: Boolean = false,
     ) : FlashIt()
 
     @Parcelize

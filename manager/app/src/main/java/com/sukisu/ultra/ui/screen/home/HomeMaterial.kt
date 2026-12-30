@@ -223,7 +223,7 @@ fun HomePagerMaterial(
                         WarningCard(
                             message = customText(CustomTextKey.HOME_WARN_LKM_UPDATE),
                             level = WarningLevel.Notice,
-                            onClick = actions.onInstallClick,
+                            onClick = actions.onLkmUpdateClick,
                         )
                     }
                 }
