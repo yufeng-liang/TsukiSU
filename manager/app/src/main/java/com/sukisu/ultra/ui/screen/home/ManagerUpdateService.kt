@@ -51,6 +51,7 @@ class ManagerUpdateService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private lateinit var notificationManager: NotificationManager
     private var stopped = false
+    private var collectorStarted = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -58,29 +59,37 @@ class ManagerUpdateService : Service() {
         super.onCreate()
         notificationManager = getSystemService(NotificationManager::class.java)
         createChannel()
-        scope.launch {
-            ManagerUpdateController.progress.collect { progress -> render(progress) }
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val progress = ManagerUpdateController.progress.value
-        val initial = buildNotification(progress)
-        promoteForeground(initial)
-        when (intent?.action) {
+        val action = intent?.action
+        val current = ManagerUpdateController.progress.value
+        // 先同步进入前台满足 startForeground 时限；真正的恢复/动作处理放到协程里，
+        // 避免进程被杀后 onCreate 的 collector 先收到 null 把 Service 收掉。
+        promoteForeground(buildNotification(current))
+        if (!collectorStarted) {
+            collectorStarted = true
+            scope.launch {
+                if (action != null) {
+                    ManagerUpdateController.restoreStateIfNeeded()
+                    handleAction(action)
+                }
+                ManagerUpdateController.progress.collect { progress -> render(progress) }
+            }
+        } else if (action != null) {
+            scope.launch { handleAction(action) }
+        }
+        return START_NOT_STICKY
+    }
+
+    private fun handleAction(action: String) {
+        when (action) {
             ACTION_PAUSE -> ManagerUpdateController.pause()
             ACTION_RESUME -> ManagerUpdateController.resume()
             ACTION_DELETE -> ManagerUpdateController.delete()
             ACTION_INSTALL -> ManagerUpdateController.retryInstall()
             ACTION_DISMISS -> ManagerUpdateController.dismiss()
         }
-        if (progress == null || progress.stage == UpdateStage.PAUSED || !progress.isRunning) {
-            // 动作处理完若已不需要前台保活，让 render / 下面立即收尾。
-            if (intent?.action != null && ManagerUpdateController.progress.value == null) {
-                finishAndStop(removeNotification = true)
-            }
-        }
-        return START_NOT_STICKY
     }
 
     private fun render(progress: UpdateProgress?) {
@@ -152,13 +161,12 @@ class ManagerUpdateService : Service() {
             ),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val deleteIntent = actionIntent(
-            when (progress?.stage) {
-                UpdateStage.DOWNLOADING -> ACTION_PAUSE
-                UpdateStage.PAUSED -> ACTION_RESUME
-                else -> ACTION_DISMISS
-            }
-        )
+        val deleteIntent = when (progress?.stage) {
+            UpdateStage.DOWNLOADING -> actionIntent(ACTION_PAUSE)
+            UpdateStage.FAILED, UpdateStage.AWAITING_USER -> actionIntent(ACTION_DISMISS)
+            // 暂停态通知是 ongoing，不应因为系统清理/滑动而意外触发「继续下载」。
+            else -> null
+        }
 
         if (Build.VERSION.SDK_INT >= 36) {
             val builder = Notification.Builder(this, CHANNEL_ID)
@@ -166,11 +174,11 @@ class ManagerUpdateService : Service() {
                 .setContentTitle(title)
                 .setContentText(body.ifBlank { "$percent%" })
                 .setContentIntent(contentIntent)
-                .setDeleteIntent(deleteIntent)
                 .setOngoing(progress?.isRunning == true || progress?.isPaused == true)
                 .setOnlyAlertOnce(true)
                 .setRequestPromotedOngoing(progress?.isRunning == true)
                 .apply {
+                    if (deleteIntent != null) setDeleteIntent(deleteIntent)
                     if (progress?.isRunning == true || progress?.isPaused == true) {
                         setShortCriticalText(if (indeterminate) "--" else "$percent%")
                     }
@@ -193,10 +201,10 @@ class ManagerUpdateService : Service() {
             .setContentTitle(title)
             .setContentText(body.ifBlank { if (indeterminate) null else "$percent%" })
             .setContentIntent(contentIntent)
-            .setDeleteIntent(deleteIntent)
             .setOngoing(progress?.isRunning == true || progress?.isPaused == true)
             .setOnlyAlertOnce(true)
             .setSilent(true)
+            .apply { if (deleteIntent != null) setDeleteIntent(deleteIntent) }
         if (progress != null && (progress.isRunning || progress.isPaused)) {
             builder.setProgress(100, percent, indeterminate)
         }

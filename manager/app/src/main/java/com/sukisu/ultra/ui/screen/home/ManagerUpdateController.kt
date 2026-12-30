@@ -43,6 +43,9 @@ object ManagerUpdateController {
     private const val KEY_TOTAL = "total"
     private const val KEY_CHANNEL = "channel"
     private const val KEY_SWITCHES = "switches"
+    private const val KEY_STAGE = "stage"
+    private const val KEY_ERROR = "error"
+    private const val KEY_APK_PATH = "apk_path"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _progress = MutableStateFlow<UpdateProgress?>(null)
@@ -92,7 +95,7 @@ object ManagerUpdateController {
         job = null
         val paused = current.copy(stage = UpdateStage.PAUSED, bytesPerSecond = 0L)
         _progress.value = paused
-        persistPaused(paused)
+        persistState(paused)
     }
 
     /** 从暂停态继续：引擎会按 meta 里的分片清单接着已有字节下。 */
@@ -122,15 +125,7 @@ object ManagerUpdateController {
         activeInfo = null
         clearPersisted()
         CiManagerUpdater.deletePendingApk(ksuApp)
-        if (url.isNotBlank()) {
-            val original = runCatching {
-                CiManagerUpdater(ksuApp).normalizedOriginalUrl(
-                    LatestVersionInfo(versionCode = version, downloadUrl = url, sha256 = sha)
-                )
-            }.getOrDefault(url)
-            val key = CiManagerUpdater.updateTaskKey(original, version, sha)
-            SegmentedDownload.clearTask(CiManagerUpdater.managerUpdateCacheDir(ksuApp), key)
-        }
+        if (url.isNotBlank()) clearDownloadTask(url, version, sha)
         cleanupTempApks()
     }
 
@@ -148,6 +143,7 @@ object ManagerUpdateController {
                 error = ksuApp.getString(R.string.ci_update_invalid_apk),
                 apkPath = null,
             )
+            _progress.value?.let { persistState(it) }
             CiManagerUpdater.deletePendingApk(ksuApp)
             Toast.makeText(ksuApp, R.string.ci_update_invalid_apk, Toast.LENGTH_LONG).show()
             return
@@ -184,6 +180,11 @@ object ManagerUpdateController {
 
     /** 用户主动关闭进度条/失败横幅，同时清理私有缓存里的待安装包与下载分片。 */
     fun dismiss() {
+        val progress = _progress.value
+        val info = activeInfo
+        val url = activeOriginalUrl.ifBlank { info?.downloadUrl.orEmpty() }
+        val version = progress?.targetVersionCode ?: info?.versionCode ?: 0L
+        val sha = progress?.expectedSha256 ?: info?.sha256.orEmpty()
         attempt++
         job?.cancel()
         job = null
@@ -191,6 +192,7 @@ object ManagerUpdateController {
         activeInfo = null
         clearPersisted()
         CiManagerUpdater.deletePendingApk(ksuApp)
+        if (url.isNotBlank()) clearDownloadTask(url, version, sha)
         cleanupTempApks()
     }
 
@@ -201,6 +203,8 @@ object ManagerUpdateController {
         _progress.value = null
         activeInfo = null
         clearPersisted()
+        CiManagerUpdater.deletePendingApk(ksuApp)
+        cleanupTempApks()
     }
 
     /** 系统安装器返回取消或失败：把「等待确认」转换成可手动重试的失败态，并恢复更新提示。 */
@@ -208,13 +212,15 @@ object ManagerUpdateController {
         val current = _progress.value ?: return
         if (current.isRunning) return
         val usableApk = current.apkPath?.takeIf { isUsableApk(it) }
-        _progress.value = current.copy(
+        val failed = current.copy(
             stage = UpdateStage.FAILED,
             bytesPerSecond = 0L,
             error = message?.takeIf { it.isNotBlank() }
                 ?: ksuApp.getString(R.string.ci_update_install_failed),
             apkPath = usableApk,
         )
+        _progress.value = failed
+        persistState(failed)
     }
 
     /** 回到前台：系统安装器已经关闭，若还停在等待态则转成可重试失败态；顺手校验缓存包还在。 */
@@ -223,17 +229,21 @@ object ManagerUpdateController {
         if (current.isRunning || current.stage == UpdateStage.PAUSED) return
         if (current.stage == UpdateStage.AWAITING_USER) {
             val usableApk = current.apkPath?.takeIf { isUsableApk(it) }
-            _progress.value = current.copy(
+            val failed = current.copy(
                 stage = UpdateStage.FAILED,
                 bytesPerSecond = 0L,
                 error = ksuApp.getString(R.string.ci_update_install_failed),
                 apkPath = usableApk,
             )
+            _progress.value = failed
+            persistState(failed)
         } else if (!current.apkPath.isNullOrBlank() && !isUsableApk(current.apkPath)) {
-            _progress.value = current.copy(
+            val updated = current.copy(
                 apkPath = null,
                 error = current.error ?: ksuApp.getString(R.string.ci_update_invalid_apk),
             )
+            _progress.value = updated
+            persistState(updated)
         }
     }
 
@@ -243,11 +253,21 @@ object ManagerUpdateController {
      */
     fun cleanupStaleCacheIfIdle() {
         if (_progress.value != null) return
-        val restored = restorePausedCardIfAny()
-        if (restored) return
-        scope.launch(Dispatchers.IO) {
-            if (_progress.value == null) CiManagerUpdater.cleanupStaleCache(ksuApp)
+        scope.launch {
+            val restored = withContext(Dispatchers.IO) { restorePersistedState() }
+            if (!restored && _progress.value == null) {
+                withContext(Dispatchers.IO) { CiManagerUpdater.cleanupStaleCache(ksuApp) }
+            }
         }
+    }
+
+    /**
+     * 通知栏动作在进程重启后由 Service 直接触发时，先把持久化的暂停/待安装状态恢复进内存，
+     * 否则 resume/delete/retryInstall/dismiss 都会因为 `_progress == null` 直接返回。
+     */
+    suspend fun restoreStateIfNeeded(): Boolean {
+        if (_progress.value != null) return true
+        return withContext(Dispatchers.IO) { restorePersistedState() } || _progress.value != null
     }
 
     private fun launchDownload(id: Int, info: LatestVersionInfo, keepApk: Boolean) {
@@ -351,6 +371,7 @@ object ManagerUpdateController {
                         error = null,
                     )
                 }
+                _progress.value?.let { persistState(it) }
                 Toast.makeText(ksuApp, R.string.ci_update_install_submitted, Toast.LENGTH_LONG).show()
             }
         }
@@ -372,6 +393,7 @@ object ManagerUpdateController {
                 apkPath = apkPath,
             )
         }
+        _progress.value?.let { persistState(it) }
         if (invalidApk) CiManagerUpdater.deletePendingApk(ksuApp)
         if (permissionRequired) openUnknownSourcesSettings()
         Toast.makeText(ksuApp, message, Toast.LENGTH_LONG).show()
@@ -394,11 +416,13 @@ object ManagerUpdateController {
         }
     }
 
-    private fun persistPaused(progress: UpdateProgress) {
+    private fun persistState(progress: UpdateProgress) {
         val info = activeInfo ?: return
         prefs.edit()
+            .putString(KEY_STAGE, progress.stage.name)
             .putLong(KEY_VERSION, info.versionCode)
             .putString(KEY_URL, activeOriginalUrl.ifBlank { info.downloadUrl })
+            // 注：KEY_URL 可能尚未经过归一化（例如刚点开始就暂停）；恢复任务 key 时会重新归一化。
             .putString(KEY_SHA, info.sha256)
             .putString(KEY_CHANGELOG, info.changelog)
             .putBoolean(KEY_KEEP_APK, activeKeepApk)
@@ -406,6 +430,8 @@ object ManagerUpdateController {
             .putLong(KEY_TOTAL, progress.totalBytes)
             .putString(KEY_CHANNEL, progress.channelLabel)
             .putInt(KEY_SWITCHES, progress.autoSwitched)
+            .putString(KEY_ERROR, progress.error)
+            .putString(KEY_APK_PATH, progress.apkPath)
             .apply()
     }
 
@@ -425,37 +451,113 @@ object ManagerUpdateController {
         )
         activeInfo = info
         activeKeepApk = prefs.getBoolean(KEY_KEEP_APK, true)
+        // KEY_URL 可能仍是带代理前缀的地址；下载任务 key 的计算和清理会在 IO 上重新归一化。
         activeOriginalUrl = url
         return info
     }
 
-    private fun restorePausedCardIfAny(): Boolean {
-        val info = restoreInfoFromPrefs() ?: return false
-        val original = runCatching {
-            CiManagerUpdater(ksuApp).normalizedOriginalUrl(info)
-        }.getOrDefault(info.downloadUrl)
-        activeOriginalUrl = original
-        val key = CiManagerUpdater.updateTaskKey(original, info.versionCode, info.sha256)
-        val task = SegmentedDownload.taskInfo(CiManagerUpdater.managerUpdateCacheDir(ksuApp), key)
-        if (task == null) {
+    /**
+     * 恢复上次非运行态：暂停任务需要分片/单连接缓存还在，失败/等待安装任务需要缓存 APK 还在。
+     * 由 IO 协程调用，不在主线程读取缓存目录。
+     */
+    private fun restorePersistedState(): Boolean {
+        if (_progress.value != null) return true
+        val info = restoreInfoFromPrefs()
+        if (info == null) {
             clearPersisted()
             activeInfo = null
             return false
         }
-        val downloaded = prefs.getLong(KEY_DOWNLOADED, task.downloadedBytes).coerceAtMost(task.totalBytes)
-        _progress.value = UpdateProgress(
-            isCi = false,
-            stage = UpdateStage.PAUSED,
-            downloadedBytes = maxOf(downloaded, task.downloadedBytes),
-            totalBytes = if (task.totalBytes > 0L) task.totalBytes else prefs.getLong(KEY_TOTAL, 0L),
-            bytesPerSecond = 0L,
-            targetVersionCode = info.versionCode,
-            expectedSha256 = info.sha256,
-            targetChangelog = info.changelog,
-            channelLabel = prefs.getString(KEY_CHANNEL, "").orEmpty(),
-            autoSwitched = prefs.getInt(KEY_SWITCHES, 0),
-        )
-        return true
+        val stage = prefs.getString(KEY_STAGE, null)
+            ?.let { raw -> runCatching { UpdateStage.valueOf(raw) }.getOrNull() }
+            ?: UpdateStage.PAUSED
+        return when (stage) {
+            UpdateStage.PAUSED -> {
+                // 任务 key 始终按归一化后的原始地址计算；KEY_URL 可能是带代理前缀的地址，
+                // 这里已在 IO 协程中，可以安全读取代理配置后还原。
+                val original = runCatching {
+                    CiManagerUpdater(ksuApp).normalizedOriginalUrl(info)
+                }.getOrDefault(info.downloadUrl)
+                activeOriginalUrl = original
+                val key = CiManagerUpdater.updateTaskKey(original, info.versionCode, info.sha256)
+                val task = SegmentedDownload.taskInfo(CiManagerUpdater.managerUpdateCacheDir(ksuApp), key)
+                if (task == null) {
+                    clearPersisted()
+                    activeInfo = null
+                    false
+                } else {
+                    val savedDownloaded = prefs.getLong(KEY_DOWNLOADED, task.downloadedBytes)
+                    val total = if (task.totalBytes > 0L) task.totalBytes else prefs.getLong(KEY_TOTAL, 0L)
+                    val downloaded = maxOf(savedDownloaded, task.downloadedBytes)
+                        .let { bytes -> if (total > 0L) bytes.coerceAtMost(total) else bytes }
+                    _progress.value = UpdateProgress(
+                        isCi = false,
+                        stage = UpdateStage.PAUSED,
+                        downloadedBytes = downloaded,
+                        totalBytes = total,
+                        bytesPerSecond = 0L,
+                        targetVersionCode = info.versionCode,
+                        expectedSha256 = info.sha256,
+                        targetChangelog = info.changelog,
+                        channelLabel = prefs.getString(KEY_CHANNEL, "").orEmpty(),
+                        autoSwitched = prefs.getInt(KEY_SWITCHES, 0),
+                    )
+                    true
+                }
+            }
+
+            UpdateStage.FAILED, UpdateStage.AWAITING_USER -> {
+                // 只信任持久化时记录的 apkPath，不回退到目录里可能属于上一轮的遗留待安装包。
+                val apkPath = prefs.getString(KEY_APK_PATH, null)?.takeIf { isUsableApk(it) }
+                val restoredStage = if (stage == UpdateStage.AWAITING_USER && apkPath == null) {
+                    UpdateStage.FAILED
+                } else {
+                    stage
+                }
+                val error = prefs.getString(KEY_ERROR, null)?.takeIf { it.isNotBlank() }
+                    ?: if (restoredStage == UpdateStage.FAILED) {
+                        ksuApp.getString(R.string.ci_update_invalid_apk)
+                    } else {
+                        null
+                    }
+                _progress.value = UpdateProgress(
+                    isCi = false,
+                    stage = restoredStage,
+                    downloadedBytes = prefs.getLong(KEY_DOWNLOADED, 0L),
+                    totalBytes = prefs.getLong(KEY_TOTAL, 0L),
+                    bytesPerSecond = 0L,
+                    error = error,
+                    apkPath = apkPath,
+                    targetVersionCode = info.versionCode,
+                    expectedSha256 = info.sha256,
+                    targetChangelog = info.changelog,
+                    channelLabel = prefs.getString(KEY_CHANNEL, "").orEmpty(),
+                    autoSwitched = prefs.getInt(KEY_SWITCHES, 0),
+                )
+                true
+            }
+
+            else -> {
+                clearPersisted()
+                activeInfo = null
+                false
+            }
+        }
+    }
+
+    private fun clearDownloadTask(url: String, version: Long, sha: String) {
+        if (url.isBlank()) return
+        // 删除/关闭发生在主线程，归一化 URL 需要读取代理配置，放到 IO 协程执行；
+        // 这样即使点击删除时下载协程还没来得及写出归一化地址，也能清掉正确的分片目录。
+        scope.launch(Dispatchers.IO) {
+            val original = runCatching {
+                CiManagerUpdater(ksuApp).normalizedOriginalUrl(
+                    LatestVersionInfo(versionCode = version, downloadUrl = url, sha256 = sha)
+                )
+            }.getOrDefault(url)
+            val key = CiManagerUpdater.updateTaskKey(original, version, sha)
+            SegmentedDownload.clearTask(CiManagerUpdater.managerUpdateCacheDir(ksuApp), key)
+        }
     }
 
     private fun cleanupTempApks() {
