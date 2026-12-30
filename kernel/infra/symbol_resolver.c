@@ -100,9 +100,10 @@ static int lookup_symbol_variant_cb(void *data, const char *name, struct module 
 
     name_len = strlen(name);
 
+    // tiann aac170bcb: compiler-generated variants may use a '$' suffix.
     if (strcmp(name, ctx->symbol_name) != 0) {
         if (name_len <= ctx->symbol_len || strncmp(name, ctx->symbol_name, ctx->symbol_len) != 0 ||
-            name[ctx->symbol_len] != '.')
+            (name[ctx->symbol_len] != '.' && name[ctx->symbol_len] != '$'))
             return 0;
     }
 
