@@ -144,9 +144,9 @@ class WebViewInterface(private val state: WebUIState) {
             state.exec { page ->
                 page.evaluateJavascript(
                     "(function() { try { var msg = ${JSONObject.quote(rejectMessage())}; " +
-                        "${callbackFunc}.emit('exit', -1); " +
                         "var err = new Error(); err.exitCode = -1; err.message = msg; " +
-                        "${callbackFunc}.emit('error', err); } catch(e) { console.error(e); } })();"
+                        "${callbackFunc}.emit('error', err); " +
+                        "${callbackFunc}.emit('exit', -1); } catch(e) { console.error(e); } })();"
                 )
             }
             return
@@ -196,12 +196,6 @@ class WebViewInterface(private val state: WebUIState) {
                     }
                     output.finish()
                     delivery.join()
-                    page.evaluateJavascript(
-                        "(function() { try { ${callbackFunc}.emit('exit', ${result.code}); " +
-                                $$"} catch(e) { console.error(`emitExit error: ${e}`); } })();"
-                    )
-                    // Keep the existing exit-before-error contract. The JS wrapper deletes its
-                    // callback on exit; do not cache that object or make error newly observable.
                     if (result.code != 0) {
                         page.evaluateJavascript(
                             "(function() { try { var err = new Error(); err.exitCode = ${result.code}; " +
@@ -210,6 +204,12 @@ class WebViewInterface(private val state: WebUIState) {
                                 "} catch(e) { console.error('emitErr', e); } })();"
                         )
                     }
+                    // The WebUI JS wrapper deletes the window callback in its exit listener, so
+                    // error must be emitted first to remain reachable before cleanup.
+                    page.evaluateJavascript(
+                        "(function() { try { ${callbackFunc}.emit('exit', ${result.code}); " +
+                                $$"} catch(e) { console.error(`emitExit error: ${e}`); } })();"
+                    )
                 } finally {
                     output.cancel()
                 }

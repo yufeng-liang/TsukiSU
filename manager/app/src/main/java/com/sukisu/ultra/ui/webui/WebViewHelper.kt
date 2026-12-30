@@ -20,6 +20,8 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.webkit.WebViewAssetLoader
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.sukisu.ultra.R
@@ -38,6 +40,18 @@ private const val KSU_SCHEME = "ksu"
 private const val ICON_HOST = "icon"
 private const val INTERNAL_BLOB_DOWNLOAD_HOST = "blob-download.kernelsu.internal"
 private const val TAG = "WebViewHelper"
+
+// Workaround: https://chromium-review.googlesource.com/c/chromium/src/+/9053421
+private const val RETAIN_BRIDGE_WRAPPERS = """
+    (() => {
+        const ksu = window.ksu;
+        if (!ksu) return;
+        const io = ksu.io();
+        Object.defineProperty(window, Symbol(), {
+            value: [io, ksu.pm(), io?.FileInputStream(), io?.FileOutputStream(), io?.RandomAccessFile()]
+        });
+    })();
+"""
 
 /**
  * 判断一个 URL 是否属于模块 WebUI 的本地域：只有本地资产域、`ksu://` 内部协议与
@@ -317,6 +331,13 @@ internal suspend fun prepareWebView(
             webUIState.webView = webView
             webView.addJavascriptInterface(webviewInterface, "ksu")
             webView.addJavascriptInterface(downloadInterface, "ksu_download")
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(
+                    webView,
+                    RETAIN_BRIDGE_WRAPPERS,
+                    setOf("https://$WEB_DOMAIN"),
+                )
+            }
             webView.setDownloadListener { url, _, _, _, _ ->
                 if (Uri.parse(url).host != INTERNAL_BLOB_DOWNLOAD_HOST) {
                     downloadInterface.openExternal(url)
