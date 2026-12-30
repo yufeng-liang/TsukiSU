@@ -62,7 +62,7 @@ fun RebootListPopupMiuix(
                     holdDownState = showTopPopup.value
                 ) {
                     Icon(
-                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close2),
+                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                         contentDescription = stringResource(id = R.string.reboot),
                         tint = colorScheme.onBackground
                     )
@@ -70,7 +70,7 @@ fun RebootListPopupMiuix(
             },
             glassAnchorIcon = {
                 GlassPopupAnchorIcon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close2),
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                     contentDescription = stringResource(id = R.string.reboot),
                     tint = colorScheme.onBackground,
                 )

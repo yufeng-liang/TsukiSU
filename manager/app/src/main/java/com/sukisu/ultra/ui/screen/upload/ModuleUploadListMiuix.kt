@@ -240,7 +240,7 @@ fun ModuleUploadListMiuix(
                             ) {
                                 if (avatarUrl.isEmpty()) {
                                     Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Recent),
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Clock),
                                         contentDescription = stringResource(R.string.module_upload_history_open),
                                         tint = colorScheme.onSurface,
                                     )

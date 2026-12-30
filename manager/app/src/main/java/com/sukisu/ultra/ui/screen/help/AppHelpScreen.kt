@@ -195,7 +195,7 @@ private fun helpScopeSymbol(categoryId: String) = when (categoryId) {
     "start" -> MiuixIcons.Symbol.Rocket
     "superuser" -> MiuixIcons.Symbol.AccessControl
     "module" -> MiuixIcons.Symbol.Widget
-    "security" -> MiuixIcons.Symbol.Security1
+    "security" -> MiuixIcons.Symbol.SecurityBolt
     "extensions" -> MiuixIcons.Symbol.Tune
     "appearance" -> MiuixIcons.Symbol.Theme
     "ai" -> MiuixIcons.Symbol.Ai
@@ -1052,7 +1052,7 @@ private fun HelpSearchFieldMiuix(
             trailingIcon = {
                 // 搜索框右侧常驻叉号：清除当前输入并收起搜索，恢复标题栏 + 搜索图标。
                 MiuixIcon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                     contentDescription = stringResource(R.string.app_help_search_close),
                     tint = colorScheme.onSurface,
                     modifier = Modifier

@@ -23,9 +23,9 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Icon
@@ -211,7 +211,7 @@ fun AboutScreenMaterial(
                     }
                     item(visible = isKsuValid) {
                         SegmentedSwitchItem(
-                            icon = Icons.Rounded.Update,
+                            icon = Icons.Rounded.Extension,
                             title = stringResource(id = R.string.settings_module_check_update),
                             summary = stringResource(id = R.string.settings_check_update_summary),
                             checked = state.checkModuleUpdate,

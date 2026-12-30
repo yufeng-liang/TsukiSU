@@ -415,7 +415,7 @@ internal fun DynamicManagersMiuix(
             val isDark = colorScheme.background.luminance() < 0.5f
             val glassBackdrop = dialogBackdrop.takeIf { blurReady }
             val pillShape = remember { GlassShape(GlassSearchOverlayDefaults.BarHeight / 2) }
-            val closeIcon = remember { MiuixIcons.Symbol.Close1.toImageVector() }
+            val closeIcon = remember { MiuixIcons.Symbol.Close.toImageVector() }
             val glassFieldModifier = Modifier.glassPanel(
                 backdrop = glassBackdrop,
                 shape = pillShape,

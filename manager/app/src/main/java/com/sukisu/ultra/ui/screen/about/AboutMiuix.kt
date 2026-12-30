@@ -507,7 +507,7 @@ private fun AboutContent(
                         summary = stringResource(R.string.settings_check_update_summary),
                         startAction = {
                             Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.SystemUpdate),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.AppUpdate),
                                 modifier = Modifier.padding(end = 6.dp),
                                 contentDescription = stringResource(R.string.settings_check_update),
                                 tint = colorScheme.onBackground,
@@ -523,7 +523,7 @@ private fun AboutContent(
                             summary = stringResource(R.string.settings_check_prerelease_update_summary),
                             startAction = {
                                 Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.AppUpdate),
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.UpdateFill),
                                     modifier = Modifier.padding(end = 6.dp),
                                     contentDescription = stringResource(R.string.settings_check_prerelease_update),
                                     tint = colorScheme.onBackground,

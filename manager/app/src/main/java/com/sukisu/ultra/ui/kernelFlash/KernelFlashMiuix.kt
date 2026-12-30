@@ -117,7 +117,7 @@ fun KernelFlashMiuix(
                                 onClick = onCancel,
                             ) {
                                 Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                                     contentDescription = stringResource(R.string.cancel),
                                     tint = colorScheme.onBackground,
                                 )
@@ -265,7 +265,7 @@ private fun FlashProgressIndicatorMiuix(
                 when {
                     flashState.error.isNotEmpty() -> {
                         Icon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.ErrorBold),
                             contentDescription = null,
                             tint = colorScheme.error
                         )

@@ -451,7 +451,7 @@ private fun FailureBodyMiuix(outcome: UploadOutcome.Failure) {
         accent = colorScheme.error,
         icon = {
             MiuixIcon(
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                 contentDescription = null,
                 tint = colorScheme.error,
                 modifier = Modifier.size(22.dp),

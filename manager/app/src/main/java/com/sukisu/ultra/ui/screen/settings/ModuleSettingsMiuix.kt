@@ -561,7 +561,7 @@ internal fun ModuleSettingsMiuix(
                     ArrowPreference(
                         title = title,
                         summary = stringResource(R.string.settings_tools_summary),
-                        startAction = { MiuixSettingsRowIcon(rememberSymbolPainter(MiuixIcons.Symbol.Repair1), title) },
+                        startAction = { MiuixSettingsRowIcon(rememberSymbolPainter(MiuixIcons.Symbol.RepairFill), title) },
                         onClick = { actions.onOpenTools() },
                     )
                 },

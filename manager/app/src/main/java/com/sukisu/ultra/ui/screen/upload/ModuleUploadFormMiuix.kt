@@ -531,7 +531,7 @@ internal fun BatchResultItemsMiuix(items: List<BatchItemResult>) {
                     modifier = Modifier
                         .padding(top = 2.dp)
                         .size(18.dp),
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ErrorBold),
                     contentDescription = null,
                     tint = colorScheme.error,
                 )
@@ -1196,7 +1196,7 @@ private fun CompletenessChipMiuix(
 
             item.bad -> Icon(
                 modifier = Modifier.size(12.dp),
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.ErrorBold),
                 contentDescription = null,
                 tint = foreground,
             )

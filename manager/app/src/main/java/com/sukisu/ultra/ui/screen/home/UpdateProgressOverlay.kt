@@ -170,7 +170,7 @@ private fun MiuixUpdateProgressPill(progress: UpdateProgress) {
                 MiuixIcon(
                     painter = rememberSymbolPainter(
                         if (progress.stage == UpdateStage.FAILED) {
-                            MiuixIcons.Symbol.Error1
+                            MiuixIcons.Symbol.ErrorBold
                         } else {
                             MiuixIcons.Symbol.Download
                         }
@@ -214,7 +214,7 @@ private fun MiuixUpdateProgressPill(progress: UpdateProgress) {
                 if (progress.canDismiss) {
                     MiuixIconButton(onClick = { ManagerUpdateController.dismiss() }) {
                         MiuixIcon(
-                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                             contentDescription = stringResource(R.string.close),
                             modifier = Modifier.size(20.dp),
                         )

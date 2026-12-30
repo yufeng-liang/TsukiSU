@@ -544,14 +544,14 @@ private fun UpdateProgressCard(state: HomeUiState) {
                         ) {
                         when {
                             failed -> Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.ErrorBold),
                                 contentDescription = null,
                                 tint = colorScheme.error,
                                 modifier = Modifier.size(24.dp),
                             )
 
                             settled -> Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.CheckmarkWithCircleBottom),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.CheckCircle),
                                 contentDescription = null,
                                 tint = if (isInDarkTheme()) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight,
                                 modifier = Modifier.size(24.dp),
@@ -703,7 +703,7 @@ private fun UpdateProgressCard(state: HomeUiState) {
                                                 modifier = Modifier.size(40.dp),
                                             ) {
                                                 Icon(
-                                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                                                     contentDescription = stringResource(R.string.close),
                                                     tint = detailColor,
                                                     modifier = Modifier.size(22.dp),
@@ -928,7 +928,7 @@ private fun ActiveStatusCard(
                         .align(Alignment.BottomEnd)
                         .offset(27.dp, 31.dp)
                         .size(150.dp),
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.CheckmarkWithCircleBottom),
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.CheckCircle),
                     tint = accentColor,
                     contentDescription = null
                 )
@@ -1035,7 +1035,7 @@ private fun InactiveStatusCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ErrorBold),
                     contentDescription = null,
                     tint = colorScheme.error,
                     modifier = Modifier.size(18.dp),

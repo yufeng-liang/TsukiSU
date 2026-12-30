@@ -448,7 +448,7 @@ private fun RepoImportErrorBox(message: String, material: Boolean) {
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 MiuixIcon(
-                    painter = rememberSymbolPainter(MiuixIcons.Symbol.Error1),
+                    painter = rememberSymbolPainter(MiuixIcons.Symbol.ErrorBold),
                     contentDescription = null,
                     tint = colorScheme.onErrorContainer,
                     modifier = Modifier.size(20.dp),

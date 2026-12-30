@@ -41,7 +41,7 @@ import top.yukonga.miuix.kmp.basic.Icon
 import top.yukonga.miuix.kmp.basic.LinearProgressIndicator
 import top.yukonga.miuix.kmp.basic.Text
 import top.yukonga.miuix.kmp.icon.MiuixIcons
-import top.yukonga.miuix.kmp.icon.symbol.Close1
+import top.yukonga.miuix.kmp.icon.symbol.Close
 import top.yukonga.miuix.kmp.icon.symbol.Info
 import top.yukonga.miuix.kmp.icon.symbol.Ok
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
@@ -235,7 +235,7 @@ private fun ResultHeaderMiuix(run: BackupRunState, table: BackupResult?) {
                     when {
                         cancelled -> MiuixIcons.Symbol.Info
                         success -> MiuixIcons.Symbol.Ok
-                        else -> MiuixIcons.Symbol.Close1
+                        else -> MiuixIcons.Symbol.Close
                     },
                 ),
                 contentDescription = null,

@@ -501,7 +501,7 @@ private fun GroupEntryPreferences(
         anchor = SettingsSection.MAINTENANCE_ENTRY,
         title = stringResource(R.string.settings_group_maintenance),
         summary = stringResource(R.string.settings_group_maintenance_summary),
-        painter = rememberSymbolPainter(MiuixIcons.Symbol.Maintenance),
+        painter = rememberSymbolPainter(MiuixIcons.Symbol.RepairMode),
         onClick = actions.onOpenMaintenance
     )
 }

@@ -214,7 +214,7 @@ fun BackupMiuix(
                                 }) {
                                     // 取消多选是「关掉这个模式」，用叉号；橡皮擦（Clear）是"把内容擦掉"，
                                     // 放这里会被读成删除已选内容，跟旁边的删除按钮撞语义。
-                                    Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1), contentDescription = stringResource(R.string.action_cancel_selection))
+                                    Icon(painter = rememberSymbolPainter(MiuixIcons.Symbol.Close), contentDescription = stringResource(R.string.action_cancel_selection))
                                 }
                             },
                             alternateActions = {

@@ -262,7 +262,7 @@ internal fun RootSecurityMiuix(
                             MiuixSettingsRowIcon(
                                 // 「shell su 仅限 ADB」是安全开关：用 miuix 的安全状态字形，
                                 // 比 Material 的「持证小人」更贴这个设置本身。
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.SecurityStatus),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.SecurityCheckFill),
                                 contentDescription = title,
                                 tint = statusIconTint(enabled),
                             )

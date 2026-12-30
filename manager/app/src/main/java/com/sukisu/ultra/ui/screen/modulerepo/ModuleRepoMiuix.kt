@@ -469,7 +469,7 @@ fun ModuleRepoScreenMiuix(
                                     if (module.stargazerCount > 0) {
                                         Row(verticalAlignment = Alignment.CenterVertically) {
                                             Icon(
-                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Starred),
+                                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Star),
                                                 contentDescription = stringResource(R.string.module_repo_stars_cd),
                                                 tint = colorScheme.onSurfaceVariantSummary,
                                                 modifier = Modifier.size(16.dp)
@@ -843,11 +843,11 @@ fun ModuleRepoScreenMiuix(
                                                     R.string.module_repo_fetch_failed,
                                                     group.message,
                                                 ),
-                                                icon = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
+                                                icon = rememberSymbolPainter(MiuixIcons.Symbol.Error),
                                                 action = {
                                                     IconButton(onClick = { actions.onDismissSourceError(group.message) }) {
                                                         Icon(
-                                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                                            painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                                                             contentDescription = stringResource(R.string.close),
                                                             tint = colorScheme.onSurfaceVariantSummary,
                                                         )
@@ -1063,7 +1063,7 @@ fun ModuleRepoScreenMiuix(
                                             if (module.stargazerCount > 0) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
-                                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Starred),
+                                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Star),
                                                         contentDescription = stringResource(R.string.module_repo_stars_cd),
                                                         tint = colorScheme.onSurfaceVariantSummary,
                                                         modifier = Modifier.size(14.dp)
@@ -1514,7 +1514,7 @@ private fun CoolapkPostErrorCardMiuix(
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Icon(
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
+                painter = rememberSymbolPainter(MiuixIcons.Symbol.Error),
                 contentDescription = stringResource(R.string.module_coolapk_post_error_icon),
                 modifier = Modifier.size(40.dp),
                 tint = colorScheme.onSurfaceVariantSummary,
@@ -1600,7 +1600,7 @@ private fun ReadmePage(
                         contentAlignment = Alignment.Center,
                     ) {
                         CommentsStateCardMiuix(
-                            icon = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
+                            icon = rememberSymbolPainter(MiuixIcons.Symbol.Error),
                             message = stringResource(R.string.module_repo_readme_failed),
                             actionText = stringResource(R.string.network_retry),
                             onAction = onRetry,
@@ -1721,7 +1721,7 @@ fun ReleasesPage(
             if (failed) {
                 item(key = "releases_failed") {
                     CommentsStateCardMiuix(
-                        icon = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
+                        icon = rememberSymbolPainter(MiuixIcons.Symbol.Error),
                         message = stringResource(R.string.mo_dt_releases_failed),
                         actionText = stringResource(R.string.network_retry),
                         onAction = onRetry,
@@ -2269,7 +2269,7 @@ fun InfoPage(
                             if (module.stargazerCount > 0) {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
-                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Starred),
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.Star),
                                         contentDescription = stringResource(R.string.module_repo_stars_cd),
                                         tint = colorScheme.onSurfaceVariantSummary,
                                         modifier = Modifier.size(16.dp)
@@ -3403,7 +3403,7 @@ private fun CommentsPageMiuix(
                     state.loadFailed && state.comments.isEmpty() -> {
                         item(key = "load_failed") {
                             CommentsStateCardMiuix(
-                                icon = rememberSymbolPainter(MiuixIcons.Symbol.Error2),
+                                icon = rememberSymbolPainter(MiuixIcons.Symbol.Error),
                                 message = stringResource(R.string.module_comments_load_failed),
                                 actionText = stringResource(R.string.network_retry),
                                 onAction = viewModel::refresh,

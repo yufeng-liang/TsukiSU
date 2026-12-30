@@ -1206,7 +1206,7 @@ fun AiChatMiuix(
                             modifier = Modifier.padding(start = 4.dp),
                         ) {
                             Icon(
-                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close1),
+                                painter = rememberSymbolPainter(MiuixIcons.Symbol.Close),
                                 contentDescription = stringResource(R.string.ai_cancel),
                                 tint = colorScheme.onSurface,
                                 modifier = Modifier.size(20.dp),
