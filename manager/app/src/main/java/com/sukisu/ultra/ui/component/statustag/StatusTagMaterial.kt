@@ -8,7 +8,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -16,7 +18,8 @@ fun StatusTagMaterial(
     label: String,
     modifier: Modifier = Modifier,
     backgroundColor: Color,
-    contentColor: Color
+    contentColor: Color,
+    labelSample: String? = null
 ) {
     Box(
         modifier = modifier
@@ -26,6 +29,18 @@ fun StatusTagMaterial(
                 shape = RoundedCornerShape(4.dp)
             )
     ) {
+        if (labelSample != null) {
+            Text(
+                text = labelSample,
+                modifier = Modifier
+                    .padding(vertical = 2.dp, horizontal = 4.dp)
+                    .graphicsLayer { alpha = 0f }
+                    .clearAndSetSemantics { },
+                style = MaterialTheme.typography.labelSmallEmphasized,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         Text(
             text = label,
             modifier = Modifier.padding(vertical = 2.dp, horizontal = 4.dp),

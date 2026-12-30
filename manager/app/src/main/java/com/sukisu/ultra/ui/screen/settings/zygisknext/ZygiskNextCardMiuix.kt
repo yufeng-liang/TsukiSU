@@ -270,6 +270,26 @@ private fun CardActionSlotMiuix(
                     trackColor = colorScheme.secondaryContainer,
                     fillColor = colorScheme.primary,
                     contentColor = colorScheme.onSecondaryContainer,
+                    stableContent = { pillContentColor ->
+                        Row(
+                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = pillContentColor,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            MiuixText(
+                                modifier = Modifier.padding(start = 6.dp),
+                                text = stringResource(R.string.module_update_progress_percent, 100),
+                                color = pillContentColor,
+                                fontWeight = FontWeight.Medium,
+                                style = MiuixTheme.textStyles.body1,
+                            )
+                        }
+                    },
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),

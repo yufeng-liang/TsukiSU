@@ -25,8 +25,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 
@@ -177,13 +179,30 @@ internal fun ThemeStoreSpeedBadge(
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
             )
-            Text(
-                text = stringResource(
-                    R.string.theme_store_transfer_speed,
-                    formatTransferBytes(bytesPerSecond),
-                ),
-                style = MaterialTheme.typography.labelSmall,
-            )
+            Box(contentAlignment = Alignment.Center) {
+                // 透明定宽样例，避免速度数字每秒变化时胶囊宽度跟着抖动。
+                Text(
+                    text = stringResource(
+                        R.string.theme_store_transfer_speed,
+                        "999.9 MB",
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false,
+                    modifier = Modifier
+                        .graphicsLayer { alpha = 0f }
+                        .clearAndSetSemantics { },
+                )
+                Text(
+                    text = stringResource(
+                        R.string.theme_store_transfer_speed,
+                        formatTransferBytes(bytesPerSecond),
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    softWrap = false,
+                )
+            }
         }
     }
 }

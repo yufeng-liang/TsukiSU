@@ -2109,6 +2109,26 @@ private fun ReleaseAssetRowMiuix(
                             trackColor = secondaryContainer,
                             fillColor = actionIconTint,
                             contentColor = actionIconTint,
+                            stableContent = { pillContentColor ->
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        modifier = Modifier.size(20.dp),
+                                        painter = rememberSymbolPainter(MiuixIcons.Symbol.FileDownloads),
+                                        tint = pillContentColor,
+                                        contentDescription = null,
+                                    )
+                                    Text(
+                                        modifier = Modifier.padding(start = 6.dp),
+                                        text = stringResource(R.string.module_update_progress_percent, 100),
+                                        color = pillContentColor,
+                                        fontWeight = FontWeight.Medium,
+                                        style = MiuixTheme.textStyles.body1,
+                                    )
+                                }
+                            },
                         ) { pillContentColor ->
                             Row(
                                 modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),

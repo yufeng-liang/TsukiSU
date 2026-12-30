@@ -11,10 +11,10 @@ fun StatusTag(
     label: String,
     modifier: Modifier = Modifier,
     backgroundColor: Color,
-    contentColor: Color
+    contentColor: Color, labelSample: String? = null
 ) {
     when (LocalUiMode.current) {
-        UiMode.Miuix -> StatusTagMiuix(label, modifier, backgroundColor, contentColor)
-        UiMode.Material -> StatusTagMaterial(label, modifier, backgroundColor, contentColor)
+        UiMode.Miuix -> StatusTagMiuix(label, modifier, backgroundColor, contentColor, labelSample)
+        UiMode.Material -> StatusTagMaterial(label, modifier, backgroundColor, contentColor, labelSample)
     }
 }

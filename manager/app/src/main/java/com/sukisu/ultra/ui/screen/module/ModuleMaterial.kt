@@ -1080,6 +1080,7 @@ private fun ModuleItem(
                         if (updating) {
                             StatusTag(
                                 label = stringResource(R.string.module_update_progress, updateProgress),
+                                labelSample = stringResource(R.string.module_update_progress, 100),
                                 contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
                                 backgroundColor = MaterialTheme.colorScheme.tertiaryContainer,
                             )
@@ -1316,6 +1317,25 @@ private fun ModuleItem(
                                     trackColor = MaterialTheme.colorScheme.secondaryContainer,
                                     fillColor = MaterialTheme.colorScheme.primary,
                                     contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    stableContent = { pillContentColor ->
+                                        Row(
+                                            modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Icon(
+                                                modifier = Modifier.size(20.dp),
+                                                imageVector = Icons.Outlined.Download,
+                                                contentDescription = null,
+                                                tint = pillContentColor,
+                                            )
+                                            Text(
+                                                modifier = Modifier.padding(start = 6.dp),
+                                                text = stringResource(R.string.module_update_progress_percent, 100),
+                                                color = pillContentColor,
+                                                style = MaterialTheme.typography.labelMedium,
+                                            )
+                                        }
+                                    },
                                 ) { pillContentColor ->
                                     Row(
                                         modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp),

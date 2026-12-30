@@ -10,10 +10,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 
 /**
@@ -33,6 +35,8 @@ fun ProgressFillCapsule(
     contentColor: Color,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(50),
+    /** 不可见的定宽占位内容（通常是最大样例，例如「100%」）；与 [content] 同结构时胶囊宽度不会随数字位数抖动。 */
+    stableContent: (@Composable (Color) -> Unit)? = null,
     content: @Composable (Color) -> Unit,
 ) {
     val animatedProgress by animateFloatAsState(
@@ -64,12 +68,23 @@ fun ProgressFillCapsule(
             },
         contentAlignment = Alignment.Center,
     ) {
+        if (stableContent != null) {
+            Box(
+                modifier = Modifier
+                    .graphicsLayer { alpha = 0f }
+                    .clearAndSetSemantics { }
+            ) {
+                stableContent(contentColor)
+            }
+        }
         content(contentColor)
 
         // 第二层内容只绘制在实心填充区域内，并用白色覆盖，形成随进度推进的对比色裁切效果。
+        // 它只是视觉副本，清掉语义，避免读屏把同一段「下载中 42%」读两遍。
         Box(
             modifier = Modifier
                 .matchParentSize()
+                .clearAndSetSemantics { }
                 .drawWithContent {
                     if (animatedProgress > 0f) {
                         clipRect(right = size.width * animatedProgress) {
