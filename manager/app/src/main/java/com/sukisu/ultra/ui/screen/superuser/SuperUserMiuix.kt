@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.screen.superuser
 import top.yukonga.miuix.kmp.squircle.squircleClip
 import top.yukonga.miuix.kmp.icon.MiuixIcons
 import top.yukonga.miuix.kmp.icon.symbol.*
+import top.yukonga.miuix.kmp.symbol.SymbolWeights
 import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
@@ -36,6 +37,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -117,11 +119,6 @@ import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import com.sukisu.ultra.ui.component.miuix.TopBarIconButton
 import top.yukonga.miuix.kmp.basic.rememberPullToRefreshState
 import top.yukonga.miuix.kmp.blur.layerBackdrop
-
-import top.yukonga.miuix.kmp.icon.symbol.ChevronForward
-import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
-
-
 
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
@@ -822,12 +819,17 @@ private fun GroupItem(
             val layoutDirection = LocalLayoutDirection.current
             Image(
                 modifier = Modifier
+                    .padding(start = 8.dp)
+                    .size(width = 10.dp, height = 16.dp)
+                    .wrapContentSize(unbounded = true)
+                    .size(width = 12.dp, height = 32.dp)
                     .graphicsLayer {
                         if (layoutDirection == LayoutDirection.Rtl) scaleX = -1f
-                    }
-                    .padding(start = 8.dp)
-                    .size(width = 10.dp, height = 16.dp),
-                painter = rememberSymbolPainter(MiuixIcons.Symbol.ChevronForward),
+                    },
+                painter = rememberSymbolPainter(
+                    MiuixIcons.Symbol.Next,
+                    weight = SymbolWeights.Light,
+                ),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(colorScheme.onSurfaceVariantActions),
             )
