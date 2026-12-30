@@ -169,6 +169,10 @@ pub fn soft_reboot() -> Result<()> {
     if let Err(e) = reset_boot_completed() {
         warn!("reset boot completed failed: {e}");
     }
+
+    info!("sync");
+    rustix::fs::sync();
+
     if let Err(e) = crate::builtin_zygisk::shutdown() {
         warn!("shutdown builtin zygisk failed: {e}");
     }
