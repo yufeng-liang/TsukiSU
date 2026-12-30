@@ -67,11 +67,30 @@ class ProxyProberImpl(
         val targets = buildProbeTargets(entries, sampleUrl, includeDirect)
         if (targets.isEmpty()) return@coroutineScope emptyList()
         val collected = mutableListOf<ProxyHealth>()
+        val roundStarted = System.currentTimeMillis()
+        // 整轮总预算：每条最多跑满单条 timeout + 2 秒采样，同时再给一个整体上限，
+        // 避免代理很多或某个节点故意慢吞吞地吐字节把「测试全部」拖到几分钟。
+        val totalBudgetMs = budget + targets.size.toLong() * SPEED_SAMPLE_DURATION_MS
+        val deadline = roundStarted + totalBudgetMs
         // 顺序逐条测：每条线路独占带宽，测出来的速度才代表它自己；并发测会互相抢带宽，
         // 把好线路也测成慢线路。每测完一条就立刻回调，界面仍然能边测边显示，不用等最慢的一条。
         for ((id, target) in targets) {
-            // 阻塞的 socket 读写放到 IO 线程，不占调用方（通常是主线程）的协程调度器。
-            val health = withContext(Dispatchers.IO) { probeTarget(id, target, budget) }
+            val remaining = deadline - System.currentTimeMillis()
+            val health = if (remaining <= MIN_TIMEOUT_MS) {
+                val now = System.currentTimeMillis()
+                ProxyHealth(
+                    id = id,
+                    reachable = false,
+                    latencyMs = now - roundStarted,
+                    checkedAt = now,
+                    message = "timeout",
+                )
+            } else {
+                // 阻塞的 socket 读写放到 IO 线程，不占调用方（通常是主线程）的协程调度器。
+                withContext(Dispatchers.IO) {
+                    probeTarget(id, target, minOf(budget, remaining))
+                }
+            }
             collected += health
             // 界面回调失败（例如页面已销毁）只影响展示，不该让整轮测速变成异常。
             // 取消异常必须原样往外抛，否则页面关闭时会把这一轮当成正常跑完。
@@ -175,9 +194,14 @@ class ProxyProberImpl(
                 .onFailure { Log.w("ProxyProber", "设置 callTimeout 失败: " + it.message) }
             call.execute().use { response ->
                 val code = response.code
-                // 2xx/3xx 都算响应成功：3xx 只是把人往源站或别的节点带，连通性本身没问题。
                 reachable = code in 200..399
                 if (!reachable) {
+                    message = "HTTP $code"
+                    return@use
+                }
+                // 只有 200/206 才代表真正返回了文件内容；3xx 跳转或空响应不读 body，
+                // 否则会把错误页/跳转页的几十字节当成「高速下载」。
+                if (code != 200 && code != 206) {
                     message = "HTTP $code"
                     return@use
                 }
@@ -220,7 +244,15 @@ class ProxyProberImpl(
         val finishedAt = System.currentTimeMillis()
         val latency = if (firstByteAt > 0L) firstByteAt - startedAt else finishedAt - startedAt
         val readDurationMs = if (bytesRead > 0L) (lastReadAt - firstByteAt).coerceAtLeast(1L) else 0L
-        val bytesPerSec = if (bytesRead > 0L) bytesRead * 1000L / readDurationMs else 0L
+        // 小响应/瞬时响应样本不足以证明持续吞吐：样本太小或持续时间太短（且还没读满上限）时
+        // 宁可记 0 也不报一个虚高的速度；真正读满 1MB 的快线路仍然按实际耗时计算。
+        val sampleTrustworthy = bytesRead >= MIN_SPEED_SAMPLE_BYTES &&
+            (bytesRead >= SPEED_SAMPLE_MAX_BYTES || readDurationMs >= MIN_SPEED_SAMPLE_MS)
+        val bytesPerSec = if (bytesRead > 0L && sampleTrustworthy) {
+            bytesRead * 1000L / readDurationMs
+        } else {
+            0L
+        }
         return ProxyHealth(
             id = id,
             reachable = reachable,
@@ -274,6 +306,12 @@ class ProxyProberImpl(
 
         /** 下载速度采样的最大字节数：最多读 1 MB，够区分「几百 KB/s」和「几 MB/s」就停。 */
         private const val SPEED_SAMPLE_MAX_BYTES = 1L * 1024L * 1024L
+
+        /** 至少读到 16 KB 才认为拿到了有代表性的大文件样本，避免小响应算出虚高速度。 */
+        private const val MIN_SPEED_SAMPLE_BYTES = 16L * 1024L
+
+        /** 至少观察 50 ms 的持续吞吐（或读满 1 MB 上限）才采信速度值。 */
+        private const val MIN_SPEED_SAMPLE_MS = 50L
 
         /** 流式读取缓冲区：16 KB 接近常见 TLS/TCP 分段，小缓冲既能及时响应 2 秒截止，也不至于太碎。 */
         private const val SPEED_BUFFER_BYTES = 16 * 1024
