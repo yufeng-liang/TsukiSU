@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 
 /**
  * 说明页插画的配色，由 Material / Miuix 两套主题各自把语义色映射进来。
@@ -41,8 +42,59 @@ internal data class RescueIllustrationPalette(
     val onSurface: Color,
     val calloutSurface: Color,
     val keyMuted: Color,
+    /** 机身外沿与侧键的描边色（已带透明度）。 */
     val phoneStroke: Color,
+    /** 屏幕玻璃边缘的描边色（已带透明度）。 */
+    val screenStroke: Color,
+    /** 说明气泡的轻投影色（已带透明度）。 */
+    val calloutShadow: Color,
 )
+
+/**
+ * 按当前明暗组装插画配色，两套皮肤只传各自的语义色。
+ *
+ * 深浅色差异集中在这里，避免两个调用点各写一份后再次漂移：
+ * - 投影一律用黑色压暗。深色模式下 onSurface 是浅色，拿它当阴影会变成一圈灰白光晕。
+ * - 深色下机身与屏幕描边换成低透明度的 onSurface 细边（微亮轮廓），不再直接透出中性灰的
+ *   outline——深色卡片上那种灰线会像发白的硬边框。
+ */
+@Composable
+internal fun rememberRescueIllustrationPalette(
+    accent: Color,
+    phoneScreen: Color,
+    calloutSurface: Color,
+    onSurface: Color,
+    outline: Color,
+): RescueIllustrationPalette {
+    val dark = isInDarkTheme()
+    return remember(accent, phoneScreen, calloutSurface, onSurface, outline, dark) {
+        if (dark) {
+            RescueIllustrationPalette(
+                accent = accent,
+                phoneBody = onSurface.copy(alpha = 0.10f),
+                phoneScreen = phoneScreen,
+                onSurface = onSurface,
+                calloutSurface = calloutSurface,
+                keyMuted = outline.copy(alpha = 0.55f),
+                phoneStroke = onSurface.copy(alpha = 0.14f),
+                screenStroke = onSurface.copy(alpha = 0.07f),
+                calloutShadow = Color.Black.copy(alpha = 0.30f),
+            )
+        } else {
+            RescueIllustrationPalette(
+                accent = accent,
+                phoneBody = onSurface.copy(alpha = 0.09f),
+                phoneScreen = phoneScreen,
+                onSurface = onSurface,
+                calloutSurface = calloutSurface,
+                keyMuted = outline.copy(alpha = 0.5f),
+                phoneStroke = outline.copy(alpha = 0.35f),
+                screenStroke = outline.copy(alpha = 0.19f),
+                calloutShadow = Color.Black.copy(alpha = 0.07f),
+            )
+        }
+    }
+}
 
 /**
  * fastbootd 救援说明页的顶部示意图。
@@ -143,18 +195,9 @@ internal fun FastbootRescueIllustration(
         val phoneRight = phoneLeft + phoneW
         val phoneBottom = phoneTop + phoneH
 
-        // ── 手机机身：中性色平面机身 + 分层软投影，不使用渐变填充 ─────────────────
+        // ── 手机机身：中性色平面机身，不使用渐变填充，也不加底部投影 ───────────────
         val bodyRadiusPx = phoneW * 0.22f
         val bodyRadius = CornerRadius(bodyRadiusPx, bodyRadiusPx)
-        for (layer in 0..2) {
-            val spread = (2.5f + layer * 2.2f).dp.toPx()
-            drawRoundRect(
-                color = palette.onSurface.copy(alpha = 0.032f),
-                topLeft = Offset(phoneLeft - spread * 0.35f, phoneTop + 4.dp.toPx() + spread * 0.55f),
-                size = Size(phoneW + spread * 0.7f, phoneH + spread * 0.7f),
-                cornerRadius = CornerRadius(bodyRadiusPx + spread * 0.35f, bodyRadiusPx + spread * 0.35f),
-            )
-        }
         drawRoundRect(
             color = palette.phoneBody,
             topLeft = Offset(phoneLeft, phoneTop),
@@ -170,10 +213,12 @@ internal fun FastbootRescueIllustration(
         )
 
         // ── 屏幕：窄边框全面屏 + 居中挖孔前摄，屏幕本身保持纯色 ───────────────────
-        val screenLeft = phoneLeft + phoneW * 0.045f
-        val screenTop = phoneTop + phoneH * 0.035f
-        val screenRight = phoneRight - phoneW * 0.045f
-        val screenBottom = phoneBottom - phoneH * 0.035f
+        // 上下边框按与左右相同的像素厚度收缩，四边等宽。
+        val bezel = phoneW * 0.045f
+        val screenLeft = phoneLeft + bezel
+        val screenTop = phoneTop + bezel
+        val screenRight = phoneRight - bezel
+        val screenBottom = phoneBottom - bezel
         val screenSize = Size(screenRight - screenLeft, screenBottom - screenTop)
         val screenRadiusPx = phoneW * 0.18f
         val screenRadius = CornerRadius(screenRadiusPx, screenRadiusPx)
@@ -186,7 +231,7 @@ internal fun FastbootRescueIllustration(
             cornerRadius = screenRadius,
         )
         drawRoundRect(
-            color = palette.phoneStroke.copy(alpha = 0.55f),
+            color = palette.screenStroke,
             topLeft = Offset(screenLeft, screenTop),
             size = screenSize,
             cornerRadius = screenRadius,
@@ -311,7 +356,7 @@ internal fun FastbootRescueIllustration(
             cornerRadius = keyRadius,
         )
         drawRoundRect(
-            color = palette.phoneStroke.copy(alpha = 0.55f),
+            color = palette.phoneStroke,
             topLeft = Offset(keyLeft, downKeyTop),
             size = Size(keyW, downKeyH),
             cornerRadius = keyRadius,
@@ -326,7 +371,7 @@ internal fun FastbootRescueIllustration(
             cornerRadius = keyRadius,
         )
         drawRoundRect(
-            color = palette.phoneStroke.copy(alpha = 0.55f),
+            color = palette.phoneStroke,
             topLeft = Offset(keyLeft, powerKeyTop),
             size = Size(keyW, powerKeyH),
             cornerRadius = keyRadius,
@@ -416,7 +461,7 @@ private fun DrawScope.drawCalloutBox(
     val radius = CornerRadius(14.dp.toPx(), 14.dp.toPx())
     // 轻投影
     drawRoundRect(
-        color = palette.onSurface.copy(alpha = 0.07f),
+        color = palette.calloutShadow,
         topLeft = Offset(left, top + 2.5.dp.toPx()),
         size = Size(width, height),
         cornerRadius = radius,

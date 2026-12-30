@@ -37,6 +37,7 @@ import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.util.BlurredBar
 import com.sukisu.ultra.ui.util.rememberBlurBackdrop
 import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
@@ -62,14 +63,12 @@ internal fun FastbootRescueMiuix(onBack: () -> Unit) {
     val listState = rememberLazyListState()
     val support = rememberFastbootRescueSupport()
 
-    val palette = RescueIllustrationPalette(
+    val palette = rememberRescueIllustrationPalette(
         accent = colorScheme.primary,
-        phoneBody = colorScheme.onSurface.copy(alpha = 0.09f),
         phoneScreen = colorScheme.surface,
-        onSurface = colorScheme.onSurface,
         calloutSurface = colorScheme.surfaceContainerHigh,
-        keyMuted = colorScheme.outline.copy(alpha = 0.5f),
-        phoneStroke = colorScheme.outline.copy(alpha = 0.35f),
+        onSurface = colorScheme.onSurface,
+        outline = colorScheme.outline,
     )
 
     AppScaffold(
@@ -140,6 +139,8 @@ internal fun FastbootRescueMiuix(onBack: () -> Unit) {
                                 )
                             } else {
                                 val allSupported = support.allSupported
+                                // 表示「通过/成功」的打勾图标统一用成功绿底色，不和普通主色混淆。
+                                val successColor = miuixSuccessColor()
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     Icon(
                                         imageVector = if (allSupported) {
@@ -148,7 +149,7 @@ internal fun FastbootRescueMiuix(onBack: () -> Unit) {
                                             Icons.Rounded.ErrorOutline
                                         },
                                         contentDescription = null,
-                                        tint = if (allSupported) colorScheme.primary else colorScheme.error,
+                                        tint = if (allSupported) successColor else colorScheme.error,
                                         modifier = Modifier.size(22.dp),
                                     )
                                     Spacer(Modifier.width(8.dp))
@@ -180,7 +181,7 @@ internal fun FastbootRescueMiuix(onBack: () -> Unit) {
                                     ok = support.dynamicPartitions,
                                     okText = stringResource(R.string.fastboot_rescue_state_enabled),
                                     failText = stringResource(R.string.fastboot_rescue_state_not_enabled),
-                                    okColor = colorScheme.primary,
+                                    okColor = successColor,
                                     failColor = colorScheme.error,
                                 )
                                 RescueCheckRow(
@@ -188,7 +189,7 @@ internal fun FastbootRescueMiuix(onBack: () -> Unit) {
                                     ok = support.kernel,
                                     okText = stringResource(R.string.fastboot_rescue_state_supported),
                                     failText = stringResource(R.string.fastboot_rescue_state_update_kernel),
-                                    okColor = colorScheme.primary,
+                                    okColor = successColor,
                                     failColor = colorScheme.error,
                                 )
                                 RescueCheckRow(
@@ -196,7 +197,7 @@ internal fun FastbootRescueMiuix(onBack: () -> Unit) {
                                     ok = support.ksud,
                                     okText = stringResource(R.string.fastboot_rescue_state_supported),
                                     failText = stringResource(R.string.fastboot_rescue_state_update_ksud),
-                                    okColor = colorScheme.primary,
+                                    okColor = successColor,
                                     failColor = colorScheme.error,
                                 )
                             }

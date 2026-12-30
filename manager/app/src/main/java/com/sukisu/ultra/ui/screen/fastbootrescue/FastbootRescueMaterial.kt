@@ -45,14 +45,12 @@ import com.sukisu.ultra.ui.util.stableSafeDrawing
 @Composable
 internal fun FastbootRescueMaterial(onBack: () -> Unit) {
     val colorScheme = MaterialTheme.colorScheme
-    val palette = RescueIllustrationPalette(
+    val palette = rememberRescueIllustrationPalette(
         accent = colorScheme.primary,
-        phoneBody = colorScheme.onSurface.copy(alpha = 0.09f),
         phoneScreen = colorScheme.surfaceContainerLowest,
-        onSurface = colorScheme.onSurface,
         calloutSurface = colorScheme.surfaceContainerHigh,
-        keyMuted = colorScheme.outline.copy(alpha = 0.5f),
-        phoneStroke = colorScheme.outline.copy(alpha = 0.35f),
+        onSurface = colorScheme.onSurface,
+        outline = colorScheme.outline,
     )
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val scrollState = rememberScrollState()
