@@ -8,6 +8,7 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.drawable.AnimatedImageDrawable
 import android.graphics.drawable.BitmapDrawable
+import android.os.Build
 import android.util.LruCache
 import android.util.Xml
 import android.view.View
@@ -60,6 +61,8 @@ import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.component.svg.SvgInput
+import com.sukisu.ultra.ui.component.svg.renderSvg
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.readBody
 import okhttp3.HttpUrl
@@ -912,7 +915,18 @@ private val svgParser by lazy {
     SVG::getFromInputStream
 }
 
-internal fun decodeDocumentSvg(bytes: ByteArray): DocumentImageFrame.Raster? = try {
+// The Kotlin renderer uses API 29+/31 graphics APIs (BlendMode, TextRunShaper) without version guards,
+// so dispatch by SDK level before touching it and keep AndroidSVG for older devices instead of raising minSdk.
+internal fun decodeDocumentSvg(bytes: ByteArray): DocumentImageFrame.Raster? =
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) decodeDocumentSvgKotlin(bytes)
+    else decodeDocumentSvgLegacy(bytes)
+
+private fun decodeDocumentSvgKotlin(bytes: ByteArray): DocumentImageFrame.Raster? {
+    val image = renderSvg(bytes, MAX_IMAGE_BYTES.toInt(), MAX_IMAGE_SIDE, MAX_RASTER_SIDE, SvgInput.Readme) ?: return null
+    return DocumentImageFrame.Raster(image.bitmap, image.width, image.height)
+}
+
+private fun decodeDocumentSvgLegacy(bytes: ByteArray): DocumentImageFrame.Raster? = try {
     val features = inspectDocumentSvg(bytes) ?: throw IOException("Unsupported or oversized SVG structure")
     val svg = svgParser(bytes.inputStream())
     val viewBox = svg.documentViewBox

@@ -202,6 +202,7 @@ android {
         versionCode = managerVersionCode
         versionName = managerVersionName
         applicationId = managerPackageName
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         buildConfigField("boolean", "IS_PR_BUILD", isPrBuild.toString())
         val commit = providers.exec { commandLine("git", "rev-parse", "HEAD") }.standardOutput.asText.get().trim()
@@ -391,6 +392,9 @@ dependencies {
     testImplementation(libs.org.json)
     // 供 ViewModel / SessionStore / 状态机类单测使用 runTest 与 TestDispatcher；版本与 coroutines-core 对齐。
     testImplementation(libs.kotlinx.coroutines.test)
+
+    androidTestImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.test.ext.junit)
 }
 
 kotlin {
