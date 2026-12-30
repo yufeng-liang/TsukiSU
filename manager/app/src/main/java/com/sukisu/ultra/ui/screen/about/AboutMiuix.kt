@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
@@ -58,6 +59,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -67,6 +69,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.component.ModuleEcoBadge
+import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import com.sukisu.ultra.ui.component.miuix.effect.BgEffectBackground
 import com.sukisu.ultra.ui.component.miuix.effect.ColorBlendToken
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
@@ -309,15 +312,6 @@ private fun AboutContent(
                 modifier = Modifier
                     .size(100.dp)
                     .clipToBounds()
-                    .then(
-                        if (!state.showPrereleaseOption) {
-                            Modifier.clickable(
-                                interactionSource = logoInteractionSource,
-                                indication = null,
-                                onClick = onLogoTap,
-                            )
-                        } else Modifier
-                    )
                     .graphicsLayer {
                         alpha = 1 - iconProgress
                         scaleX = 1 - (iconProgress * 0.05f)
@@ -374,15 +368,6 @@ private fun AboutContent(
                 ) {
                     Text(
                         modifier = Modifier
-                            .then(
-                                if (!state.showPrereleaseOption) {
-                                    Modifier.clickable(
-                                        interactionSource = logoInteractionSource,
-                                        indication = null,
-                                        onClick = onLogoTap,
-                                    )
-                                } else Modifier
-                            )
                             .then(
                                 if (logoBlurEnabled) {
                                     Modifier.textureBlur(
@@ -476,9 +461,42 @@ private fun AboutContent(
                             val y = coordinates.positionInWindow().y
                             val size = coordinates.size
                             logoAreaY = y + size.height
-                        },
+                        }
+                        .clipToBounds(),
                     contentAlignment = Alignment.TopCenter,
-                    content = { },
+                    content = {
+                        // 关于页 Logo 区画在这层 LazyColumn 底下，整屏的 LazyColumn 会先截走触摸，
+                        // 所以隐藏入口的可点区域要叠在内容顶部的透明占位里。坐标对齐上方 Logo 区：
+                        // Logo Column 距离内容顶 32dp，月牙 100dp + 间距 12dp + 标题文字约 44dp。
+                        // 视觉 Logo 固定在屏幕顶部，而本项会随列表滚动上移；按滚动偏移反向补偿，
+                        // 让点击区保持和 Logo 同一屏幕位置。月牙完全淡出后移除点击区，避免误挡下方卡片。
+                        if (!state.showPrereleaseOption && iconProgress < 1f) {
+                            Box(
+                                modifier = Modifier
+                                    .offset {
+                                        IntOffset(
+                                            x = 0,
+                                            y = if (lazyListState.firstVisibleItemIndex == 0) {
+                                                lazyListState.firstVisibleItemScrollOffset
+                                            } else {
+                                                0
+                                            },
+                                        )
+                                    }
+                                    .padding(
+                                        top = 32.dp,
+                                        start = logoPadding.calculateStartPadding(layoutDirection),
+                                        end = logoPadding.calculateEndPadding(layoutDirection),
+                                    )
+                                    .size(width = 220.dp, height = 156.dp)
+                                    .clickable(
+                                        interactionSource = logoInteractionSource,
+                                        indication = null,
+                                        onClick = onLogoTap,
+                                    ),
+                            )
+                        }
+                    },
                 )
             }
 
@@ -517,13 +535,14 @@ private fun AboutContent(
                         onCheckedChange = actions.onSetCheckUpdate,
                     )
                     // 隐藏入口：关于页连续点 App Logo 三次解锁后才出现；总开关关闭时置灰。
-                    if (state.showPrereleaseOption) {
+                    // 解锁发生在当前页面内，用展开 + 淡入动画展示，避免整行突然弹出。
+                    RevealAnimatedVisibility(visible = state.showPrereleaseOption) {
                         SwitchPreference(
                             title = stringResource(R.string.settings_check_prerelease_update),
                             summary = stringResource(R.string.settings_check_prerelease_update_summary),
                             startAction = {
                                 Icon(
-                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.UpdateFill),
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.PrivacyLab),
                                     modifier = Modifier.padding(end = 6.dp),
                                     contentDescription = stringResource(R.string.settings_check_prerelease_update),
                                     tint = colorScheme.onBackground,
