@@ -541,10 +541,10 @@ private fun MiuixVariableRow(arg: CustomTextArg) {
         Text(
             text = stringResource(arg.labelRes),
             style = MiuixTheme.textStyles.body2,
-            color = colorScheme.onPrimaryContainer,
+            color = colorScheme.onSecondaryContainer,
             modifier = Modifier
                 .squircleClip(8.dp)
-                .background(colorScheme.primaryContainer)
+                .background(colorScheme.secondaryContainer)
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         )
     }
@@ -565,13 +565,13 @@ private fun MaterialVariableRow(arg: CustomTextArg, modifier: Modifier = Modifie
         Box(
             modifier = Modifier
                 .squircleClip(8.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
                 .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
             MaterialText(
                 text = stringResource(arg.labelRes),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
             )
         }
     }

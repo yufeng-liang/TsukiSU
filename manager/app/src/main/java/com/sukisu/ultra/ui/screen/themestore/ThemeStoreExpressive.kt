@@ -64,13 +64,13 @@ internal fun ThemeStoreSectionCard(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.primaryContainer),
+                        .background(MaterialTheme.colorScheme.secondaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(20.dp),
                     )
                 }
@@ -232,8 +232,8 @@ internal fun AdaptiveThemeBadge(
     Surface(
         modifier = modifier,
         shape = MaterialTheme.shapes.small,
-        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.92f),
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
         if (compact) {
             Icon(
@@ -290,14 +290,14 @@ internal fun DynamicThemeBadge(
 @Composable
 internal fun ThemeStoreStatusBadge(status: String) {
     val containerColor = when (status) {
-        "approved" -> MaterialTheme.colorScheme.primaryContainer
+        "approved" -> MaterialTheme.colorScheme.secondaryContainer
         "pending" -> MaterialTheme.colorScheme.tertiaryContainer
         "rejected" -> MaterialTheme.colorScheme.errorContainer
         "withdrawn" -> MaterialTheme.colorScheme.surfaceContainerHighest
         else -> MaterialTheme.colorScheme.surfaceContainerHigh
     }
     val contentColor = when (status) {
-        "approved" -> MaterialTheme.colorScheme.onPrimaryContainer
+        "approved" -> MaterialTheme.colorScheme.onSecondaryContainer
         "pending" -> MaterialTheme.colorScheme.onTertiaryContainer
         "rejected" -> MaterialTheme.colorScheme.onErrorContainer
         else -> MaterialTheme.colorScheme.onSurfaceVariant

@@ -772,8 +772,8 @@ internal fun ThemeStoreUploadScreen(
                         enabled = !submitting && !adaptiveBusy && !presetBusy,
                         shapes = ButtonDefaults.shapes(),
                         colors = ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         ),
                         modifier = Modifier.fillMaxWidth(),
                     ) {

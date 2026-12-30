@@ -104,11 +104,11 @@ fun SectionHeaderMaterial(
                 }
             }
             Badge(
-                containerColor = MaterialTheme.colorScheme.primaryContainer
+                containerColor = MaterialTheme.colorScheme.secondaryContainer
             ) {
                 Text(
                     text = count.toString(),
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
         }

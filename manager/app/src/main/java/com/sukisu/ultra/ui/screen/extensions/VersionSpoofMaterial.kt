@@ -177,12 +177,12 @@ private fun MaterialVersionSection(title: Int, content: @Composable ColumnScope.
 @Composable
 private fun VersionFeedbackMaterial(success: Boolean, message: String) {
     val container = if (success) {
-        MaterialTheme.colorScheme.primaryContainer
+        MaterialTheme.colorScheme.secondaryContainer
     } else {
         MaterialTheme.colorScheme.errorContainer
     }
     val content = if (success) {
-        MaterialTheme.colorScheme.onPrimaryContainer
+        MaterialTheme.colorScheme.onSecondaryContainer
     } else {
         // 失败提示：errorContainer 底配 onErrorContainer（这套配色里是白字）。
         MaterialTheme.colorScheme.onErrorContainer

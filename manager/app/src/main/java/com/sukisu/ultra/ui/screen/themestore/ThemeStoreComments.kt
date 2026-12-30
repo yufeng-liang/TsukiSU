@@ -931,7 +931,7 @@ private fun CommentBadge(text: String, highlighted: Boolean) {
     Surface(
         shape = CircleShape,
         color = if (highlighted) {
-            MaterialTheme.colorScheme.primaryContainer
+            MaterialTheme.colorScheme.secondaryContainer
         } else {
             MaterialTheme.colorScheme.tertiaryContainer
         },
@@ -940,7 +940,7 @@ private fun CommentBadge(text: String, highlighted: Boolean) {
             text = text,
             style = MaterialTheme.typography.labelSmall,
             color = if (highlighted) {
-                MaterialTheme.colorScheme.onPrimaryContainer
+                MaterialTheme.colorScheme.onSecondaryContainer
             } else {
                 MaterialTheme.colorScheme.onTertiaryContainer
             },

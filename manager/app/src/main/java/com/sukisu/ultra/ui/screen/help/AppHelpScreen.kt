@@ -221,13 +221,13 @@ private fun HelpSearchScopeMiuix(entries: List<AppHelpEntry>) {
             modifier = Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                .background(colorScheme.primary.copy(alpha = 0.12f)),
+                .background(colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             MiuixIcon(
                 painter = rememberSymbolPainter(MiuixIcons.Symbol.Search),
                 contentDescription = null,
-                tint = colorScheme.primary,
+                tint = colorScheme.onSecondaryContainer,
                 modifier = Modifier.size(28.dp),
             )
         }
@@ -289,13 +289,13 @@ private fun HelpSearchScopeTagMiuix(
             modifier = Modifier
                 .size(30.dp)
                 .clip(CircleShape)
-                .background(colorScheme.primary.copy(alpha = 0.12f)),
+                .background(colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             MiuixIcon(
                 painter = rememberSymbolPainter(helpScopeSymbol(categoryId)),
                 contentDescription = null,
-                tint = colorScheme.primary,
+                tint = colorScheme.onSecondaryContainer,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -335,13 +335,13 @@ private fun HelpSearchScopeMaterial(entries: List<AppHelpEntry>) {
             modifier = Modifier
                 .size(56.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = Icons.Rounded.Search,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.size(28.dp),
             )
         }
@@ -395,7 +395,7 @@ private fun HelpSearchScopeTagMaterial(
         modifier = modifier
             .heightIn(min = 60.dp)
             .squircleClip(18.dp)
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(backgroundAwareColor(MaterialTheme.colorScheme.surfaceBright))
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -404,13 +404,13 @@ private fun HelpSearchScopeTagMaterial(
             modifier = Modifier
                 .size(30.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.primaryContainer),
+                .background(MaterialTheme.colorScheme.secondaryContainer),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 imageVector = helpScopeMaterialIcon(categoryId),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 modifier = Modifier.size(16.dp),
             )
         }
@@ -1230,7 +1230,7 @@ private fun HelpActionButtonMiuix(
             .heightIn(min = 44.dp)
             .clip(CircleShape)
             .background(
-                if (primary) colorScheme.primary.copy(alpha = 0.12f)
+                if (primary) colorScheme.secondaryContainer
                 else colorScheme.surfaceContainerHigh
             )
             .clickable(role = Role.Button, onClick = onClick)
@@ -1239,7 +1239,7 @@ private fun HelpActionButtonMiuix(
     ) {
         MiuixHelpText(
             text = text,
-            color = if (primary) colorScheme.primary else colorScheme.onSurface,
+            color = if (primary) colorScheme.onSecondaryContainer else colorScheme.onSurface,
             style = MiuixTheme.textStyles.body2.copy(
                 fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
             ),
@@ -1257,13 +1257,13 @@ private fun HelpMetaChipsMiuix(index: Int, categoryLabel: String) {
         Box(
             modifier = Modifier
                 .squircleClip(8.dp)
-                .background(colorScheme.primary.copy(alpha = 0.12f))
+                .background(colorScheme.secondaryContainer)
                 .padding(horizontal = 7.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             MiuixHelpText(
                 text = String.format(java.util.Locale.ROOT, "%02d", index),
-                color = colorScheme.primary,
+                color = colorScheme.onSecondaryContainer,
                 style = MiuixTheme.textStyles.footnote1.copy(fontWeight = FontWeight.Bold),
                 maxLines = 1,
             )
@@ -1818,7 +1818,7 @@ private fun HelpActionButtonMaterial(
             .heightIn(min = 44.dp)
             .clip(CircleShape)
             .background(
-                if (primary) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
+                if (primary) MaterialTheme.colorScheme.secondaryContainer
                 else MaterialTheme.colorScheme.surfaceContainerHigh
             )
             .clickable(role = Role.Button, onClick = onClick)
@@ -1827,7 +1827,7 @@ private fun HelpActionButtonMaterial(
     ) {
         Text(
             text = text,
-            color = if (primary) MaterialTheme.colorScheme.primary
+            color = if (primary) MaterialTheme.colorScheme.onSecondaryContainer
             else MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = if (primary) FontWeight.Bold else FontWeight.Medium,
@@ -1845,13 +1845,13 @@ private fun HelpMetaChipsMaterial(index: Int, categoryLabel: String) {
         Box(
             modifier = Modifier
                 .squircleClip(8.dp)
-                .background(MaterialTheme.colorScheme.primaryContainer)
+                .background(MaterialTheme.colorScheme.secondaryContainer)
                 .padding(horizontal = 7.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
                 text = String.format(java.util.Locale.ROOT, "%02d", index),
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                color = MaterialTheme.colorScheme.onSecondaryContainer,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Bold,
                 maxLines = 1,

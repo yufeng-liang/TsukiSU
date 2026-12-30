@@ -106,7 +106,7 @@ private fun statusTagColors(pill: ExtensionPill): Pair<Color, Color> =
                 ExtensionPill.Unsupported -> errorContainer to onErrorContainer
                 ExtensionPill.Forced,
                 ExtensionPill.Managed -> tertiaryContainer to onTertiaryContainer
-                ExtensionPill.Enabled -> primaryContainer to onPrimaryContainer
+                ExtensionPill.Enabled -> secondaryContainer to onSecondaryContainer
                 ExtensionPill.Disabled -> surfaceContainerHighest to onSurfaceVariant
                 ExtensionPill.Supported -> secondaryContainer to onSecondaryContainer
             }

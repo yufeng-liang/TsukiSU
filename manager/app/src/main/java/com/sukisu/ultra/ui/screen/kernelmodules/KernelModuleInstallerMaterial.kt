@@ -447,9 +447,9 @@ internal fun KernelModuleInstallerMaterial(
                                                             R.string.kmod_blocked_by_sukisu,
                                                         ),
                                                         backgroundColor = MaterialTheme
-                                                            .colorScheme.primaryContainer,
+                                                            .colorScheme.secondaryContainer,
                                                         contentColor = MaterialTheme
-                                                            .colorScheme.onPrimaryContainer,
+                                                            .colorScheme.onSecondaryContainer,
                                                     )
                                                 }
                                                 StatusTag(
@@ -694,8 +694,8 @@ private fun OverviewCardMaterial(snapshot: KmodSnapshot) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(top = 12.dp),
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = MaterialTheme.shapes.extraLarge,
     ) {
         Row(
@@ -709,14 +709,14 @@ private fun OverviewCardMaterial(snapshot: KmodSnapshot) {
                 modifier = Modifier
                     .size(52.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.12f)),
+                    .background(MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Memory,
                     contentDescription = null,
                     modifier = Modifier.size(26.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
             }
             Column(
@@ -754,7 +754,7 @@ private fun OverviewCardMaterial(snapshot: KmodSnapshot) {
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = if (ksud != null) FontFamily.Monospace else FontFamily.Default,
                     color = if (ksud != null) {
-                        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+                        MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f)
                     } else {
                         MaterialTheme.colorScheme.error
                     },
@@ -763,7 +763,7 @@ private fun OverviewCardMaterial(snapshot: KmodSnapshot) {
                     text = stringResource(R.string.kmod_overview_storage, KMOD_DIR),
                     style = MaterialTheme.typography.bodyMedium,
                     fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.8f),
                 )
             }
         }
@@ -1057,8 +1057,8 @@ private fun ManagedDetailsMaterial(
                         ButtonDefaults.filledTonalButtonColors()
                     } else {
                         ButtonDefaults.filledTonalButtonColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     },
                 ) {

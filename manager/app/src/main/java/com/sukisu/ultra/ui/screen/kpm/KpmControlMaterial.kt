@@ -180,13 +180,13 @@ internal fun KpmMaterialControlDialog(
                 ) {
                     Surface(
                         shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.primaryContainer,
+                        color = MaterialTheme.colorScheme.secondaryContainer,
                     ) {
                         Icon(
                             Icons.Rounded.Terminal,
                             null,
                             Modifier.padding(12.dp).size(26.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -305,7 +305,7 @@ internal fun KpmMaterialControlDialog(
                                         shape = CircleShape,
                                         enabled = !input.isExecuting,
                                         colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                                         ),
                                     )
                                 }

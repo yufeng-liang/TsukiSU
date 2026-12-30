@@ -149,7 +149,7 @@ fun FeatureStatusCardMaterial(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             when {
-                                feature.isEnabled -> MaterialTheme.colorScheme.primaryContainer
+                                feature.isEnabled -> MaterialTheme.colorScheme.secondaryContainer
                                 else -> MaterialTheme.colorScheme.onSurfaceVariant
                             }
                         )
@@ -160,7 +160,7 @@ fun FeatureStatusCardMaterial(
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = when {
-                            feature.isEnabled -> MaterialTheme.colorScheme.onPrimaryContainer
+                            feature.isEnabled -> MaterialTheme.colorScheme.onSecondaryContainer
                             else -> MaterialTheme.colorScheme.surface
                         }
                     )

@@ -951,7 +951,7 @@ private fun TopicProgressChip(progress: ColumnProgressEntry) {
     val done = progress.done
     val (label, color) = if (done) {
         // 底色是 XXContainer，文字就必须用对应的 onXXContainer，否则深色主题下浅字贴浅底看不清。
-        stringResource(R.string.module_column_progress_done) to MaterialTheme.colorScheme.onPrimaryContainer
+        stringResource(R.string.module_column_progress_done) to MaterialTheme.colorScheme.onSecondaryContainer
     } else {
         "${progress.settledSteps} / ${progress.totalSteps}" to MaterialTheme.colorScheme.onTertiaryContainer
     }
@@ -962,7 +962,7 @@ private fun TopicProgressChip(progress: ColumnProgressEntry) {
         color = color,
         modifier = Modifier
             .clip(MaterialTheme.shapes.small)
-            .background(if (done) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.tertiaryContainer)
+            .background(if (done) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.tertiaryContainer)
             .padding(horizontal = 8.dp, vertical = 3.dp),
     )
 }
@@ -1765,9 +1765,9 @@ private fun TopicProgressChipMiuix(progress: ColumnProgressEntry) {
         "${progress.settledSteps} / ${progress.totalSteps}"
     }
     // Miuix 的 Colors 没有 Material 那套 tertiary 容器配对，未完成态用 tertiaryContainer 的容器色，
-    // 完成态用 primaryContainer——和设置页里「已选中」的观感一致。
-    val container = if (done) colorScheme.primaryContainer else colorScheme.tertiaryContainer
-    val content = if (done) colorScheme.onPrimaryContainer else colorScheme.onTertiaryContainer
+    // 完成态用 secondaryContainer——和设置页里「已选中」的观感一致。
+    val container = if (done) colorScheme.secondaryContainer else colorScheme.tertiaryContainer
+    val content = if (done) colorScheme.onSecondaryContainer else colorScheme.onTertiaryContainer
     Box(
         modifier = Modifier
             .squircleClip(6.dp)

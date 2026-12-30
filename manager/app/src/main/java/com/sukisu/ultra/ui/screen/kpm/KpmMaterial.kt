@@ -167,9 +167,9 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                 icon = { Icon(Icons.Rounded.Add, stringResource(R.string.kpm_install_mode)) },
                 text = { Text(stringResource(R.string.kpm_install_mode)) },
                 containerColor = if (state.isBusy) MaterialTheme.colorScheme.surfaceContainerHighest
-                    else MaterialTheme.colorScheme.primaryContainer,
+                    else MaterialTheme.colorScheme.secondaryContainer,
                 contentColor = if (state.isBusy) MaterialTheme.colorScheme.onSurfaceVariant
-                    else MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSecondaryContainer
             )
         },
         contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents.only(WindowInsetsSides.Horizontal)
@@ -186,7 +186,7 @@ fun KpmMaterial(viewModel: KpmViewModel, actions: KpmActions, bottomInnerPadding
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 item(key = "overview") {
-                    TonalCard(containerColor = MaterialTheme.colorScheme.primaryContainer, shape = MaterialTheme.shapes.extraLarge) {
+                    TonalCard(containerColor = MaterialTheme.colorScheme.secondaryContainer, shape = MaterialTheme.shapes.extraLarge) {
                         Row(Modifier.fillMaxWidth().padding(24.dp), verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                             Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.primary) {

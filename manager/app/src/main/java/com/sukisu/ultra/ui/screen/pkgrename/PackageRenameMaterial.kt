@@ -298,8 +298,8 @@ private fun UnregisteredCard(pkg: String) {
 @Composable
 private fun DoneCard(newPackage: String, state: PackageRenameUiState) {
     Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = MaterialTheme.shapes.extraLarge,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -406,8 +406,8 @@ private fun TargetPackageCard(
         ?: state.targetPackage
     val canReroll = displayTarget == state.targetPackage && !state.busy
     Surface(
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         shape = MaterialTheme.shapes.large,
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -431,7 +431,7 @@ private fun TargetPackageCard(
                 ) { name ->
                     PackageNameText(
                         name = name,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
                         style = MaterialTheme.typography.bodyLarge,
                     )
                 }

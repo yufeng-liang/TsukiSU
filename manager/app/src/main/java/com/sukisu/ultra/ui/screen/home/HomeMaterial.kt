@@ -368,7 +368,7 @@ private fun UpdateProgressCard(state: HomeUiState) {
     val showsFill = progress.stage == UpdateStage.DOWNLOADING || paused
     val containerColor = when {
         failed -> MaterialTheme.colorScheme.errorContainer
-        settled -> MaterialTheme.colorScheme.primaryContainer
+        settled -> MaterialTheme.colorScheme.secondaryContainer
         else -> MaterialTheme.colorScheme.surfaceBright
     }
     val contentColor = contentColorFor(containerColor)

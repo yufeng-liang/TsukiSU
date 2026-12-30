@@ -390,8 +390,8 @@ private fun HistoryCardMaterial(
                 if (uploadUpdate) {
                     StatusTag(
                         label = stringResource(R.string.module_upload_tag_upload_update),
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
                     )
                 }
                 // 收录进度徽标：一枚彩色状态签替代原先的文字按钮——收起状态下
@@ -425,7 +425,7 @@ private fun HistoryCardMaterial(
                                     ProgressStage.SUBMITTED -> scheme.surfaceVariant
                                     ProgressStage.REVIEWING -> scheme.tertiaryContainer
                                     ProgressStage.MERGED -> scheme.secondaryContainer
-                                    ProgressStage.PUBLISHED -> scheme.primaryContainer
+                                    ProgressStage.PUBLISHED -> scheme.secondaryContainer
                                     ProgressStage.REJECTED -> scheme.errorContainer
                                 },
                                 shape = RoundedCornerShape(8.dp),
@@ -439,7 +439,7 @@ private fun HistoryCardMaterial(
                                 ProgressStage.SUBMITTED -> scheme.onSurfaceVariant
                                 ProgressStage.REVIEWING -> scheme.onTertiaryContainer
                                 ProgressStage.MERGED -> scheme.onSecondaryContainer
-                                ProgressStage.PUBLISHED -> scheme.onPrimaryContainer
+                                ProgressStage.PUBLISHED -> scheme.onSecondaryContainer
                                 ProgressStage.REJECTED -> scheme.onErrorContainer
                             },
                         )

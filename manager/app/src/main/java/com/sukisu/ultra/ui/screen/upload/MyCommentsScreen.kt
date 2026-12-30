@@ -276,7 +276,7 @@ private fun MyCommentsEmptyCardMaterial(onBrowse: () -> Unit) {
                 modifier = Modifier
                     .size(56.dp)
                     .background(
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
                         shape = RoundedCornerShape(18.dp),
                     ),
                 contentAlignment = Alignment.Center,

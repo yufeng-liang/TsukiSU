@@ -644,8 +644,8 @@ private fun UploadRowCardMaterial(
                     if (uploadUpdate) {
                         StatusTag(
                             label = stringResource(R.string.module_upload_tag_upload_update),
-                            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                            backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
                         )
                     }
                     StatusPillMaterial(row.status, row.checking)
@@ -972,8 +972,8 @@ private fun OwnershipTagMaterial(eligibility: UpdateEligibility) {
     when (eligibility) {
         UpdateEligibility.MINE -> StatusTag(
             label = stringResource(R.string.module_upload_ownership_mine),
-            contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-            backgroundColor = MaterialTheme.colorScheme.primaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            backgroundColor = MaterialTheme.colorScheme.secondaryContainer,
         )
 
         UpdateEligibility.NOT_MINE -> StatusTag(

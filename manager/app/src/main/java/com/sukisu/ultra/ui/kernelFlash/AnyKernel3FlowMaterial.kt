@@ -79,7 +79,7 @@ fun KpmPatchSelectionDialogMaterial(
                                     ),
                                 shape = MaterialTheme.shapes.medium,
                                 color = if (selected) MaterialTheme.colorScheme.secondaryContainer
-                                else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                else MaterialTheme.colorScheme.surfaceBright,
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp),
