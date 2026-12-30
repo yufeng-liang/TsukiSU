@@ -268,6 +268,9 @@
     <string name="app_profile_affects_following_apps">影响以下应用</string>
     <string name="settings_check_update">检查更新</string>
     <string name="settings_check_update_summary">在应用启动后自动检查是否有最新版</string>
+    <string name="settings_check_prerelease_update">检测预发布版本</string>
+    <string name="settings_check_prerelease_update_summary">检测 manager-ci 滚动构建，版本号大于当前版本时提示更新</string>
+    <string name="settings_check_prerelease_unlocked">已解锁预发布版本检测</string>
     <string name="settings_enable_predictive_back">预测性返回手势</string>
     <string name="settings_enable_predictive_back_summary">启用对预测性返回手势的支持</string>
     <string name="settings_enable_swipe_dismiss">横移返回手势</string>
@@ -2090,6 +2093,7 @@
     <string name="update_progress_channel_switched">线路：%1$s · 已自动切换 %2$d 次</string>
     <string name="update_progress_empty_changelog">暂无更新日志</string>
     <string name="update_card_found_version">发现管理器新版（%1$d）</string>
+    <string name="update_card_prerelease_badge">预发布</string>
     <string name="update_card_view_changelog">点击查看</string>
     <string name="update_action_pause">暂停</string>
     <string name="update_action_resume">继续</string>

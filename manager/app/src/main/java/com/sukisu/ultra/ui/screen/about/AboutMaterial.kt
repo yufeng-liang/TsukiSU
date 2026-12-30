@@ -1,5 +1,7 @@
 package com.sukisu.ultra.ui.screen.about
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.rounded.BugReport
 import androidx.compose.material.icons.rounded.CloudUpload
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Science
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.material.icons.rounded.Cloud
@@ -69,6 +72,8 @@ fun AboutScreenMaterial(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val isKsuValid = remember { Natives.isManager }
+    val onLogoTap = rememberPrereleaseUnlockTapHandler(actions.onUnlockPrereleaseCheck)
+    val logoInteractionSource = remember { MutableInteractionSource() }
 
     ExpressiveScaffold(
         topBar = {
@@ -112,7 +117,15 @@ fun AboutScreenMaterial(
                         // 用自定义 layout 上报"收缩后"的宽度，Row 居中时仍以月牙+文字的
                         // 实际视觉并集为准，不会被布局槽位带着偏左。
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier.then(
+                                if (!state.showPrereleaseOption) {
+                                    Modifier.clickable(
+                                        interactionSource = logoInteractionSource,
+                                        indication = null,
+                                        onClick = onLogoTap,
+                                    )
+                                } else Modifier
+                            ),
                             horizontalArrangement = Arrangement.Center,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -183,6 +196,17 @@ fun AboutScreenMaterial(
                             summary = stringResource(id = R.string.settings_check_update_summary),
                             checked = state.checkUpdate,
                             onCheckedChange = actions.onSetCheckUpdate,
+                        )
+                    }
+                    // 隐藏入口：关于页连续点 App Logo 三次解锁后才出现；总开关关闭时置灰。
+                    item(visible = state.showPrereleaseOption) {
+                        SegmentedSwitchItem(
+                            icon = Icons.Rounded.Science,
+                            title = stringResource(id = R.string.settings_check_prerelease_update),
+                            summary = stringResource(id = R.string.settings_check_prerelease_update_summary),
+                            checked = state.checkPrereleaseUpdate,
+                            enabled = state.checkUpdate,
+                            onCheckedChange = actions.onSetCheckPrereleaseUpdate,
                         )
                     }
                     item(visible = isKsuValid) {

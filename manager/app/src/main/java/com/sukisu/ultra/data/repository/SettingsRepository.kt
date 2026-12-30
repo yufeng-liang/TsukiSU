@@ -91,7 +91,10 @@ interface SettingsRepository {
     var uiMode: String
     var appLanguage: String
     var checkUpdate: Boolean
-    // 本 fork 不检查 CI 构建（见 Downloader.checkNewVersion：只看 release）。
+    /** 是否把 GitHub 上 manager-ci 滚动预发布也纳入更新检测（默认关闭，需在关于页点 Logo 三次解锁入口）。 */
+    var checkPrereleaseUpdate: Boolean
+    /** 关于页隐藏入口：连续点按 Logo 三次解锁预发布开关后为 true，持久化保存。 */
+    var prereleaseCheckUnlocked: Boolean
     var checkModuleUpdate: Boolean
     var autoDeleteModuleZip: Boolean
     /** When enabled, a manager self-update installs without keeping the APK in Downloads. */

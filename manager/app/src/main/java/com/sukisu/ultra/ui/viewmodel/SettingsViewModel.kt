@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.SystemClock
 import android.util.Log
 import com.sukisu.ultra.ui.util.PROXY_TEST_SAMPLE_URL
+import com.sukisu.ultra.ui.util.invalidateUpdateCheckCache
 import androidx.core.content.edit
 import android.net.Uri
 import android.system.OsConstants
@@ -133,6 +134,8 @@ private fun syncSettingsState(repo: SettingsRepository, base: SettingsUiState): 
         uiMode = repo.uiMode,
         appLanguage = repo.appLanguage,
         checkUpdate = repo.checkUpdate,
+        checkPrereleaseUpdate = repo.checkPrereleaseUpdate,
+        prereleaseCheckUnlocked = repo.prereleaseCheckUnlocked,
         checkModuleUpdate = repo.checkModuleUpdate,
         appIconId = repo.appIconId,
         appIconDynamicColor = repo.appIconDynamicColor,
@@ -2799,6 +2802,18 @@ homePillScale = repo.homePillScale,
     fun setCheckUpdate(enabled: Boolean) {
         repo.checkUpdate = enabled
         _uiState.update { it.copy(checkUpdate = enabled) }
+    }
+
+    fun setCheckPrereleaseUpdate(enabled: Boolean) {
+        repo.checkPrereleaseUpdate = enabled
+        // 换口径后旧缓存不再适用，清掉让下一次刷新立刻按新口径检查。
+        invalidateUpdateCheckCache()
+        _uiState.update { it.copy(checkPrereleaseUpdate = enabled) }
+    }
+
+    fun unlockPrereleaseCheck() {
+        repo.prereleaseCheckUnlocked = true
+        _uiState.update { it.copy(prereleaseCheckUnlocked = true) }
     }
 
     // ---- GitHub 下载加速 ----

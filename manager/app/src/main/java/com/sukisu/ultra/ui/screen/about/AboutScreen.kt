@@ -66,6 +66,8 @@ fun AboutScreen() {
             ),
         ),
         checkUpdate = settingsState.checkUpdate,
+        checkPrereleaseUpdate = settingsState.checkPrereleaseUpdate,
+        showPrereleaseOption = settingsState.prereleaseCheckUnlocked,
         checkModuleUpdate = settingsState.checkModuleUpdate,
         autoDeleteUpdateApk = settingsState.autoDeleteUpdateApk,
     )
@@ -73,6 +75,8 @@ fun AboutScreen() {
         onBack = dropUnlessResumed { navigator.pop() },
         onOpenLink = uriHandler::openUri,
         onSetCheckUpdate = viewModel::setCheckUpdate,
+        onSetCheckPrereleaseUpdate = viewModel::setCheckPrereleaseUpdate,
+        onUnlockPrereleaseCheck = viewModel::unlockPrereleaseCheck,
         onSetCheckModuleUpdate = viewModel::setCheckModuleUpdate,
         onSetAutoDeleteUpdateApk = viewModel::setAutoDeleteUpdateApk,
     )

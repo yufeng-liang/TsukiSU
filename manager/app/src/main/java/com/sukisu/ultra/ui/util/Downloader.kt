@@ -260,12 +260,22 @@ internal fun matchSelfUpdateApk(name: String): Long? {
 /**
  * 检查管理器更新。
  *
- * 上游曾有一条独立的 CI 通道（manager-ci 滚动 release）与 `checkNewCiVersion`，
- * 但本 fork 不发布 manager-ci —— 两个入口最终都落到同一次 fork release 查询上，
- * 开着 CI 开关只是把同一个 latest 再查一遍，首页会同时弹出两张一模一样的更新卡。
- * 所以本 fork 只保留这一条通道，CI 开关与它的全部接线已一并移除。
+ * [includePrerelease] 为 false 时只看正式版（`/releases/latest`）；为 true 时把
+ * manager-ci 滚动预发布也拉进来和正式版比，取 versionCode 更大的那条。是否提示更新
+ * 仍由调用方按「versionCode 大于当前已安装版本」判断，所以低版本号的预发布不会弹卡。
  */
-fun checkNewVersion(): LatestVersionInfo = checkLatestRelease()
+fun checkNewVersion(includePrerelease: Boolean = false): LatestVersionInfo {
+    val stable = checkLatestRelease()
+    if (!includePrerelease) return stable
+    val prerelease = checkManagerCiRelease()
+    return when {
+        prerelease.versionCode <= 0L -> stable
+        stable.versionCode <= 0L -> prerelease
+        prerelease.versionCode > stable.versionCode -> prerelease
+        // 版本号相同优先正式版，避免把与正式版等价的滚动构建标成预发布。
+        else -> stable
+    }
+}
 
 /**
  * 检查更新的接口地址，按顺序尝试：直连优先，失败后走能转发 `api.github.com` 的镜像。
@@ -273,14 +283,22 @@ fun checkNewVersion(): LatestVersionInfo = checkLatestRelease()
  * 国内直连 api.github.com 常被 RST，只走直连时首页永远看不到更新卡。实测 gh-proxy.org /
  * gh-proxy.com 支持把整个 api 地址拼在路径后面（200），ghproxy.net 会 403 —— 所以只列这两个。
  */
-internal fun updateCheckUrls(): List<String> {
-    val api = "https://api.github.com/repos/$SELF_UPDATE_REPO/releases/latest"
+internal fun updateCheckUrls(): List<String> = githubApiUrls("releases/latest")
+
+/** 预发布通道查 `manager-ci` 滚动 release 的 tag 接口（它永远不是 `/releases/latest`）。 */
+internal fun prereleaseCheckUrls(): List<String> = githubApiUrls("releases/tags/$PRERELEASE_TAG")
+
+private fun githubApiUrls(path: String): List<String> {
+    val api = "https://api.github.com/repos/$SELF_UPDATE_REPO/$path"
     return listOf(
         api,
         "https://gh-proxy.org/$api",
         "https://gh-proxy.com/$api",
     )
 }
+
+/** 预发布通道只认这个 tag：滚动 CI 构建每次推送覆盖同一个 release。 */
+internal const val PRERELEASE_TAG = "manager-ci"
 
 /** 单次检查的超时；三个地址串行试，最坏约 20s。 */
 private const val UPDATE_CHECK_TIMEOUT_MS = 8_000L
@@ -294,61 +312,88 @@ private const val UPDATE_CHECK_CACHE_MS = 5 * 60 * 1000L
 /** 所有通道都失败后短暂记住失败，避免每次刷新首页都重新等一轮超时。 */
 private const val UPDATE_CHECK_FAILURE_TTL_MS = 2 * 60 * 1000L
 
-@Volatile
-private var updateCheckCache: Pair<Long, LatestVersionInfo>? = null
+/**
+ * 一种检查口径的缓存与通道记忆。正式版与「正式版 + 预发布」必须分开缓存：
+ * 否则先开开关查过一次预发布，关掉开关后 5 分钟内还会命中带预发布的结果。
+ */
+private class UpdateCheckMemo {
+    @Volatile var cache: Pair<Long, LatestVersionInfo>? = null
+    @Volatile var failedAt: Long = 0L
+    /** 上次成功的检查通道下标，下次优先走它，避免又先撞直连超时。 */
+    @Volatile var lastWorkingIndex: Int = -1
+}
 
-@Volatile
-private var updateCheckFailedAt = 0L
+private val stableUpdateMemo = UpdateCheckMemo()
+private val prereleaseUpdateMemo = UpdateCheckMemo()
 
-/** 上次成功的检查通道下标，下次优先走它，避免又先撞直连超时。 */
-@Volatile
-private var lastWorkingUpdateCheckIndex = -1
+/** 丢掉两种口径的缓存（例如用户切换了「检测预发布版本」开关），让下一次检查立刻按新口径请求。 */
+fun invalidateUpdateCheckCache() {
+    listOf(stableUpdateMemo, prereleaseUpdateMemo).forEach { memo ->
+        memo.cache = null
+        memo.failedAt = 0L
+    }
+}
 
-private fun checkLatestRelease(): LatestVersionInfo {
+private fun checkLatestRelease(): LatestVersionInfo =
+    checkReleaseChannel(stableUpdateMemo, updateCheckUrls(), ::parseLatestRelease)
+
+private fun checkManagerCiRelease(): LatestVersionInfo =
+    checkReleaseChannel(prereleaseUpdateMemo, prereleaseCheckUrls(), ::parseManagerCiRelease)
+
+private fun checkReleaseChannel(
+    memo: UpdateCheckMemo,
+    urls: List<String>,
+    parse: (String, Boolean) -> LatestVersionInfo,
+): LatestVersionInfo {
     if (!isNetworkAvailable(ksuApp)) return LatestVersionInfo()
     val now = System.currentTimeMillis()
-    updateCheckCache?.takeIf { now - it.first in 0L until UPDATE_CHECK_CACHE_MS }?.let { return it.second }
-    if (now - updateCheckFailedAt in 0L until UPDATE_CHECK_FAILURE_TTL_MS) return LatestVersionInfo()
-    val urls = updateCheckUrls()
-    val order = if (lastWorkingUpdateCheckIndex in urls.indices) {
-        listOf(lastWorkingUpdateCheckIndex) + urls.indices.filterNot { it == lastWorkingUpdateCheckIndex }
+    memo.cache?.takeIf { now - it.first in 0L until UPDATE_CHECK_CACHE_MS }?.let { return it.second }
+    if (now - memo.failedAt in 0L until UPDATE_CHECK_FAILURE_TTL_MS) return LatestVersionInfo()
+    val order = if (memo.lastWorkingIndex in urls.indices) {
+        listOf(memo.lastWorkingIndex) + urls.indices.filterNot { it == memo.lastWorkingIndex }
     } else {
         urls.indices.toList()
     }
     for (index in order) {
-        val info = fetchLatestRelease(
+        val info = fetchRelease(
             url = urls[index],
             viaMirror = index > 0,
             timeoutMs = if (index == 0) UPDATE_CHECK_DIRECT_TIMEOUT_MS else UPDATE_CHECK_TIMEOUT_MS,
+            parse = parse,
         ) ?: continue
-        updateCheckCache = now to info
-        updateCheckFailedAt = 0L
-        lastWorkingUpdateCheckIndex = index
+        memo.cache = now to info
+        memo.failedAt = 0L
+        memo.lastWorkingIndex = index
         return info
     }
-    updateCheckFailedAt = now
-    Log.w("UpdateCheck", "latest: 直连与镜像都没能取到 release 信息")
+    memo.failedAt = now
+    Log.w("UpdateCheck", "release: 直连与镜像都没能取到发布信息（${urls.firstOrNull()}）")
     return LatestVersionInfo()
 }
 
 /**
- * 拉一次 latest release；网络或解析失败返回 null，交给调用方继续试下一个地址。
+ * 拉一次 release JSON；网络或解析失败返回 null，交给调用方继续试下一个地址。
  *
- * 返回空 [LatestVersionInfo] 表示「查到了但目前没有可用的 APK 资产」，属于成功结果，会被缓存。
+ * [parse] 返回空 [LatestVersionInfo] 表示「查到了但目前没有可用的 APK 资产」，属于成功结果，会被缓存。
  */
-private fun fetchLatestRelease(url: String, viaMirror: Boolean, timeoutMs: Long): LatestVersionInfo? = runCatching {
+private fun fetchRelease(
+    url: String,
+    viaMirror: Boolean,
+    timeoutMs: Long,
+    parse: (String, Boolean) -> LatestVersionInfo,
+): LatestVersionInfo? = runCatching {
     val call = ksuApp.okhttpClient.newCall(Request.Builder().url(url).build())
-    call.timeout().timeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    call.timeout().timeout(timeoutMs, TimeUnit.MILLISECONDS)
     call.execute().use { response ->
         if (!response.isSuccessful) {
-            Log.w("UpdateCheck", "latest: HTTP ${response.code} via ${if (viaMirror) "mirror" else "direct"}")
+            Log.w("UpdateCheck", "release: HTTP ${response.code} via ${if (viaMirror) "mirror" else "direct"}")
             null
         } else {
-            parseLatestRelease(response.body.string(), viaMirror)
+            parse(response.body.string(), viaMirror)
         }
     }
 }.onFailure {
-    Log.w("UpdateCheck", "latest: check failed via $url", it)
+    Log.w("UpdateCheck", "release: check failed via $url", it)
 }.getOrNull()
 
 /** 解析 latest release 的 JSON；认得出版本号就返回更新信息，否则返回空结果。 */
@@ -378,6 +423,73 @@ private fun parseLatestRelease(body: String, viaMirror: Boolean): LatestVersionI
     }
     if (viaMirror) Log.i("UpdateCheck", "latest: 直连不可用，已通过镜像获取")
     return LatestVersionInfo()
+}
+
+/** manager-ci 预发布里按 ABI 拆分的 APK 资产信息。 */
+internal data class ManagerCiApk(
+    val name: String,
+    val versionCode: Long,
+    val abi: String,
+)
+
+/** 匹配形如 `TsukiSU_mod_42033-arm64-v8a-release.apk` 的拆分 APK 名。 */
+private val MANAGER_CI_APK_REGEX = Regex("""^(?:SukiSU|TsukiSU)_.+_(\d+)-([a-z0-9_-]+)-release\.apk$""")
+
+internal fun parseManagerCiApk(name: String): ManagerCiApk? {
+    // 与 matchSelfUpdateApk 同一条防线：上游官方命名（TsukiSU_v4.2.1_...）即使误传也不认领，
+    // 签名不同，覆盖安装会被系统拒绝。
+    if (name.startsWith("SukiSU_v") || name.startsWith("TsukiSU_v")) return null
+    val match = MANAGER_CI_APK_REGEX.matchEntire(name) ?: return null
+    val versionCode = match.groupValues[1].toLongOrNull() ?: return null
+    val abi = match.groupValues[2].lowercase()
+    return ManagerCiApk(name, versionCode, abi)
+}
+
+/**
+ * 从 manager-ci 的资产里挑本机架构对应的 APK。
+ *
+ * [supportedAbis] 按优先级排列（设备首选架构在前）；只在资产里找第一个命中的架构，
+ * 都不命中返回 null —— 宁可不提示更新，也不能装错架构的包。
+ */
+internal fun selectManagerCiApk(names: List<String>, supportedAbis: List<String>): ManagerCiApk? {
+    val candidates = names.mapNotNull(::parseManagerCiApk)
+    if (candidates.isEmpty() || supportedAbis.isEmpty()) return null
+    for (abi in supportedAbis) {
+        val hit = candidates.firstOrNull { it.abi == abi.lowercase() }
+        if (hit != null) return hit
+    }
+    return null
+}
+
+/** 解析 manager-ci 滚动预发布的 JSON；只认带本机架构 APK 且确实处于预发布状态的 release。 */
+private fun parseManagerCiRelease(body: String, viaMirror: Boolean): LatestVersionInfo {
+    val json = JSONObject(body)
+    if (json.optBoolean("draft", false) || !json.optBoolean("prerelease", false)) {
+        return LatestVersionInfo()
+    }
+    val assets = json.optJSONArray("assets") ?: return LatestVersionInfo()
+    val assetObjects = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+    val selected = selectManagerCiApk(
+        names = assetObjects.map { it.optString("name") },
+        supportedAbis = Build.SUPPORTED_ABIS.orEmpty().toList(),
+    ) ?: return LatestVersionInfo()
+    val asset = assetObjects.firstOrNull { it.optString("name") == selected.name } ?: return LatestVersionInfo()
+    val changelog = json.optString("body")
+    val publishedAt = json.optString("published_at").trim()
+    val digest = sha256DigestOf(asset)
+    if (digest == null) {
+        Log.w("UpdateCheck", "prerelease: ${asset.getString("name")} 没有 sha256，只能直连下载")
+    }
+    if (viaMirror) Log.i("UpdateCheck", "prerelease: 直连不可用，已通过镜像获取")
+    return LatestVersionInfo(
+        versionCode = selected.versionCode,
+        downloadUrl = asset.getString("browser_download_url"),
+        changelog = changelog,
+        sha256 = digest ?: "",
+        assetSizeBytes = asset.optLong("size", 0L),
+        publishedAt = publishedAt,
+        isPrerelease = true,
+    )
 }
 
 /**

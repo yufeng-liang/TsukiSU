@@ -6,6 +6,8 @@ import top.yukonga.miuix.kmp.symbol.rememberSymbolPainter
 
 import android.os.Build
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -277,6 +279,8 @@ private fun AboutContent(
     // 更新检查的两个开关只在关于页有入口（上游 72eea67e 把设置页那两栏挪到这里），
     // 而 Miuix 关于页当时已被删掉，所以这些开关从来没在 Miuix 皮肤下露出过。
     val isKsuValid = remember { Natives.isManager }
+    val onLogoTap = rememberPrereleaseUnlockTapHandler(actions.onUnlockPrereleaseCheck)
+    val logoInteractionSource = remember { MutableInteractionSource() }
 
     BgEffectBackground(
         dynamicBackground = effectBackground,
@@ -305,6 +309,15 @@ private fun AboutContent(
                 modifier = Modifier
                     .size(100.dp)
                     .clipToBounds()
+                    .then(
+                        if (!state.showPrereleaseOption) {
+                            Modifier.clickable(
+                                interactionSource = logoInteractionSource,
+                                indication = null,
+                                onClick = onLogoTap,
+                            )
+                        } else Modifier
+                    )
                     .graphicsLayer {
                         alpha = 1 - iconProgress
                         scaleX = 1 - (iconProgress * 0.05f)
@@ -360,18 +373,28 @@ private fun AboutContent(
                         },
                 ) {
                     Text(
-                        modifier = Modifier.then(
-                            if (logoBlurEnabled) {
-                                Modifier.textureBlur(
-                                    backdrop = backdrop,
-                                    shape = RoundedCornerShape(0.dp),
-                                    blurRadius = 150f,
-                                    colors = BlurColors(blendColors = logoBlend),
-                                    contentBlendMode = ComposeBlendMode.DstIn,
-                                    enabled = true,
-                                )
-                            } else Modifier
-                        ),
+                        modifier = Modifier
+                            .then(
+                                if (!state.showPrereleaseOption) {
+                                    Modifier.clickable(
+                                        interactionSource = logoInteractionSource,
+                                        indication = null,
+                                        onClick = onLogoTap,
+                                    )
+                                } else Modifier
+                            )
+                            .then(
+                                if (logoBlurEnabled) {
+                                    Modifier.textureBlur(
+                                        backdrop = backdrop,
+                                        shape = RoundedCornerShape(0.dp),
+                                        blurRadius = 150f,
+                                        colors = BlurColors(blendColors = logoBlend),
+                                        contentBlendMode = ComposeBlendMode.DstIn,
+                                        enabled = true,
+                                    )
+                                } else Modifier
+                            ),
                         text = state.appName,
                         color = colorScheme.onBackground,
                         fontWeight = FontWeight.Bold,
@@ -493,6 +516,24 @@ private fun AboutContent(
                         checked = state.checkUpdate,
                         onCheckedChange = actions.onSetCheckUpdate,
                     )
+                    // 隐藏入口：关于页连续点 App Logo 三次解锁后才出现；总开关关闭时置灰。
+                    if (state.showPrereleaseOption) {
+                        SwitchPreference(
+                            title = stringResource(R.string.settings_check_prerelease_update),
+                            summary = stringResource(R.string.settings_check_prerelease_update_summary),
+                            startAction = {
+                                Icon(
+                                    painter = rememberSymbolPainter(MiuixIcons.Symbol.AppUpdate),
+                                    modifier = Modifier.padding(end = 6.dp),
+                                    contentDescription = stringResource(R.string.settings_check_prerelease_update),
+                                    tint = colorScheme.onBackground,
+                                )
+                            },
+                            checked = state.checkPrereleaseUpdate,
+                            enabled = state.checkUpdate,
+                            onCheckedChange = actions.onSetCheckPrereleaseUpdate,
+                        )
+                    }
                     // 模块仓库的更新只在管理器本身活着时才有意义（没 root 读不到模块仓库）。
                     if (isKsuValid) {
                         SwitchPreference(

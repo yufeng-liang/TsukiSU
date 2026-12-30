@@ -15,5 +15,7 @@ data class LatestVersionInfo(
     /** 发布资产大小（字节）；GitHub release API 的 asset.size，缺失时为 0。 */
     val assetSizeBytes: Long = 0L,
     /** 发布资产的发布时间，GitHub release API 的 published_at（ISO 8601 字符串）。 */
-    val publishedAt: String = ""
+    val publishedAt: String = "",
+    /** 是否来自 manager-ci 滚动预发布；首页更新卡据此显示「预发布」标记。 */
+    val isPrerelease: Boolean = false,
 )

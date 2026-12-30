@@ -243,7 +243,10 @@ class HomeViewModel(
                         )
                     }
                     if (baseState.checkUpdateEnabled) {
-                        val latestVersionInfo = withContext(Dispatchers.IO) { checkNewVersion() }
+                        val includePrerelease = settingsRepo.checkPrereleaseUpdate
+                        val latestVersionInfo = withContext(Dispatchers.IO) {
+                            checkNewVersion(includePrerelease = includePrerelease)
+                        }
                         updateContent { it.copy(latestVersionInfo = latestVersionInfo) }
                     }
                 } catch (cancelled: CancellationException) {
@@ -271,6 +274,7 @@ class HomeViewModel(
         val info = content.latestVersionInfo
         if (info.versionCode <= content.currentManagerVersionCode || info.downloadUrl.isBlank()) return
         if (!settingsRepo.checkUpdate) return
+        if (info.isPrerelease && !settingsRepo.checkPrereleaseUpdate) return
         ManagerUpdateController.startUpdate(
             info = info,
             keepApk = !settingsRepo.autoDeleteUpdateApk,

@@ -20,6 +20,8 @@ data class SettingsUiState(
     val uiMode: String = UiMode.DEFAULT_VALUE,
     val appLanguage: String = "",
     val checkUpdate: Boolean = true,
+    val checkPrereleaseUpdate: Boolean = false,
+    val prereleaseCheckUnlocked: Boolean = false,
     val checkModuleUpdate: Boolean = true,
     val autoDeleteModuleZip: Boolean = false,
     val autoDeleteUpdateApk: Boolean = true,

@@ -40,6 +40,8 @@ private const val KEY_USE_SOFT_REBOOT = "soft_reboot"
 private const val KEY_AUTO_DELETE_MODULE_ZIP = "auto_delete_module_zip"
 private const val KEY_KEEP_MODULE_ZIP = "keep_module_zip"
 private const val KEY_AUTO_DELETE_UPDATE_APK = "auto_delete_update_apk"
+private const val KEY_CHECK_PRERELEASE_UPDATE = "check_prerelease_update"
+private const val KEY_PRERELEASE_CHECK_UNLOCKED = "prerelease_check_unlocked"
 private const val KEY_UPDATE_SOURCES = "update_sources"
 private const val KEY_PINNED_UPDATE_SOURCE = "pinned_update_source_id"
 
@@ -561,6 +563,14 @@ class SettingsRepositoryImpl internal constructor(
     override var checkUpdate: Boolean
         get() = prefs.getBoolean("check_update", true)
         set(value) = prefs.edit { putBoolean("check_update", value) }
+
+    override var checkPrereleaseUpdate: Boolean
+        get() = prefs.getBoolean(KEY_CHECK_PRERELEASE_UPDATE, false)
+        set(value) = prefs.edit { putBoolean(KEY_CHECK_PRERELEASE_UPDATE, value) }
+
+    override var prereleaseCheckUnlocked: Boolean
+        get() = prefs.getBoolean(KEY_PRERELEASE_CHECK_UNLOCKED, false)
+        set(value) = prefs.edit { putBoolean(KEY_PRERELEASE_CHECK_UNLOCKED, value) }
 
     override var checkModuleUpdate: Boolean
         get() = prefs.getBoolean("module_check_update", true)

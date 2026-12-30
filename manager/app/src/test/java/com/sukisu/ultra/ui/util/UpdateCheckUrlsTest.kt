@@ -22,4 +22,13 @@ class UpdateCheckUrlsTest {
         // SELF_UPDATE_REPO 用旧名也能拿到 301 重定向后的同一个 release，换名时不需要改这里。
         assertTrue(updateCheckUrls()[0].contains("yufeng-liang/"))
     }
+
+    @Test
+    fun prereleaseChannelQueriesManagerCiTagThroughSameMirrorChain() {
+        val urls = prereleaseCheckUrls()
+        assertEquals(3, urls.size)
+        assertTrue(urls[0].endsWith("/releases/tags/manager-ci"))
+        assertEquals("https://gh-proxy.org/" + urls[0], urls[1])
+        assertEquals("https://gh-proxy.com/" + urls[0], urls[2])
+    }
 }

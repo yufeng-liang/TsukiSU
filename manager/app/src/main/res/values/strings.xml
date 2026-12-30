@@ -284,6 +284,9 @@
     <string name="app_profile_affects_following_apps">Affects the following apps</string>
     <string name="settings_check_update">Check for updates</string>
     <string name="settings_check_update_summary">Automatically check for updates when opening the app.</string>
+    <string name="settings_check_prerelease_update">Check pre-release versions</string>
+    <string name="settings_check_prerelease_update_summary">Check the manager-ci rolling build; prompt only when its version code is newer than the current one.</string>
+    <string name="settings_check_prerelease_unlocked">Pre-release update check unlocked</string>
     <string name="settings_enable_predictive_back">Predictive back gesture</string>
     <string name="settings_enable_predictive_back_summary">Enable predictive back gesture support.</string>
     <string name="settings_enable_swipe_dismiss">Swipe back gesture</string>
@@ -2103,6 +2106,7 @@
     <string name="update_channel_direct">GitHub Direct</string>
     <string name="update_progress_empty_changelog">No changelog available</string>
     <string name="update_card_found_version">New manager version found (%1$d)</string>
+    <string name="update_card_prerelease_badge">Pre-release</string>
     <string name="update_card_view_changelog">Tap to view</string>
     <string name="update_action_pause">Pause</string>
     <string name="update_action_resume">Resume</string>
