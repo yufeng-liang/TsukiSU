@@ -739,4 +739,23 @@
     <string name="profile_umount_modules_custom_hint">変更するには、アプリプロファイルを「カスタム」に設定してください。</string>
     <string name="settings_group_maintenance">診断とヘルプ</string>
     <string name="settings_group_maintenance_summary">GitHub 高速化、アプリのヘルプ、ログ、WebView デバッグ、アンインストール</string>
+    <string name="update_progress_downloading_manager">マネージャーの更新をダウンロード中（%1$d）</string>
+    <string name="update_progress_downloading_manager_unknown">マネージャーの更新をダウンロード中</string>
+    <string name="update_progress_paused">更新のダウンロードを一時停止しました（%1$d）</string>
+    <string name="update_progress_paused_unknown">更新のダウンロードを一時停止しました</string>
+    <string name="update_progress_paused_detail">%1$s / %2$s · 一時停止中</string>
+    <string name="update_progress_channel">経路：%1$s</string>
+    <string name="update_progress_channel_switched">経路：%1$s · 自動切替 %2$d 回</string>
+    <string name="update_progress_empty_changelog">更新履歴はありません</string>
+    <string name="update_card_found_version">マネージャーの新しいバージョンが見つかりました（%1$d）</string>
+    <string name="update_card_view_changelog">タップして表示</string>
+    <string name="update_action_pause">一時停止</string>
+    <string name="update_action_resume">再開</string>
+    <string name="update_action_delete">削除</string>
+    <string name="update_delete_confirm_title">ダウンロードを削除しますか？</string>
+    <string name="update_delete_confirm_content">ダウンロード済みのデータと更新パッケージが削除されます。</string>
+    <string name="manager_update_channel_name">マネージャーの更新</string>
+    <string name="manager_update_channel_desc">マネージャーのダウンロード進捗を表示します</string>
+    <string name="update_channel_direct">GitHub 直接接続</string>
+    <string name="settings_proxy_speed_latency">%1$s · %2$s</string>
 </resources>

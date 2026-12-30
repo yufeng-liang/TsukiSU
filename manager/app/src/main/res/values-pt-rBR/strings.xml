@@ -1984,4 +1984,23 @@
     <string name="zygisk_next_install_prompt_message_no_version">Instalar o Zygisk Next baixado agora? É necessário reiniciar para que ele entre em vigor.</string>
     <string name="zygisk_next_install_prompt_confirm">Instalar agora</string>
     <string name="zygisk_next_install_prompt_later">Agora não</string>
+    <string name="update_progress_downloading_manager">Baixando atualização do gerenciador (%1$d)</string>
+    <string name="update_progress_downloading_manager_unknown">Baixando atualização do gerenciador</string>
+    <string name="update_progress_paused">Download da atualização pausado (%1$d)</string>
+    <string name="update_progress_paused_unknown">Download da atualização pausado</string>
+    <string name="update_progress_paused_detail">%1$s / %2$s · Pausado</string>
+    <string name="update_progress_channel">Canal: %1$s</string>
+    <string name="update_progress_channel_switched">Canal: %1$s · alternado automaticamente %2$d×</string>
+    <string name="update_progress_empty_changelog">Nenhum changelog disponível</string>
+    <string name="update_card_found_version">Nova versão do gerenciador encontrada (%1$d)</string>
+    <string name="update_card_view_changelog">Toque para ver</string>
+    <string name="update_action_pause">Pausar</string>
+    <string name="update_action_resume">Retomar</string>
+    <string name="update_action_delete">Excluir</string>
+    <string name="update_delete_confirm_title">Excluir download?</string>
+    <string name="update_delete_confirm_content">O progresso baixado e o pacote de atualização serão removidos.</string>
+    <string name="manager_update_channel_name">Atualização do gerenciador</string>
+    <string name="manager_update_channel_desc">Mostra o progresso do download do gerenciador</string>
+    <string name="update_channel_direct">GitHub direto</string>
+    <string name="settings_proxy_speed_latency">%1$s · %2$s</string>
 </resources>

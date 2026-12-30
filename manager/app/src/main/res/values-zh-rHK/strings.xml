@@ -1457,4 +1457,23 @@
     <string name="ai_share_already_exported">已匯出過</string>
     <string name="ai_citations_count">%1$d 則引用</string>
     <string name="ai_share_citations_title">參考資料</string>
+    <string name="update_progress_downloading_manager">正在下載管理器（%1$d）更新</string>
+    <string name="update_progress_downloading_manager_unknown">正在下載管理器更新</string>
+    <string name="update_progress_paused">更新下載已暫停（%1$d）</string>
+    <string name="update_progress_paused_unknown">更新下載已暫停</string>
+    <string name="update_progress_paused_detail">%1$s / %2$s · 已暫停</string>
+    <string name="update_progress_channel">線路：%1$s</string>
+    <string name="update_progress_channel_switched">線路：%1$s · 已自動切換 %2$d 次</string>
+    <string name="update_progress_empty_changelog">暫無更新說明</string>
+    <string name="update_card_found_version">發現管理器新版（%1$d）</string>
+    <string name="update_card_view_changelog">點擊查看</string>
+    <string name="update_action_pause">暫停</string>
+    <string name="update_action_resume">繼續</string>
+    <string name="update_action_delete">刪除</string>
+    <string name="update_delete_confirm_title">刪除下載？</string>
+    <string name="update_delete_confirm_content">將刪除已下載的進度和安裝包。</string>
+    <string name="manager_update_channel_name">管理器更新</string>
+    <string name="manager_update_channel_desc">顯示管理器下載進度</string>
+    <string name="update_channel_direct">GitHub 直連</string>
+    <string name="settings_proxy_speed_latency">%1$s · %2$s</string>
 </resources>

@@ -2100,6 +2100,7 @@
     <string name="update_progress_paused_detail">%1$s / %2$s · Paused</string>
     <string name="update_progress_channel">Channel: %1$s</string>
     <string name="update_progress_channel_switched">Channel: %1$s · auto-switched %2$d×</string>
+    <string name="update_channel_direct">GitHub Direct</string>
     <string name="update_progress_empty_changelog">No changelog available</string>
     <string name="update_card_found_version">New manager version found (%1$d)</string>
     <string name="update_card_view_changelog">Tap to view</string>
@@ -2475,6 +2476,7 @@
     <string name="settings_proxy_mode_footnote_pinned">Always uses the proxy you pick, with no automatic switching. If it fails, the official direct connection is used.</string>
     <string name="settings_proxy_direct_name">github.com (official direct)</string>
     <string name="settings_proxy_latency">%1$d ms</string>
+    <string name="settings_proxy_speed_latency">%1$s · %2$s</string>
     <string name="settings_proxy_unavailable">Unavailable</string>
     <string name="settings_proxy_untested">Not tested</string>
     <string name="settings_proxy_test_all">Test all</string>

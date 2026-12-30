@@ -3653,4 +3653,6 @@
     <string name="action_filter">筛选</string>
     <string name="action_cancel_selection">取消选择</string>
     <string name="action_more_options">更多选项</string>
+    <string name="update_channel_direct">GitHub 直连</string>
+    <string name="settings_proxy_speed_latency">%1$s · %2$s</string>
 </resources>

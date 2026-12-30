@@ -2936,4 +2936,7 @@
     <string name="zygisk_next_install_prompt_message">是否立即安裝 Zygisk Next %1$s？安裝完成後需要重新啟動裝置才能生效。</string>
     <string name="zygisk_next_install_prompt_message_no_version">是否立即安裝已下載的 Zygisk Next？安裝完成後需要重新啟動裝置才能生效。</string>
     <string name="zygisk_next_install_prompt_confirm">立即安裝</string>
-    <string name="zygisk_next_install_prompt_later">暫不安裝</string></resources>
+    <string name="zygisk_next_install_prompt_later">暫不安裝</string>
+    <string name="update_channel_direct">GitHub 直連</string>
+    <string name="settings_proxy_speed_latency">%1$s · %2$s</string>
+</resources>

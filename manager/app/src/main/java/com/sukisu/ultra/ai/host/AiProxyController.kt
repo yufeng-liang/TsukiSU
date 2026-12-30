@@ -480,7 +480,11 @@ object AiProxyController : AiProxyService {
         health.reachable -> {
             val latency = ksuApp.getString(R.string.settings_proxy_latency, health.latencyMs)
             if (health.downloadBytesPerSec > 0L) {
-                "${formatProxySpeed(health.downloadBytesPerSec)} / $latency"
+                ksuApp.getString(
+                    R.string.settings_proxy_speed_latency,
+                    formatProxySpeed(health.downloadBytesPerSec),
+                    latency,
+                )
             } else {
                 latency
             }

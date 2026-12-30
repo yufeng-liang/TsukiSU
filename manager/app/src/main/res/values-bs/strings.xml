@@ -102,4 +102,33 @@
     <string name="module_repo_coolapk_source_name">Moduli Coolapk zajednice</string>
     <!-- 关于页：提需求 / Bug 反馈入口 -->
     <string name="about_issue_feedback">Zahtjevi za funkcije i prijave grešaka</string>
+    <string name="update_progress_downloading_manager">Preuzimanje ažuriranja upravitelja (%1$d)</string>
+    <string name="update_progress_downloading_manager_unknown">Preuzimanje ažuriranja upravitelja</string>
+    <string name="update_progress_paused">Preuzimanje ažuriranja je pauzirano (%1$d)</string>
+    <string name="update_progress_paused_unknown">Preuzimanje ažuriranja je pauzirano</string>
+    <string name="update_progress_paused_detail">%1$s / %2$s · Pauzirano</string>
+    <string name="update_progress_channel">Kanal: %1$s</string>
+    <string name="update_progress_channel_switched">Kanal: %1$s · automatski promijenjen %2$d×</string>
+    <string name="update_progress_empty_changelog">Nema dostupnog spiska promjena</string>
+    <string name="update_card_found_version">Pronađena nova verzija upravitelja (%1$d)</string>
+    <string name="update_card_view_changelog">Dodirnite za prikaz</string>
+    <string name="update_action_pause">Pauziraj</string>
+    <string name="update_action_resume">Nastavi</string>
+    <string name="update_action_delete">Izbriši</string>
+    <string name="update_delete_confirm_title">Izbrisati preuzimanje?</string>
+    <string name="update_delete_confirm_content">Preuzeti napredak i paket ažuriranja bit će uklonjeni.</string>
+    <string name="manager_update_channel_name">Ažuriranje upravitelja</string>
+    <string name="manager_update_channel_desc">Prikazuje napredak preuzimanja upravitelja</string>
+    <string name="settings_proxy_download_options_title">Opcije preuzimanja</string>
+    <string name="settings_proxy_segmented_title">Višenitno segmentirano preuzimanje</string>
+    <string name="settings_proxy_segmented_summary">Dijeli velike datoteke na dijelove i preuzima ih paralelno (radi samo kada server podržava Range)</string>
+    <string name="settings_proxy_threads_title">Paralelne niti</string>
+    <string name="settings_proxy_threads_summary">Paralelne veze po preuzimanju; više nije uvijek brže</string>
+    <string name="settings_proxy_threads_option">%1$d niti</string>
+    <string name="settings_proxy_low_speed_title">Automatsko prebacivanje pri sporoj mreži</string>
+    <string name="settings_proxy_low_speed_summary">U automatskom načinu prebacuje na sljedeći kanal kada prosječna brzina ostane ispod 50 KB/s 5 sekundi</string>
+    <string name="settings_proxy_info_title">O ubrzavanju preuzimanja</string>
+    <string name="settings_group_maintenance_summary">Ubrzavanje GitHuba, pomoć aplikacije, dnevnici, WebView otklanjanje i deinstalacija</string>
+    <string name="update_channel_direct">GitHub direktno</string>
+    <string name="settings_proxy_speed_latency">%1$s · %2$s</string>
 </resources>
