@@ -210,4 +210,16 @@ class DownloadStoreTest {
         assertFalse(canShareDownload(url, expected, url, ExpectedFile(expected.size, "b".repeat(64))))
         assertFalse(canShareDownload(url, expected, "$url?x", expected))
     }
+
+    @Test
+    fun importVerifiedStillRejectsWrongSizeWhenAlreadyVerified() {
+        val root = root()
+        val source = tmp.newFile("merged.bin").apply { writeBytes(data.copyOf(10)) }
+        val error = assertThrows(DownloadVerificationException::class.java) {
+            RegistryDownloadStore.importVerified(source, root, expected, "m.zip", alreadyVerified = true)
+        }
+        assertEquals(DownloadVerificationException.Reason.SIZE_MISMATCH, error.reason)
+        assertTrue(source.exists())
+        assertEquals(emptyList<String>(), listing(root))
+    }
 }

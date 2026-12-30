@@ -7,6 +7,7 @@ import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -81,10 +82,14 @@ class SegmentedDownloadTest {
         lowSpeedWindowMs: Long = 5_000,
         lowSpeedThreshold: Long = 50L * 1024,
         maxBytes: Long? = null,
+        cacheDir: File? = null,
+        allowLowSpeedSwitch: Boolean = true,
+        maxAutoSwitches: Int = 2,
+        stallTimeoutMs: Long = 3_000,
         onChannel: (String, Boolean) -> Unit = { _, _ -> },
     ) = SegmentedDownloadRequest(
         taskKey = taskKey,
-        cacheDir = temp.newFolder().also { /* each test keeps own cache */ },
+        cacheDir = cacheDir ?: temp.newFolder().also { /* each test keeps own cache */ },
         candidates = candidates,
         destination = dest,
         expectedSha256 = sha,
@@ -92,8 +97,9 @@ class SegmentedDownloadTest {
         threads = 4,
         lowSpeedThresholdBytesPerSec = lowSpeedThreshold,
         lowSpeedWindowMs = lowSpeedWindowMs,
-        stallTimeoutMs = 3_000,
-        maxAutoSwitches = 2,
+        stallTimeoutMs = stallTimeoutMs,
+        allowLowSpeedSwitch = allowLowSpeedSwitch,
+        maxAutoSwitches = maxAutoSwitches,
         onChannel = onChannel,
     )
 
@@ -179,6 +185,22 @@ class SegmentedDownloadTest {
     }
 
     @Test
+    fun checksumMismatchOnAllCandidatesPropagatesChecksumException() = runBlocking {
+        val corrupted = payload.copyOf().also { it[1234] = (it[1234] + 1).toByte() }
+        serveRange("/bad-only", corrupted)
+        val dest = File(temp.newFolder(), "out.bin")
+        try {
+            SegmentedDownload.download(
+                request = request(listOf(url("/bad-only")), dest, sha = sha256(payload)),
+                clientFor = { client },
+            )
+            assertTrue("expected SegmentedChecksumException", false)
+        } catch (e: SegmentedChecksumException) {
+            assertEquals("SHA-256 mismatch", e.message)
+        }
+    }
+
+    @Test
     fun serverWithoutRangeSupportFallsBackToSingleStream() = runBlocking {
         val small = ByteArray(256 * 1024) { (it % 197).toByte() }
         server.createContext("/norange") { exchange ->
@@ -212,5 +234,114 @@ class SegmentedDownloadTest {
             failed = e
         }
         assertTrue("expected DownloadLimitExceededException, got $failed", failed is DownloadLimitExceededException)
+    }
+
+    @Test
+    fun lowSpeedSwitchDisabledStaysOnSlowCandidate() = runBlocking {
+        val small = ByteArray(32 * 1024) { (it % 199).toByte() }
+        server.createContext("/slow-limited") { exchange ->
+            try {
+                val range = exchange.requestHeaders.getFirst("Range")
+                if (range == "bytes=0-0") {
+                    exchange.responseHeaders.add("Content-Range", "bytes 0-0/${small.size}")
+                    exchange.sendResponseHeaders(206, 1)
+                    exchange.responseBody.write(small, 0, 1)
+                } else {
+                    val spec = range!!.removePrefix("bytes=")
+                    val start = spec.substringBefore("-").toInt()
+                    val end = spec.substringAfter("-").toInt()
+                    exchange.responseHeaders.add("Content-Range", "bytes $start-$end/${small.size}")
+                    exchange.sendResponseHeaders(206, (end - start + 1).toLong())
+                    var offset = start
+                    while (offset <= end) {
+                        val chunk = minOf(1024, end - offset + 1)
+                        exchange.responseBody.write(small, offset, chunk)
+                        exchange.responseBody.flush()
+                        offset += chunk
+                        Thread.sleep(30)
+                    }
+                }
+            } catch (_: Exception) {
+            } finally {
+                exchange.close()
+            }
+        }
+        serveRange("/fast-disabled", small)
+        val dest = File(temp.newFolder(), "out.bin")
+        val result = SegmentedDownload.download(
+            request = request(
+                candidates = listOf(url("/slow-limited"), url("/fast-disabled")),
+                dest = dest,
+                sha = sha256(small),
+                lowSpeedWindowMs = 300,
+                lowSpeedThreshold = 50L * 1024,
+                allowLowSpeedSwitch = false,
+                maxAutoSwitches = 0,
+            ),
+            clientFor = { client },
+        )
+        assertEquals(url("/slow-limited"), result.finalUrl)
+        assertEquals(0, result.automaticSwitches)
+        assertArrayEquals(small, dest.readBytes())
+    }
+
+    @Test
+    fun stallDetectionStillSwitchesWhenLowSpeedSwitchDisabled() = runBlocking {
+        val small = ByteArray(64 * 1024) { (it % 211).toByte() }
+        server.createContext("/stalled") { exchange ->
+            try {
+                val range = exchange.requestHeaders.getFirst("Range")
+                if (range == "bytes=0-0") {
+                    exchange.responseHeaders.add("Content-Range", "bytes 0-0/${small.size}")
+                    exchange.sendResponseHeaders(206, 1)
+                    exchange.responseBody.write(small, 0, 1)
+                } else {
+                    val spec = range!!.removePrefix("bytes=")
+                    val start = spec.substringBefore("-").toInt()
+                    val end = spec.substringAfter("-").toInt()
+                    exchange.responseHeaders.add("Content-Range", "bytes $start-$end/${small.size}")
+                    exchange.sendResponseHeaders(206, (end - start + 1).toLong())
+                    exchange.responseBody.write(small, start, minOf(1024, end - start + 1))
+                    exchange.responseBody.flush()
+                    Thread.sleep(2_000)
+                }
+            } catch (_: Exception) {
+            } finally {
+                exchange.close()
+            }
+        }
+        serveRange("/fast-stall", small)
+        val dest = File(temp.newFolder(), "out.bin")
+        val result = SegmentedDownload.download(
+            request = request(
+                candidates = listOf(url("/stalled"), url("/fast-stall")),
+                dest = dest,
+                sha = sha256(small),
+                lowSpeedWindowMs = 300,
+                lowSpeedThreshold = 50L * 1024,
+                allowLowSpeedSwitch = false,
+                maxAutoSwitches = 0,
+                stallTimeoutMs = 500,
+            ),
+            clientFor = { client },
+        )
+        assertEquals(url("/fast-stall"), result.finalUrl)
+        assertEquals(0, result.automaticSwitches)
+        assertArrayEquals(small, dest.readBytes())
+    }
+
+    @Test
+    fun taskInfoRecognizesSingleStreamPartAndMeta() {
+        val cache = temp.newFolder()
+        val key = "single-stream-restore"
+        val dir = SegmentedDownload.taskDir(cache, key)
+        dir.mkdirs()
+        File(dir, "single.part").writeBytes(ByteArray(1000))
+        File(dir, "single.meta").writeText("total=5000\nsha=abc123\n")
+        val info = SegmentedDownload.taskInfo(cache, key)
+        assertNotNull("single-stream paused task should be restorable", info)
+        assertEquals(5000L, info!!.totalBytes)
+        assertEquals(1000L, info.downloadedBytes)
+        assertEquals("abc123", info.expectedSha256)
     }
 }

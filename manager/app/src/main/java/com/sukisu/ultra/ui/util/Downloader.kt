@@ -136,12 +136,14 @@ suspend fun download(
     val failed = state
     val rejectedBeforeNetwork =
         failed.verificationFailure == DownloadVerificationException.Reason.URL_NOT_ALLOWED
+    // 分片引擎会在候选链内换线：失败时只把最后一次实际尝试过的通道记失败，
+    // 不再把整条候选链（包括没试过的代理）一锅端。
     if (!rejectedBeforeNetwork) {
-        candidates.forEach { candidate ->
-            ProxyUrl.entryOf(candidate, proxies)?.let { ProxyRuntime.prefs.recordFailure(it.id) }
+        failed.failedUrl?.let { url ->
+            ProxyUrl.entryOf(url, proxies)?.let { ProxyRuntime.prefs.recordFailure(it.id) }
         }
     }
-    Log.w("Downloader", "download failed for all ${candidates.size} candidates: ${failed.error}")
+    Log.w("Downloader", "download failed for ${candidates.size} candidates: ${failed.error}")
     withContext(Dispatchers.Main) { onFailed(failed) }
 }
 /**
@@ -232,7 +234,8 @@ internal const val SELF_UPDATE_REPO = "yufeng-liang/SukiSU-Ultra"
  * 把这个常量换到仍在的归档 Release 资产地址。
  */
 internal const val PROXY_TEST_SAMPLE_URL =
-    "https://github.com/$SELF_UPDATE_REPO/releases/download/v42033/ksud-aarch64-linux-android"
+    // 跟随 latest release，避免写死某个版本资产路径在旧 Release 被删后测速样本 404。
+    "https://github.com/$SELF_UPDATE_REPO/releases/latest/download/ksud-aarch64-linux-android"
 
 /**
  * 从 release 资产名里认出管理器 APK 并抽出 versionCode。

@@ -56,6 +56,8 @@ data class SegmentedDownloadRequest(
     val lowSpeedWindowMs: Long = DEFAULT_LOW_SPEED_WINDOW_MS,
     /** 连续这么久没有新字节落盘视为卡死。 */
     val stallTimeoutMs: Long = DEFAULT_STALL_TIMEOUT_MS,
+    /** 是否允许因低速/卡死自动切换候选；关闭后仍会检测卡死并作为普通失败换线。 */
+    val allowLowSpeedSwitch: Boolean = true,
     /** 一次下载最多因低速自动切换几次线路（硬失败换线不计入这个预算）。 */
     val maxAutoSwitches: Int = DEFAULT_MAX_AUTO_SWITCHES,
     val onProgress: (downloadedBytes: Long, totalBytes: Long, bytesPerSecond: Long) -> Unit = { _, _, _ -> },
@@ -90,6 +92,9 @@ class SegmentedChecksumException(message: String) : IOException(message)
 
 private class LowSpeedException(message: String) : IOException(message)
 
+/** 连接在 stallTimeoutMs 内没有新字节，按普通失败处理，不再因低速预算循环重试同一候选。 */
+private class StallException(message: String) : IOException(message)
+
 /**
  * 分片多线程 + 断点续传 + 低速自动换线的通用下载引擎。
  *
@@ -105,6 +110,7 @@ object SegmentedDownload {
     private const val SEGMENT_SUFFIX = ".part"
     private const val META_FILE = "meta.txt"
     private const val SINGLE_PART = "single.part"
+    private const val SINGLE_META = "single.meta"
     private const val MERGE_TEMP = "merge.tmp"
     private const val BUFFER_SIZE = 64 * 1024
     private const val SMALL_FILE_SINGLE_THREAD = 4L * 1024 * 1024
@@ -126,13 +132,23 @@ object SegmentedDownload {
     /** 任务是否还留着可续传的分片（用于进程重启后恢复「已暂停」卡片）。 */
     fun taskInfo(cacheDir: File, taskKey: String): SegmentedTaskInfo? {
         val dir = taskDir(cacheDir, taskKey)
-        val meta = readMeta(dir) ?: return null
-        val downloaded = meta.segments.mapIndexed { index, seg ->
-            val f = File(dir, "seg-$index$SEGMENT_SUFFIX")
-            if (f.isFile) f.length().coerceIn(0L, seg.length) else 0L
-        }.sum()
-        if (downloaded <= 0L || downloaded >= meta.total) return null
-        return SegmentedTaskInfo(meta.total, downloaded, meta.sha256)
+        readMeta(dir)?.let { meta ->
+            val downloaded = meta.segments.mapIndexed { index, seg ->
+                val f = File(dir, "seg-$index$SEGMENT_SUFFIX")
+                if (f.isFile) f.length().coerceIn(0L, seg.length) else 0L
+            }.sum()
+            if (downloaded <= 0L || downloaded >= meta.total) return null
+            return SegmentedTaskInfo(meta.total, downloaded, meta.sha256)
+        }
+        // 服务端不支持 Range 时走单连接续传，没有分片 meta，但仍识别 single.part + single.meta。
+        val part = File(dir, SINGLE_PART)
+        if (!part.isFile) return null
+        val downloaded = part.length()
+        if (downloaded <= 0L) return null
+        val single = readSingleMeta(dir)
+        val total = single.total
+        if (total > 0L && downloaded >= total) return null
+        return SegmentedTaskInfo(total.coerceAtLeast(0L), downloaded, single.sha256)
     }
 
     /** 删除任务目录（用户点「删除」或任务完成后清理）。 */
@@ -159,7 +175,7 @@ object SegmentedDownload {
         var lastError: Throwable? = null
         var index = 0
         var autoSwitches = 0
-        var allowAutoSwitch = true
+        var allowAutoSwitch = request.allowLowSpeedSwitch
         var reportedUrl = ""
         while (index < request.candidates.size) {
             checkActive()
@@ -192,6 +208,7 @@ object SegmentedDownload {
                     autoSwitches++
                 } else {
                     // 自动切换预算用完或没有下一条：停在这条继续下，不再因低速取消。
+                    // 卡死检测仍会生效，避免在这里干等。
                     allowAutoSwitch = false
                 }
             } catch (e: SegmentedChecksumException) {
@@ -200,13 +217,12 @@ object SegmentedDownload {
                 index++
             } catch (e: IOException) {
                 lastError = e
+                // 卡死与硬失败一样换下一条候选，避免停在同一个坏连接上反复重试。
                 index++
             }
         }
-        if (lastError is SegmentedChecksumException) {
-            throw IOException("Download verification failed", lastError)
-        }
-        throw lastError ?: IOException("Download failed")
+        if (lastError != null) throw lastError
+        throw IOException("Download failed")
     }
 
     private suspend fun attempt(
@@ -219,11 +235,8 @@ object SegmentedDownload {
     ): File {
         val probe = probe(client, url, request.maxBytes)
         if (!probe.rangeSupported) {
-            if (probe.total <= 0L) {
-                return singleStream(request, dir, url, client, checkActive, allowAutoSwitch)
-            }
             // 不支持 Range：无法分段，只能单连接。
-            return singleStream(request, dir, url, client, checkActive, allowAutoSwitch)
+            return singleStream(request, dir, url, client, checkActive, allowAutoSwitch, probe.total)
         }
         val total = probe.total
         if (request.maxBytes != null && total > request.maxBytes) {
@@ -305,6 +318,7 @@ object SegmentedDownload {
         val downloaded = AtomicLong(existingSegmentBytes(dir, meta))
         val activeCalls = ConcurrentHashMap.newKeySet<Call>()
         val slowTriggered = AtomicBoolean(false)
+        val stallTriggered = AtomicBoolean(false)
 
         val workers = meta.segments.mapIndexed { index, segment ->
             async(Dispatchers.IO) {
@@ -322,19 +336,22 @@ object SegmentedDownload {
                     )
                     null
                 } catch (e: CancellationException) {
-                    // 低速换线会先取消底层 Call 再取消协程；此时网络回调可能抛 Canceled，
-                    // 统一吞成 null，由 slowTriggered 决定按低速换线而不是硬失败。
-                    if (slowTriggered.get()) null else throw e
+                    // 低速换线/卡死会先取消底层 Call 再取消协程；此时网络回调可能抛 Canceled，
+                    // 统一吞成 null，由 slowTriggered / stallTriggered 决定如何处理。
+                    if (slowTriggered.get() || stallTriggered.get()) null else throw e
                 } catch (e: Throwable) {
                     e
                 }
             }
         }
-        fun abortSlow(reason: String) {
-            if (slowTriggered.compareAndSet(false, true)) {
-                activeCalls.forEach { runCatching { it.cancel() } }
-                workers.forEach { it.cancel() }
+        fun abortCurrent(isStall: Boolean) {
+            if (isStall) {
+                if (!stallTriggered.compareAndSet(false, true)) return
+            } else {
+                if (!slowTriggered.compareAndSet(false, true)) return
             }
+            activeCalls.forEach { runCatching { it.cancel() } }
+            workers.forEach { it.cancel() }
         }
         val monitor = launch(Dispatchers.IO) {
             val startAt = System.currentTimeMillis()
@@ -359,18 +376,20 @@ object SegmentedDownload {
                 val delta = current - oldest.second
                 val speed = if (spanMs > 0L) delta * 1000L / spanMs else 0L
                 request.onProgress(current.coerceAtMost(meta.total), meta.total, speed.coerceAtLeast(0L))
-                if (!allowAutoSwitch || current >= meta.total) continue
+                if (current >= meta.total) continue
+                // 卡死检测独立于低速自动切换开关：用户关掉低速换线后，卡住的连接仍应尽快失败。
                 if (now - lastChangeAt >= request.stallTimeoutMs) {
-                    abortSlow("stalled")
+                    abortCurrent(isStall = true)
                     cancel()
                     return@launch
                 }
+                if (!allowAutoSwitch) continue
                 // 至少跑满一个完整观察窗口才判低速，避免连接刚建立时的首包延迟被误判。
                 if (now - startAt >= request.lowSpeedWindowMs && spanMs >= request.lowSpeedWindowMs / 2) {
                     val windowBytes = delta
                     val thresholdForSpan = request.lowSpeedThresholdBytesPerSec * spanMs / 1000L
                     if (windowBytes < thresholdForSpan) {
-                        abortSlow("slow")
+                        abortCurrent(isStall = false)
                         cancel()
                         return@launch
                     }
@@ -382,6 +401,9 @@ object SegmentedDownload {
         } finally {
             monitor.cancel()
             activeCalls.forEach { runCatching { it.cancel() } }
+        }
+        if (stallTriggered.get()) {
+            throw StallException("Download stalled on $url")
         }
         if (slowTriggered.get()) {
             throw LowSpeedException("Download speed too low on $url")
@@ -460,15 +482,19 @@ object SegmentedDownload {
         client: OkHttpClient,
         checkActive: suspend () -> Unit,
         allowAutoSwitch: Boolean,
+        knownTotal: Long,
     ): File {
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create download directory")
         val part = File(dir, SINGLE_PART)
+        val expectedSha = request.expectedSha256?.trim()?.lowercase().orEmpty()
+        var storedTotal = knownTotal.coerceAtLeast(0L)
+        writeSingleMeta(dir, storedTotal, expectedSha)
         val progress = AtomicLong(if (part.isFile) part.length() else 0L)
         val currentCall = java.util.concurrent.atomic.AtomicReference<Call?>(null)
         val slowTriggered = AtomicBoolean(false)
+        val stallTriggered = AtomicBoolean(false)
         val resultFile: File = coroutineScope {
             val monitor = launch(Dispatchers.IO) {
-                if (!allowAutoSwitch) return@launch
                 val startAt = System.currentTimeMillis()
                 var lastChangeAt = startAt
                 var lastBytes = progress.get()
@@ -487,11 +513,13 @@ object SegmentedDownload {
                     }
                     val oldest = samples.firstOrNull() ?: continue
                     val span = now - oldest.first
+                    // 卡死检测始终生效；低速换线才受 allowAutoSwitch 控制。
                     if (now - lastChangeAt >= request.stallTimeoutMs) {
-                        slowTriggered.set(true)
+                        stallTriggered.set(true)
                         runCatching { currentCall.get()?.cancel() }
                         return@launch
                     }
+                    if (!allowAutoSwitch) continue
                     if (now - startAt >= request.lowSpeedWindowMs && span >= request.lowSpeedWindowMs / 2) {
                         val delta = bytes - oldest.second
                         if (delta < request.lowSpeedThresholdBytesPerSec * span / 1000L) {
@@ -512,6 +540,10 @@ object SegmentedDownload {
                         onProgress = { soFar, total ->
                             progress.set(soFar)
                             if (total > 0L) {
+                                if (total != storedTotal) {
+                                    storedTotal = total
+                                    runCatching { writeSingleMeta(dir, total, expectedSha) }
+                                }
                                 request.onProgress(soFar, total, 0L)
                             }
                         },
@@ -520,6 +552,7 @@ object SegmentedDownload {
                         onNonSuccess = { code, _ -> IOException("HTTP $code") },
                     )
                 } catch (e: IOException) {
+                    if (stallTriggered.get()) throw StallException("Single stream stalled on $url")
                     if (slowTriggered.get()) throw LowSpeedException("Single stream too slow on $url")
                     throw e
                 }
@@ -652,6 +685,30 @@ object SegmentedDownload {
             appendLine("segments=" + meta.segments.joinToString(",") { "${it.start}:${it.length}" })
         }
         File(dir, META_FILE).writeText(text)
+    }
+
+    private fun writeSingleMeta(dir: File, total: Long, sha256: String) {
+        runCatching {
+            File(dir, SINGLE_META).writeText("total=${total.coerceAtLeast(0L)}\nsha=$sha256\n")
+        }
+    }
+
+    private data class SingleMeta(val total: Long, val sha256: String)
+
+    private fun readSingleMeta(dir: File): SingleMeta {
+        val file = File(dir, SINGLE_META)
+        if (!file.isFile) return SingleMeta(0L, "")
+        return runCatching {
+            var total = 0L
+            var sha = ""
+            file.readLines().forEach { line ->
+                when {
+                    line.startsWith("total=") -> total = line.substringAfter('=').toLongOrNull() ?: 0L
+                    line.startsWith("sha=") -> sha = line.substringAfter('=')
+                }
+            }
+            SingleMeta(total.coerceAtLeast(0L), sha)
+        }.getOrDefault(SingleMeta(0L, ""))
     }
 
     private fun readMeta(dir: File): Meta? {

@@ -293,13 +293,15 @@ class CiManagerUpdater(private val context: Context) {
             expectedSha256 = expectedSha256,
             maxBytes = MAX_APK_BYTES,
             threads = threads.coerceAtLeast(1),
+            allowLowSpeedSwitch = allowLowSpeedSwitch,
             maxAutoSwitches = if (allowLowSpeedSwitch) SegmentedDownloadRequest.DEFAULT_MAX_AUTO_SWITCHES else 0,
             onProgress = { downloaded, total, speed ->
                 lastSpeed = speed
                 onProgress(downloaded, total, speed)
             },
             onChannel = { url, automatic ->
-                val label = ProxyUrl.entryOf(url, entries)?.name ?: DIRECT_CHANNEL_LABEL
+                val label = ProxyUrl.entryOf(url, entries)?.name
+                    ?: context.getString(R.string.update_channel_direct)
                 onChannel(label, automatic)
             },
         )
@@ -505,7 +507,6 @@ class CiManagerUpdater(private val context: Context) {
 
         private const val MAX_APK_BYTES = 512L * 1024 * 1024
         private const val PROGRESS_SAMPLE_INTERVAL_MS = 400L
-        private const val DIRECT_CHANNEL_LABEL = "GitHub 直连"
         private val SUPPORTED_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "riscv64")
 
         /** 管理器更新包的续传/分片根目录。 */

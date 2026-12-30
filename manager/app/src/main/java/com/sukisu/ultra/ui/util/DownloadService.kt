@@ -30,6 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.network.DownloadLimitExceededException
 import com.sukisu.ultra.data.network.ResumableDownload
+import com.sukisu.ultra.data.network.SegmentedChecksumException
 import com.sukisu.ultra.data.network.SegmentedDownload
 import com.sukisu.ultra.data.network.SegmentedDownloadRequest
 import com.sukisu.ultra.data.network.SegmentedDownloadResult
@@ -340,6 +341,7 @@ class DownloadService : Service() {
             var displayName = fileName
             var transferred = 0L
             var finalChannelUrl: String? = null
+            var lastEngineChannelUrl: String? = null
             var succeeded = false
             val startedAt = System.currentTimeMillis()
             try {
@@ -356,7 +358,10 @@ class DownloadService : Service() {
                     val isGithubWhitelist = RegistryUrls.isAccelerableGithubUrl(primary.url) ||
                         proxiedInnerGithubUrl(primary.url, primary.proxyBase) != null
                     if (isGithubWhitelist) {
-                        val (uri, channel) = downloadVerifiedViaEngine(id, fileName, expected, candidates)
+                        val (uri, channel) = downloadVerifiedViaEngine(
+                            id, fileName, expected, candidates,
+                            onEngineChannel = { lastEngineChannelUrl = it },
+                        )
                         pendingUri = uri
                         transferred = expected.size
                         finalChannelUrl = channel
@@ -401,6 +406,7 @@ class DownloadService : Service() {
                             candidates = candidates,
                             resumeKey = resumeKey,
                             maxBytes = effectiveMaxBytes,
+                            onEngineChannel = { lastEngineChannelUrl = it },
                         )
                         pendingUri = outcome.uri
                         finalChannelUrl = outcome.finalUrl
@@ -509,7 +515,7 @@ class DownloadService : Service() {
                 if (verificationFailure != null) {
                     Log.w("DownloadService", "Rejected download $url: ${e.message}")
                 }
-                DownloadManager.markFailed(id, e.message ?: "Unknown error", verificationFailure)
+                DownloadManager.markFailed(id, e.message ?: "Unknown error", verificationFailure, lastEngineChannelUrl)
 
                 notificationManager.cancel(id)
                 // 只让链上最后一个候选报错：中间候选的失败对用户没有信息量。
@@ -687,6 +693,7 @@ class DownloadService : Service() {
         maxBytes: Long?,
         onProgress: (downloaded: Long, total: Long) -> Unit,
         clientFor: (DownloadCandidate) -> OkHttpClient,
+        onEngineChannel: (String?) -> Unit = {},
     ): SegmentedDownloadResult {
         val prefs = ProxyRuntime.prefs
         val threads = if (prefs.segmentedDownloadEnabled()) prefs.segmentThreads() else 1
@@ -701,16 +708,21 @@ class DownloadService : Service() {
             expectedSha256 = expected?.sha256,
             maxBytes = maxBytes,
             threads = threads,
-            maxAutoSwitches = if (allowAutoSwitch) 2 else 0,
+            allowLowSpeedSwitch = allowAutoSwitch,
+            maxAutoSwitches = if (allowAutoSwitch) SegmentedDownloadRequest.DEFAULT_MAX_AUTO_SWITCHES else 0,
             onProgress = { downloaded, total, _ ->
                 if (total > 0L && downloaded < total) onProgress(downloaded, total)
             },
+            onChannel = { url, _ -> onEngineChannel(url) },
         )
-        return SegmentedDownload.download(
+        val result = SegmentedDownload.download(
             request = request,
             clientFor = { url -> clientFor(byUrl[url] ?: candidates.first()) },
             checkActive = { ensureActive() },
         )
+        // 引擎已成功结束，后续导入/搬运若失败属于本地错误，不能记到刚用过的代理头上。
+        onEngineChannel(null)
+        return result
     }
 
     private suspend fun CoroutineScope.downloadVerifiedViaEngine(
@@ -718,6 +730,7 @@ class DownloadService : Service() {
         fileName: String,
         expected: ExpectedFile,
         candidates: List<DownloadCandidate>,
+        onEngineChannel: (String?) -> Unit = {},
     ): Pair<Uri, String> {
         val allowed = candidates.filter {
             RegistryUrls.isAccelerableGithubUrl(it.url) || proxiedInnerGithubUrl(it.url, it.proxyBase) != null
@@ -734,17 +747,33 @@ class DownloadService : Service() {
         }
         val reporter = ProgressReporter(id, fileName, expected.size)
         try {
-            val result = downloadViaEngine(
-                expected = expected,
-                candidates = allowed,
-                taskKey = "registry|${expected.sha256}|${expected.size}",
-                destination = destination,
-                maxBytes = expected.size,
-                onProgress = { downloaded, _ -> reporter.report(downloaded) },
-                clientFor = { candidate -> registryClient(candidate.proxyBase) },
-            )
+            val result = try {
+                downloadViaEngine(
+                    expected = expected,
+                    candidates = allowed,
+                    taskKey = "registry|${expected.sha256}|${expected.size}",
+                    destination = destination,
+                    maxBytes = expected.size,
+                    onProgress = { downloaded, _ -> reporter.report(downloaded) },
+                    clientFor = { candidate -> registryClient(candidate.proxyBase) },
+                    onEngineChannel = onEngineChannel,
+                )
+            } catch (e: DownloadLimitExceededException) {
+                throw DownloadVerificationException(
+                    DownloadVerificationException.Reason.SIZE_MISMATCH,
+                    "Download is larger than the ${expected.size} byte limit",
+                )
+            } catch (e: SegmentedChecksumException) {
+                throw DownloadVerificationException(
+                    DownloadVerificationException.Reason.SHA256_MISMATCH,
+                    "SHA-256 verification failed",
+                )
+            }
             ensureActive()
-            val imported = RegistryDownloadStore.importVerified(result.file, root, expected, fileName)
+            // 引擎已在合并时校验过大小与 SHA-256，这里直接入库，避免对大包重复做一遍整文件哈希。
+            val imported = RegistryDownloadStore.importVerified(
+                result.file, root, expected, fileName, alreadyVerified = true,
+            )
             reporter.report(expected.size)
             return Uri.fromFile(imported) to result.finalUrl
         } finally {
@@ -759,6 +788,7 @@ class DownloadService : Service() {
         candidates: List<DownloadCandidate>,
         resumeKey: String?,
         maxBytes: Long,
+        onEngineChannel: (String?) -> Unit = {},
     ): UnverifiedOutcome {
         val destination = File(File(cacheDir, SEGMENTED_MERGE_DIR_NAME), "unverified-$id.bin").apply {
             parentFile?.mkdirs()
@@ -780,6 +810,7 @@ class DownloadService : Service() {
                         reporter.report(downloaded)
                     },
                     clientFor = { candidate -> unverifiedClient(candidate.proxyBase) },
+                    onEngineChannel = onEngineChannel,
                 )
             } catch (e: DownloadLimitExceededException) {
                 throw DownloadVerificationException(

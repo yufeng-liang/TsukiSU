@@ -44,6 +44,8 @@ object DownloadManager {
         val finishedAt: Long? = null,
         /** 实际成功下载所用通道的 URL（多线路切换后用于记录粘性代理）。 */
         val finalUrl: String? = null,
+        /** 失败前最后一次实际尝试的通道 URL，用于只对真正失败的代理记黑账。 */
+        val failedUrl: String? = null,
     ) {
         /** 实际下载速度（字节/秒）；拿不到字节或耗时就记 0，不编数字。 */
         val speedBytesPerSec: Long
@@ -257,6 +259,7 @@ object DownloadManager {
         id: Int,
         error: String,
         verificationFailure: DownloadVerificationException.Reason? = null,
+        failedUrl: String? = null,
     ) {
         _downloads.update { map ->
             val state = map[id] ?: return@update map
@@ -265,6 +268,7 @@ object DownloadManager {
                     status = Status.FAILED,
                     error = error,
                     verificationFailure = verificationFailure,
+                    failedUrl = failedUrl,
                     finishedAt = System.currentTimeMillis(),
                 ))
             )

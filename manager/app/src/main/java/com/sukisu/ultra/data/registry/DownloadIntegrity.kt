@@ -239,8 +239,25 @@ object RegistryDownloadStore {
 
     /** 把已经校验通过的外部文件（例如分片引擎合并结果）移入 `{root}/{sha256}-{size}/{fileName}`。 */
     @Throws(IOException::class)
-    fun importVerified(source: File, root: File, expected: ExpectedFile, fileName: String): File {
-        verifyFile(source, expected)
+    fun importVerified(
+        source: File,
+        root: File,
+        expected: ExpectedFile,
+        fileName: String,
+        alreadyVerified: Boolean = false,
+    ): File {
+        if (alreadyVerified) {
+            // 引擎已校验过 SHA-256，这里仍校验一次文件大小：开销只有一次 stat，
+            // 且能兜住「没有 sha256、只靠大小约束」的调用方。
+            if (source.length() != expected.size) {
+                throw DownloadVerificationException(
+                    DownloadVerificationException.Reason.SIZE_MISMATCH,
+                    "Size mismatch: expected ${expected.size}, got ${source.length()}"
+                )
+            }
+        } else {
+            verifyFile(source, expected)
+        }
         val dir = File(root, dirNameFor(expected))
         if (!dir.isDirectory && !dir.mkdirs()) throw IOException("Cannot create $dir")
         val target = File(dir, sanitizeFileName(fileName))
