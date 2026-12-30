@@ -76,7 +76,7 @@ internal fun AiModuleFlashCardMaterial(
     Card(
         onClick = onOpen,
         shape = shape,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
         modifier = Modifier
             .fillMaxWidth()
             // 水平边距交给聊天列表的 contentPadding（Material 16.dp）：工具执行卡与设置卡都不自己加，
@@ -201,7 +201,7 @@ internal fun AiModuleFlashCardMaterial(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                        .background(MaterialTheme.colorScheme.surfaceContainer)
                         .padding(horizontal = 10.dp, vertical = 8.dp),
                 ) {
                     Text(
@@ -336,8 +336,8 @@ internal data class AiModuleFlashAccentMaterial(
 internal fun aiModuleFlashAccentMaterial(phase: AiModuleFlashPhase): AiModuleFlashAccentMaterial =
     when (phase) {
         AiModuleFlashPhase.DOWNLOADING -> AiModuleFlashAccentMaterial(
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.onPrimaryContainer,
+            MaterialTheme.colorScheme.secondaryContainer,
+            MaterialTheme.colorScheme.onSecondaryContainer,
         )
 
         AiModuleFlashPhase.FLASHING -> AiModuleFlashAccentMaterial(

@@ -58,8 +58,8 @@ internal fun AiLoadingIndicatorMaterial(visible: Boolean = true, modifier: Modif
     AiMorphLoadingIndicator(
         modifier = modifier,
         visible = visible,
-        containerColor = MaterialTheme.colorScheme.primaryContainer,
-        indicatorColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        containerColor = MaterialTheme.colorScheme.secondaryContainer,
+        indicatorColor = MaterialTheme.colorScheme.onSecondaryContainer,
     )
 }
 

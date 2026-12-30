@@ -13,6 +13,7 @@ import androidx.activity.compose.BackHandler
 import androidx.navigationevent.compose.NavigationBackHandler
 import androidx.navigationevent.compose.rememberNavigationEventState
 import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.asPaddingValues
@@ -62,6 +63,7 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
@@ -902,10 +904,12 @@ fun AiChatMaterial(
                         modifier = Modifier.fillMaxWidth().height(headerHeight),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        // 与帮助搜索页保持同一套输入框样式：透明底 + 主色描边，不再用大块浅青填充。
                         Surface(
                             modifier = Modifier.weight(1f).height(headerHeight),
                             shape = RoundedCornerShape(24.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            color = Color.Transparent,
+                            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary),
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
@@ -1030,6 +1034,8 @@ fun AiChatMaterial(
                     }
                 }
             }
+                // 头部固定 48dp 高，这里再留 12dp 呼吸间距；搜索展开/收起都不改变下方起始位置。
+                Spacer(Modifier.height(12.dp))
                 // 标题本地子串过滤：不建索引、不匹配正文，只在当前会话列表里筛标题。
                 val query = sessionQuery.trim()
                 val filteredSessions = state.sessions.filter {
@@ -1047,9 +1053,14 @@ fun AiChatMaterial(
                         )
                     }
                 } else {
-                    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
+                    LazyColumn(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         items(filteredSessions, key = { it.id }) { session ->
                             val active = session.id == state.activeSessionId
+                            // 卡片底色对齐诊断与帮助页的白色卡片（surfaceBright），
+                            // 图标用同款 secondaryContainer 圆角方块 + onSecondaryContainer 图标。
                             // 不用 NavigationDrawerItem：它的内容区自带 trailing 内边距，
                             // 会让行尾图标比头部「删除全部」图标更靠左。这里自己排布并把
                             // 行尾内边距设为 0，使编辑 / 删除图标与头部按钮右对齐。
@@ -1059,27 +1070,45 @@ fun AiChatMaterial(
                                     actions.onSwitchSession(session.id)
                                     closeSessions()
                                 },
-                                shape = RoundedCornerShape(28.dp),
-                                color = if (active) {
-                                    MaterialTheme.colorScheme.secondaryContainer
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.surfaceBright,
+                                border = if (active) {
+                                    BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
                                 } else {
-                                    Color.Transparent
+                                    null
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(min = 56.dp)
-                                        .padding(start = 16.dp, end = 0.dp),
+                                        .heightIn(min = 60.dp)
+                                        .padding(start = 12.dp, end = 0.dp),
                                     verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(MaterialTheme.colorScheme.secondaryContainer),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Rounded.Chat,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                     Text(
                                         text = session.title.ifBlank { stringResource(R.string.ai_new_chat) },
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (active) {
-                                            MaterialTheme.colorScheme.onSecondaryContainer
+                                            MaterialTheme.colorScheme.primary
                                         } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                            MaterialTheme.colorScheme.onSurface
                                         },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -1114,14 +1143,23 @@ fun AiChatMaterial(
                         }
                     }
                 }
-                // 「新对话」独占整行；清空入口已挪到标题右侧的删除图标。
-                TextButton(
+                // 「新对话」独占整行、使用 primary 实心主按钮；清空入口已挪到标题右侧的删除图标。
+                Button(
                     onClick = {
                         actions.onNewSession()
                         closeSessions()
                     },
-                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                ) { Text(stringResource(R.string.ai_new_chat)) }
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 12.dp)
+                        .height(48.dp),
+                    shape = RoundedCornerShape(16.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_new_chat),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                }
             }
 
             }
@@ -1275,10 +1313,10 @@ private fun AiSetupCardMaterial(
     enabled: Boolean,
     onOpenSettings: () -> Unit,
 ) {
-    // Material 3 横幅规范：容器用 surfaceContainer，文字用 onSurfaceVariant，动作按钮用主色 primary。
+    // 卡片底色对齐诊断与帮助页的白色 surfaceBright，文字用 onSurfaceVariant，动作按钮用主色 primary。
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceContainer,
+        color = MaterialTheme.colorScheme.surfaceBright,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         // 单行紧凑卡片：提示文字占满剩余宽度，尾部跟「打开设置」，整体约 56dp 高。
@@ -1892,7 +1930,7 @@ private fun AiCapabilityCard(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            containerColor = MaterialTheme.colorScheme.surfaceBright,
         ),
     ) {
         Column(

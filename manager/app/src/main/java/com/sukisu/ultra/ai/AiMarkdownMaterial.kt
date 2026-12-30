@@ -224,7 +224,7 @@ private fun MaterialCodeBlock(
     val scope = rememberCoroutineScope()
     val downloadSaved = stringResource(R.string.ai_code_download_saved)
     val downloadFailed = stringResource(R.string.ai_code_download_failed)
-    val background = colors.surfaceContainerHigh
+    val background = colors.surfaceBright
     val codeColors = if (background.luminance() < 0.5f) {
         HighlightTextColorPalette.AtomOneDark
     } else {
@@ -269,12 +269,12 @@ private fun MaterialCodeBlock(
                         ),
                         modifier = Modifier
                             .background(
-                                if (allowCodeExecution) colors.primaryContainer else colors.surfaceContainerHighest,
+                                if (allowCodeExecution) colors.secondaryContainer else colors.surfaceContainer,
                                 RoundedCornerShape(5.dp),
                             )
                             .padding(horizontal = 6.dp, vertical = 2.dp),
                         style = typography.labelSmall,
-                        color = if (allowCodeExecution) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                        color = if (allowCodeExecution) colors.onSecondaryContainer else colors.onSurfaceVariant,
                     )
                 }
                 if (allowCodeExecution && executable) {

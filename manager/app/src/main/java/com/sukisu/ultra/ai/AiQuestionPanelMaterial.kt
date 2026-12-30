@@ -247,10 +247,11 @@ private fun AiQuestionOptionChipMaterial(
     onExpandToggle: () -> Unit,
 ) {
     val shape = RoundedCornerShape(10.dp)
+    // 卡片/输入框对齐诊断与帮助页的白色 surfaceBright；选中 chip 保持 primary 实心主色。
     val background = if (selected) {
-        MaterialTheme.colorScheme.primaryContainer
+        MaterialTheme.colorScheme.primary
     } else {
-        MaterialTheme.colorScheme.surfaceContainerHighest
+        MaterialTheme.colorScheme.surfaceBright
     }
     val border = if (selected) {
         MaterialTheme.colorScheme.primary
@@ -258,7 +259,7 @@ private fun AiQuestionOptionChipMaterial(
         MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
     }
     val textColor = if (selected) {
-        MaterialTheme.colorScheme.onPrimaryContainer
+        MaterialTheme.colorScheme.onPrimary
     } else {
         MaterialTheme.colorScheme.onSurface
     }
@@ -336,7 +337,7 @@ private fun AiQuestionCustomInputMaterial(
     val shape = RoundedCornerShape(16.dp)
     Surface(
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f),
+        color = MaterialTheme.colorScheme.surfaceBright,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         modifier = Modifier
             .fillMaxWidth()

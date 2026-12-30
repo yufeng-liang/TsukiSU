@@ -9,6 +9,7 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlin.math.roundToInt
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -1381,15 +1382,19 @@ private fun AiProviderRowMaterial(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
-    val container = if (selected) {
-        MaterialTheme.colorScheme.secondaryContainer
-    } else {
-        MaterialTheme.colorScheme.surfaceContainerHigh
-    }
+    // 与诊断与帮助页卡片一致使用白色 surfaceBright 底；选中态用主色描边与对勾区分。
+    val container = MaterialTheme.colorScheme.surfaceBright
     val haptics = rememberAiHaptics()
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .then(
+                if (selected) {
+                    Modifier.border(1.dp, MaterialTheme.colorScheme.primary, SettingsCardShape)
+                } else {
+                    Modifier
+                },
+            )
             .clip(SettingsCardShape)
             .background(container)
             .clickable {
@@ -1404,6 +1409,12 @@ private fun AiProviderRowMaterial(
             Text(
                 text = provider.name.ifBlank { provider.id },
                 style = MaterialTheme.typography.bodyLarge,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurface
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

@@ -1085,8 +1085,7 @@ private fun AiToolExtrasMaterial(
         )
     }
     message.navigation?.let { navigation ->
-        // 统一的导航卡片：与 Miuix 版同结构（浅色圆角卡 + 图标徽标 + 右箭头），
-        // 使用 MaterialTheme 的 secondaryContainer/onSecondaryContainer 自动适配深浅色。
+        // 统一对齐诊断与帮助页：白色 surfaceBright 卡片 + secondaryContainer 圆角图标块。
         val open = {
             navigation.settingsFocus?.let(AiSettingsFocus::request)
             onNavigate(navigation)
@@ -1098,8 +1097,8 @@ private fun AiToolExtrasMaterial(
                 .clip(shape)
                 .clickable(onClick = open),
             shape = shape,
-            color = MaterialTheme.colorScheme.secondaryContainer,
-            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+            color = MaterialTheme.colorScheme.surfaceBright,
+            contentColor = MaterialTheme.colorScheme.onSurface,
         ) {
             AiNavigationCardContentMaterial(
                 navigation = navigation,
@@ -1445,7 +1444,7 @@ private fun AiNavigationCardContentMaterial(
                         Text(
                             text = actionLabel,
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
                         )
                     }
@@ -1454,7 +1453,7 @@ private fun AiNavigationCardContentMaterial(
                         text = title,
                         modifier = Modifier.fillMaxWidth(),
                         style = textStyle,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                        color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
                 // 右箭头保持右对齐并相对整张卡片垂直居中。
@@ -1473,7 +1472,7 @@ private fun AiNavigationCardContentMaterial(
                     text = compactLabel,
                     modifier = Modifier.weight(1f),
                     style = textStyle,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -1485,10 +1484,11 @@ private fun AiNavigationCardContentMaterial(
 
 @Composable
 private fun AiNavigationBadgeMaterial() {
+    // 对齐诊断与帮助页 IconTile：圆角方块 + secondaryContainer 底 + onSecondaryContainer 图标。
     Surface(
-        shape = RoundedCornerShape(10.dp),
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.primary,
+        shape = RoundedCornerShape(12.dp),
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
     ) {
         Box(
             modifier = Modifier.size(36.dp),
@@ -1509,6 +1509,6 @@ private fun AiNavigationArrowMaterial() {
         imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
         contentDescription = null,
         modifier = Modifier.size(18.dp),
-        tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.72f),
+        tint = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }

@@ -48,7 +48,7 @@ internal fun AiCitationSourcesCardMaterial(
     Column(
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .background(MaterialTheme.colorScheme.surfaceBright)
             .animateContentSize(),
     ) {
         Row(
