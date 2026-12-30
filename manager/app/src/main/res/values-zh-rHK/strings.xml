@@ -758,6 +758,7 @@
     <string name="column_wizard_keybox_pick">選擇 keybox.xml</string>
     <!-- GitHub 下載加速 -->
     <string name="settings_proxy_title">GitHub 下載加速</string>
+    <string name="settings_proxy_info_title">關於下載加速</string>
     <string name="settings_proxy_summary">自動模式會同時為直連與每個代理測速，誰快用誰；開啟系統代理或 VPN 時優先走直連。這裡的測速僅供參考，自動模式會在下載時重新測速。</string>
     <string name="settings_proxy_intro">這個加速只影響 App 內從 GitHub 下載模組/更新的請求，不改變系統代理，也不影響其它 App。README、Releases 更新日誌等中繼資料讀取不受此開關限制，直連失敗時可能自動使用鏡像加速。</string>
     <string name="settings_proxy_entry_summary">為直連與所有代理測速，GitHub 下載自動走最快的線路。</string>
@@ -776,6 +777,14 @@
     <string name="settings_proxy_pinned_hint">尚未選擇代理，目前會按測速結果自動選一條。</string>
     <string name="settings_proxy_pinned_missing">所選代理已不在列表裡，目前會按測速結果自動選一條。</string>
     <string name="settings_proxy_empty">暫時沒有可用代理，稍後重入本頁會自動重試。</string>
+    <string name="settings_proxy_download_options_title">下載設定</string>
+    <string name="settings_proxy_segmented_title">多執行緒分片下載</string>
+    <string name="settings_proxy_segmented_summary">將大檔案切成多段並行下載（僅伺服器支援 Range 時生效）</string>
+    <string name="settings_proxy_threads_title">分片執行緒數</string>
+    <string name="settings_proxy_threads_summary">每個下載任務的並行連線數，不是越多越快</string>
+    <string name="settings_proxy_threads_option">%1$d 個執行緒</string>
+    <string name="settings_proxy_low_speed_title">低速自動切換</string>
+    <string name="settings_proxy_low_speed_summary">自動模式下，連續 5 秒平均速度低於 50 KB/s 時切換到下一條線路</string>
     <string name="column_wizard_run_all">一鍵執行</string>
     <string name="column_wizard_opt_in">納入一鍵執行</string>
     <string name="column_wizard_installed" translatable="true">已安裝</string>
@@ -884,7 +893,7 @@
     <string name="settings_section_spoof">偽裝 / 反偵測</string>
     <string name="settings_group_module_summary">App Profile 模板、擴充功能與模組行為</string>
     <string name="settings_group_root_security_summary">臨時 Root、SU 相容、換包名、偽裝與 Zygisk</string>
-    <string name="settings_group_maintenance_summary">GitHub 加速、日誌、WebView 偵錯與解除安裝</string>
+    <string name="settings_group_maintenance_summary">GitHub 加速、應用程式說明、日誌、WebView 偵錯與解除安裝</string>
     <!-- 投稿上传：util 层文案（ContributionText 渲染） -->
     <string name="module_upload_uid_unverified_no_name">酷安 UID 未核實，拿不到署名</string>
     <string name="module_upload_nonce_invalid">簽名串的隨機段格式不對（應為 6 位小寫字母數字）</string>

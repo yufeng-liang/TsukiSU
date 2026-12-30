@@ -1916,7 +1916,35 @@
 
     <!-- Configurações: grupo de diagnóstico/ajuda -->
     <string name="settings_group_maintenance">Diagnóstico e ajuda</string>
-    <string name="settings_group_maintenance_summary">Ajuda do app, aceleração do GitHub, logs, depuração do WebView e desinstalação</string>
+    <string name="settings_group_maintenance_summary">Aceleração do GitHub, ajuda do app, logs, depuração do WebView e desinstalação</string>
+    <string name="settings_proxy_title">Aceleração de download do GitHub</string>
+    <string name="settings_proxy_info_title">Sobre a aceleração de download</string>
+    <string name="settings_proxy_summary">O modo automático mede a velocidade da conexão direta e de todos os proxies e usa o mais rápido. Com proxy do sistema ou VPN ativo, a conexão direta é preferida. A medição aqui é apenas uma referência; o modo automático mede novamente ao baixar.</string>
+    <string name="settings_proxy_intro">Esta aceleração afeta apenas as solicitações de download de módulos/atualizações do GitHub dentro deste app. Ela não altera o proxy do sistema nem afeta outros apps; envios de módulos e login de conta usam seus próprios endpoints e não são acelerados aqui. Solicitações de metadados, como README e notas de versão, não são controladas por esta opção e ainda podem usar espelhos quando a conexão direta falha.</string>
+    <string name="settings_proxy_entry_summary">Mede a velocidade da conexão direta e de todos os proxies e usa o mais rápido para downloads do GitHub.</string>
+    <string name="settings_proxy_mode_official">Direta oficial</string>
+    <string name="settings_proxy_mode_auto">Automático (mais rápido)</string>
+    <string name="settings_proxy_mode_pinned">Proxy fixo</string>
+    <string name="settings_proxy_mode_footnote_official">Downloads de módulos/atualizações usam apenas github.com, sem proxy de terceiros. Metadados como README e notas de versão não são controlados por esta opção e ainda podem usar espelhos. Ideal quando um proxy do sistema ou VPN já está ativo.</string>
+    <string name="settings_proxy_mode_footnote_auto">Mede a velocidade da conexão direta e de todos os proxies, baixa pelo mais rápido e recorre ao próximo em caso de falha.</string>
+    <string name="settings_proxy_mode_footnote_pinned">Sempre usa o proxy escolhido, sem troca automática. Se falhar, a conexão direta oficial é usada.</string>
+    <string name="settings_proxy_direct_name">github.com (direta oficial)</string>
+    <string name="settings_proxy_latency">%1$d ms</string>
+    <string name="settings_proxy_unavailable">Indisponível</string>
+    <string name="settings_proxy_untested">Não testado</string>
+    <string name="settings_proxy_test_all">Testar todos</string>
+    <string name="settings_proxy_testing">Testando…</string>
+    <string name="settings_proxy_pinned_hint">Nenhum proxy escolhido ainda, então o canal mais rápido testado é usado por enquanto.</string>
+    <string name="settings_proxy_pinned_missing">O proxy fixo não está mais na lista, então o canal mais rápido testado é usado por enquanto.</string>
+    <string name="settings_proxy_empty">Nenhum proxy disponível no momento. Volte a esta página mais tarde para tentar novamente.</string>
+    <string name="settings_proxy_download_options_title">Opções de download</string>
+    <string name="settings_proxy_segmented_title">Download em partes com múltiplas threads</string>
+    <string name="settings_proxy_segmented_summary">Divide arquivos grandes em partes e baixa em paralelo (só funciona quando o servidor suporta Range)</string>
+    <string name="settings_proxy_threads_title">Threads paralelas</string>
+    <string name="settings_proxy_threads_summary">Conexões paralelas por download; mais nem sempre é mais rápido</string>
+    <string name="settings_proxy_threads_option">%1$d threads</string>
+    <string name="settings_proxy_low_speed_title">Troca automática em rede lenta</string>
+    <string name="settings_proxy_low_speed_summary">No modo Automático, troca para o próximo canal quando a velocidade média fica abaixo de 50 KB/s por 5 segundos</string>
 
     <!-- Zygisk Next -->
     <string name="settings_zygisk_next">Zygisk Next</string>

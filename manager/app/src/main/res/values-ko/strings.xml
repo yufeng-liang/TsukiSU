@@ -343,6 +343,7 @@
 <string name="column_wizard_will_skip" translatable="true">건너뛰게 됩니다</string>
 <!-- GitHub 다운로드 가속 -->
     <string name="settings_proxy_title">GitHub 다운로드 가속</string>
+    <string name="settings_proxy_info_title">다운로드 가속 정보</string>
     <string name="settings_proxy_summary">자동 모드는 직접 연결과 각 프록시를 함께 속도 측정해 가장 빠른 경로를 사용합니다. 시스템 프록시나 VPN이 켜져 있으면 직접 연결을 우선합니다. 여기 측정값은 참고용이며 자동 모드는 다운로드할 때 다시 측정합니다.</string>
     <string name="settings_proxy_intro">이 가속은 이 앱 안에서 GitHub로부터 모듈/업데이트를 다운로드할 때만 적용됩니다. 시스템 프록시를 바꾸지 않으며 다른 앱에도 영향을 주지 않습니다. README, 릴리스 노트 같은 메타데이터 요청은 이 스위치의 적용을 받지 않으며 직접 연결이 실패하면 미러를 사용할 수 있습니다.</string>
     <string name="settings_proxy_entry_summary">직접 연결과 모든 프록시를 속도 측정해 GitHub 다운로드에 가장 빠른 경로를 사용합니다.</string>
@@ -361,6 +362,14 @@
     <string name="settings_proxy_pinned_hint">아직 프록시를 선택하지 않았습니다. 지금은 측정 결과에서 가장 빠른 경로를 사용합니다.</string>
     <string name="settings_proxy_pinned_missing">선택한 프록시가 목록에 없습니다. 지금은 측정 결과에서 가장 빠른 경로를 사용합니다.</string>
     <string name="settings_proxy_empty">현재 사용 가능한 프록시가 없습니다. 잠시 후 이 페이지를 다시 열면 자동으로 재시도합니다.</string>
+    <string name="settings_proxy_download_options_title">다운로드 설정</string>
+    <string name="settings_proxy_segmented_title">멀티스레드 분할 다운로드</string>
+    <string name="settings_proxy_segmented_summary">큰 파일을 여러 부분으로 나누어 병렬 다운로드합니다(서버가 Range를 지원할 때만 적용)</string>
+    <string name="settings_proxy_threads_title">분할 스레드 수</string>
+    <string name="settings_proxy_threads_summary">다운로드당 병렬 연결 수이며, 많다고 항상 빠른 것은 아닙니다</string>
+    <string name="settings_proxy_threads_option">%1$d개 스레드</string>
+    <string name="settings_proxy_low_speed_title">저속 시 자동 전환</string>
+    <string name="settings_proxy_low_speed_summary">자동 모드에서 5초 연속 평균 속도가 50 KB/s 미만이면 다음 경로로 전환합니다</string>
     <!-- 关于页：提需求 / Bug 反馈入口 -->
     <string name="about_issue_feedback">기능 요청 및 버그 신고</string>
     <string name="module_repo_search_hint">모듈 스토어 검색</string>
@@ -574,7 +583,7 @@
     <string name="profile_none">없음</string>
     <string name="profile_umount_modules_custom_hint">변경하려면 앱 프로필을 「사용자 지정」으로 설정하세요.</string>
     <string name="settings_group_maintenance">진단 및 도움말</string>
-    <string name="settings_group_maintenance_summary">앱 도움말, GitHub 가속, 로그, WebView 디버깅 및 제거</string>
+    <string name="settings_group_maintenance_summary">GitHub 가속, 앱 도움말, 로그, WebView 디버깅 및 제거</string>
     <string name="settings_zygisk_next">Zygisk Next</string>
     <string name="settings_zygisk_next_summary">권장 Zygisk 제공자 모듈: 다운로드 후 설치하고 재부팅하면 활성화됩니다</string>
     <string name="zygisk_next_action_download">다운로드</string>

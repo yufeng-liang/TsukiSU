@@ -326,6 +326,7 @@
 <string name="column_wizard_will_skip" translatable="true">スキップされます</string>
 <!-- GitHub ダウンロード高速化 -->
     <string name="settings_proxy_title">GitHub ダウンロード高速化</string>
+    <string name="settings_proxy_info_title">ダウンロード高速化について</string>
     <string name="settings_proxy_summary">自動モードは直接接続と各プロキシをまとめて速度測定し、最速の経路を使います。システムプロキシや VPN が有効なときは直接接続を優先します。ここでの測定は参考値で、自動モードはダウンロード時に再測定します。</string>
     <string name="settings_proxy_intro">この高速化は、このアプリ内で GitHub からモジュールや更新をダウンロードするときだけに影響します。システムプロキシは変更せず、他のアプリにも影響しません。README やリリースノートなどのメタデータ取得はこのスイッチの対象外で、直接接続に失敗するとミラーを使う場合があります。</string>
     <string name="settings_proxy_entry_summary">直接接続とすべてのプロキシを速度測定し、GitHub のダウンロードを最速の経路で行います。</string>
@@ -344,6 +345,14 @@
     <string name="settings_proxy_pinned_hint">プロキシがまだ選ばれていません。当面は測定結果から最速の経路を使います。</string>
     <string name="settings_proxy_pinned_missing">選択したプロキシは一覧にありません。当面は測定結果から最速の経路を使います。</string>
     <string name="settings_proxy_empty">現在利用できるプロキシがありません。しばらくしてからこのページを開き直すと自動で再試行します。</string>
+    <string name="settings_proxy_download_options_title">ダウンロード設定</string>
+    <string name="settings_proxy_segmented_title">マルチスレッド分割ダウンロード</string>
+    <string name="settings_proxy_segmented_summary">大きなファイルを分割して並列ダウンロードします（サーバーが Range に対応している場合のみ有効）</string>
+    <string name="settings_proxy_threads_title">並列スレッド数</string>
+    <string name="settings_proxy_threads_summary">各ダウンロードの並列接続数です。多いほど速くなるとは限りません</string>
+    <string name="settings_proxy_threads_option">%1$d スレッド</string>
+    <string name="settings_proxy_low_speed_title">低速時の自動切り替え</string>
+    <string name="settings_proxy_low_speed_summary">自動モードで、5 秒間連続して平均速度が 50 KB/s を下回ると次の経路に切り替えます</string>
     <!-- 关于页：提需求 / Bug 反馈入口 -->
     <string name="about_issue_feedback">機能リクエスト・バグ報告</string>
     <!-- KPM：内核模块列表、安装、控制台与详情页 -->
@@ -729,5 +738,5 @@
     <string name="profile_none">なし</string>
     <string name="profile_umount_modules_custom_hint">変更するには、アプリプロファイルを「カスタム」に設定してください。</string>
     <string name="settings_group_maintenance">診断とヘルプ</string>
-    <string name="settings_group_maintenance_summary">アプリのヘルプ、GitHub 高速化、ログ、WebView デバッグ、アンインストール</string>
+    <string name="settings_group_maintenance_summary">GitHub 高速化、アプリのヘルプ、ログ、WebView デバッグ、アンインストール</string>
 </resources>

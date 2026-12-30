@@ -1465,6 +1465,32 @@
     <string name="update_progress_failed">更新失敗</string>
     <string name="update_progress_detail">%1$s / %2$s · %3$s/s</string>
     <string name="update_progress_detail_unknown">%1$s · %2$s/s</string>
+
+    <string name="update_progress_downloading_manager">正在下載管理器（%1$d）更新</string>
+    <string name="update_progress_downloading_manager_unknown">正在下載管理器更新</string>
+    <string name="update_progress_paused">更新下載已暫停（%1$d）</string>
+    <string name="update_progress_paused_unknown">更新下載已暫停</string>
+    <string name="update_progress_paused_detail">%1$s / %2$s · 已暫停</string>
+    <string name="update_progress_channel">線路：%1$s</string>
+    <string name="update_progress_channel_switched">線路：%1$s · 已自動切換 %2$d 次</string>
+    <string name="update_progress_empty_changelog">暫無更新說明</string>
+    <string name="update_card_found_version">發現管理器新版（%1$d）</string>
+    <string name="update_card_view_changelog">點擊查看</string>
+    <string name="update_action_pause">暫停</string>
+    <string name="update_action_resume">繼續</string>
+    <string name="update_action_delete">刪除</string>
+    <string name="update_delete_confirm_title">刪除下載？</string>
+    <string name="update_delete_confirm_content">將刪除已下載的進度和安裝包。</string>
+    <string name="manager_update_channel_name">管理器更新</string>
+    <string name="manager_update_channel_desc">顯示管理器下載進度</string>
+    <string name="settings_proxy_download_options_title">下載設定</string>
+    <string name="settings_proxy_segmented_title">多執行緒分片下載</string>
+    <string name="settings_proxy_segmented_summary">把大檔案切成多段並行下載（僅伺服器支援 Range 時生效）</string>
+    <string name="settings_proxy_threads_title">分片執行緒數</string>
+    <string name="settings_proxy_threads_summary">每個下載任務的並行連線數，不是越多越快</string>
+    <string name="settings_proxy_threads_option">%1$d 個執行緒</string>
+    <string name="settings_proxy_low_speed_title">低速自動切換</string>
+    <string name="settings_proxy_low_speed_summary">自動模式下，連續 5 秒平均速度低於 50 KB/s 時切換到下一條線路</string>
     <string name="profile">應用程式設定檔</string>
     <string name="settings_adb_root">ADB Root</string>
     <string name="mnt_detach">MNT_DETACH</string>
@@ -2267,6 +2293,7 @@
     <string name="column_wizard_keybox_pick">選擇 keybox.xml</string>
     <!-- GitHub 下載加速 -->
     <string name="settings_proxy_title">GitHub 下載加速</string>
+    <string name="settings_proxy_info_title">關於下載加速</string>
     <string name="settings_proxy_summary">自動模式會同時為直連與每個代理測速，誰快用誰；開啟系統代理或 VPN 時優先走直連。這裡的測速僅供參考，自動模式會在下載時重新測速。</string>
     <string name="settings_proxy_intro">這個加速只影響 App 內從 GitHub 下載模組/更新的請求，不改變系統代理，也不影響其它 App。README、Releases 更新日誌等中繼資料讀取不受此開關限制，直連失敗時可能自動使用鏡像加速。</string>
     <string name="settings_proxy_entry_summary">為直連與所有代理測速，GitHub 下載自動走最快的線路。</string>
@@ -2393,7 +2420,7 @@
     <string name="settings_section_spoof">偽裝 / 反偵測</string>
     <string name="settings_group_module_summary">App Profile 模板、擴充功能與模組行為</string>
     <string name="settings_group_root_security_summary">臨時 Root、SU 相容、換包名、偽裝與 Zygisk</string>
-    <string name="settings_group_maintenance_summary">應用程式說明、GitHub 加速、日誌、WebView 偵錯與解除安裝</string>
+    <string name="settings_group_maintenance_summary">GitHub 加速、應用程式說明、日誌、WebView 偵錯與解除安裝</string>
     <string name="dynamic_home_card_title">動態卡片背景</string>
     <string name="dynamic_home_card_summary">使用 MP4 或動態 WebP 作為主頁狀態卡片背景</string>
     <string name="dynamic_wallpaper_scale">縮放</string>

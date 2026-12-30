@@ -2080,6 +2080,32 @@
     <string name="update_progress_failed">更新失败</string>
     <string name="update_progress_detail">%1$s / %2$s · %3$s/s</string>
     <string name="update_progress_detail_unknown">%1$s · %2$s/s</string>
+
+    <string name="update_progress_downloading_manager">正在下载管理器（%1$d）更新</string>
+    <string name="update_progress_downloading_manager_unknown">正在下载管理器更新</string>
+    <string name="update_progress_paused">更新下载已暂停（%1$d）</string>
+    <string name="update_progress_paused_unknown">更新下载已暂停</string>
+    <string name="update_progress_paused_detail">%1$s / %2$s · 已暂停</string>
+    <string name="update_progress_channel">线路：%1$s</string>
+    <string name="update_progress_channel_switched">线路：%1$s · 已自动切换 %2$d 次</string>
+    <string name="update_progress_empty_changelog">暂无更新日志</string>
+    <string name="update_card_found_version">发现管理器新版（%1$d）</string>
+    <string name="update_card_view_changelog">点击查看</string>
+    <string name="update_action_pause">暂停</string>
+    <string name="update_action_resume">继续</string>
+    <string name="update_action_delete">删除</string>
+    <string name="update_delete_confirm_title">删除下载？</string>
+    <string name="update_delete_confirm_content">将删除已下载的进度和安装包。</string>
+    <string name="manager_update_channel_name">管理器更新</string>
+    <string name="manager_update_channel_desc">显示管理器下载进度</string>
+    <string name="settings_proxy_download_options_title">下载设置</string>
+    <string name="settings_proxy_segmented_title">多线程分片下载</string>
+    <string name="settings_proxy_segmented_summary">把大文件切成多段并行下载（仅服务端支持 Range 时生效）</string>
+    <string name="settings_proxy_threads_title">分片线程数</string>
+    <string name="settings_proxy_threads_summary">每个下载任务的并行连接数，不是越多越快</string>
+    <string name="settings_proxy_threads_option">%1$d 个线程</string>
+    <string name="settings_proxy_low_speed_title">低速自动切换</string>
+    <string name="settings_proxy_low_speed_summary">自动模式下，连续 5 秒平均速度低于 50 KB/s 时切换到下一条线路</string>
     <string name="settings_custom_background">自定义背景</string>
     <string name="settings_custom_background_summary">选择图片后可调整剪裁区域</string>
     <string name="settings_use_system_wallpaper">使用系统桌面壁纸</string>
@@ -2424,6 +2450,7 @@
     <string name="column_wizard_keybox_pick">选择 keybox.xml</string>
     <!-- GitHub 下载加速 -->
     <string name="settings_proxy_title">GitHub 下载加速</string>
+    <string name="settings_proxy_info_title">关于下载加速</string>
     <string name="settings_proxy_summary">自动模式会把直连和每个代理一起测速，谁快用谁；开了系统代理或 VPN 时优先走直连。这里的测速只作参考，自动模式会在下载时重新测速。</string>
     <string name="settings_proxy_intro">这个加速只影响 App 内从 GitHub 下载模块/更新的请求，不改变系统代理，也不影响其它 App；模块投稿与账号登录走各自的服务接口，不受这里的加速影响。README、Releases 更新日志等元数据读取不受此开关限制，直连失败时可能自动使用镜像加速。</string>
     <string name="settings_proxy_entry_summary">测速直连与所有代理，GitHub 下载自动走最快的线路。</string>
@@ -2806,7 +2833,7 @@
     <string name="settings_section_spoof">伪装 / 反检测</string>
     <string name="settings_group_module_summary">App Profile 模板、扩展功能与模块行为</string>
     <string name="settings_group_root_security_summary">临时 Root、SU 兼容、换包名、伪装与 Zygisk</string>
-    <string name="settings_group_maintenance_summary">应用帮助、GitHub 加速、日志、WebView 调试与卸载</string>
+    <string name="settings_group_maintenance_summary">GitHub 加速、应用帮助、日志、WebView 调试与卸载</string>
     <string name="dynamic_home_card_title">动态卡片背景</string>
     <string name="dynamic_home_card_summary">使用 MP4 或动态 WebP 作为主页状态卡片背景</string>
     <string name="dynamic_wallpaper_scale">缩放</string>

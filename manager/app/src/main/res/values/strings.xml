@@ -2092,6 +2092,32 @@
     <string name="update_progress_failed">Update failed</string>
     <string name="update_progress_detail">%1$s / %2$s · %3$s/s</string>
     <string name="update_progress_detail_unknown">%1$s · %2$s/s</string>
+
+    <string name="update_progress_downloading_manager">Downloading manager update (%1$d)</string>
+    <string name="update_progress_downloading_manager_unknown">Downloading manager update</string>
+    <string name="update_progress_paused">Update download paused (%1$d)</string>
+    <string name="update_progress_paused_unknown">Update download paused</string>
+    <string name="update_progress_paused_detail">%1$s / %2$s · Paused</string>
+    <string name="update_progress_channel">Channel: %1$s</string>
+    <string name="update_progress_channel_switched">Channel: %1$s · auto-switched %2$d×</string>
+    <string name="update_progress_empty_changelog">No changelog available</string>
+    <string name="update_card_found_version">New manager version found (%1$d)</string>
+    <string name="update_card_view_changelog">Tap to view</string>
+    <string name="update_action_pause">Pause</string>
+    <string name="update_action_resume">Resume</string>
+    <string name="update_action_delete">Delete</string>
+    <string name="update_delete_confirm_title">Delete download?</string>
+    <string name="update_delete_confirm_content">Downloaded progress and the update package will be removed.</string>
+    <string name="manager_update_channel_name">Manager update</string>
+    <string name="manager_update_channel_desc">Shows manager download progress</string>
+    <string name="settings_proxy_download_options_title">Download options</string>
+    <string name="settings_proxy_segmented_title">Multi-thread segmented download</string>
+    <string name="settings_proxy_segmented_summary">Split large files into chunks and download in parallel (takes effect when the server supports Range)</string>
+    <string name="settings_proxy_threads_title">Parallel threads</string>
+    <string name="settings_proxy_threads_summary">Parallel connections per download; more is not always faster</string>
+    <string name="settings_proxy_threads_option">%1$d threads</string>
+    <string name="settings_proxy_low_speed_title">Auto switch on slow network</string>
+    <string name="settings_proxy_low_speed_summary">In Auto mode, switches to the next channel when the average speed stays under 50 KB/s for 5 seconds</string>
     <string name="settings_custom_background">Custom Background</string>
     <string name="settings_custom_background_summary">Pick an image, then adjust its crop for main pages</string>
     <string name="settings_use_system_wallpaper">Use System Wallpaper</string>
@@ -2437,6 +2463,7 @@
     <string name="column_wizard_keybox_pick">Choose keybox.xml</string>
     <!-- GitHub 下载加速 -->
     <string name="settings_proxy_title">GitHub download acceleration</string>
+    <string name="settings_proxy_info_title">About download acceleration</string>
     <string name="settings_proxy_summary">Auto mode speed-tests the direct connection and every proxy, then uses the fastest one. With a system proxy or VPN on, the direct connection is preferred. The test here is a reference only; auto mode re-tests at download time.</string>
     <string name="settings_proxy_intro">This acceleration only affects module/update download requests from GitHub inside this app. It does not change the system proxy or affect other apps; module submissions and account sign-in talk to their own endpoints and are not accelerated here. Metadata requests such as README and release notes are not controlled by this switch and may still use mirrors when the direct connection fails.</string>
     <string name="settings_proxy_entry_summary">Speed-test the direct connection and every proxy, then use the fastest one for GitHub downloads.</string>
@@ -2815,7 +2842,7 @@
     <string name="settings_section_spoof">Spoofing &amp; detection evasion</string>
     <string name="settings_group_module_summary">App Profile templates, extensions and module behaviour</string>
     <string name="settings_group_root_security_summary">Temporary root, SU compatibility, spoofing and Zygisk</string>
-    <string name="settings_group_maintenance_summary">App help, GitHub acceleration, logs, WebView debugging and uninstall</string>
+    <string name="settings_group_maintenance_summary">GitHub acceleration, app help, logs, WebView debugging and uninstall</string>
     <string name="dynamic_home_card_title">Dynamic card background</string>
     <string name="dynamic_home_card_summary">MP4 or animated WebP behind the home status card</string>
     <string name="dynamic_wallpaper_scale">Scale</string>
