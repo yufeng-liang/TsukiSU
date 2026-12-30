@@ -127,6 +127,7 @@ class SettingsSearchIndexTest {
             // 诊断与帮助
             SettingsSection.GITHUB_PROXY,
             SettingsSection.HELP,
+            SettingsSection.FASTBOOT_RESCUE,
             SettingsSection.SEND_LOG,
             SettingsSection.WEB_DEBUGGING,
             SettingsSection.UNINSTALL,

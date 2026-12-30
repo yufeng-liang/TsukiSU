@@ -118,6 +118,17 @@ internal fun MaintenanceMiuix(
                 )
             },
         )
+        miuixSettingsGroup(
+            SettingsSection.FASTBOOT_RESCUE to {
+                val title = stringResource(R.string.fastboot_rescue_title)
+                ArrowPreference(
+                    title = title,
+                    summary = stringResource(R.string.fastboot_rescue_summary),
+                    startAction = { MiuixSettingsRowIcon(rememberSymbolPainter(MiuixIcons.Symbol.Sos), title) },
+                    onClick = actions.onOpenFastbootRescue,
+                )
+            },
+        )
         // 备份与恢复已提级到设置一级页（原主题商店那一行），这里不再重复列出
         miuixSettingsGroup(
             SettingsSection.SEND_LOG to {

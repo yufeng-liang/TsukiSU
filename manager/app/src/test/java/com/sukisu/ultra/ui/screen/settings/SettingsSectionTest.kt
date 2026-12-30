@@ -25,6 +25,7 @@ class SettingsSectionTest {
         assertEquals(SettingsSection.MODULE_SETTINGS_ENTRY, SettingsSection.cardFor("module_settings_entry"))
         assertEquals(SettingsSection.ROOT_SECURITY_ENTRY, SettingsSection.cardFor("root_security_entry"))
         assertEquals(SettingsSection.MAINTENANCE_ENTRY, SettingsSection.cardFor("maintenance_entry"))
+        assertEquals(SettingsSection.FASTBOOT_RESCUE, SettingsSection.cardFor("fastboot_rescue"))
         assertEquals(SettingsSection.ABOUT, SettingsSection.cardFor("about"))
         // 未注册的锚点降级到一级页第一张卡（appearance，唯一永远存在的锚点）
         assertEquals(SettingsSection.APPEARANCE, SettingsSection.cardFor("diagnostics"))
@@ -38,6 +39,7 @@ class SettingsSectionTest {
         assertEquals(SettingsPage.MODULE, SettingsSection.pageFor("module_share"))
         assertEquals(SettingsPage.ROOT_SECURITY, SettingsSection.pageFor("package_rename"))
         assertEquals(SettingsPage.MAINTENANCE, SettingsSection.pageFor("uninstall"))
+        assertEquals(SettingsPage.MAINTENANCE, SettingsSection.pageFor("fastboot_rescue"))
         // 「更新后不保留安装包」已搬进关于页，page 归属必须跟着走
         assertEquals(SettingsPage.ABOUT, SettingsSection.pageFor("auto_delete_update_apk"))
         // 检查更新 / 检查模块更新都在关于页

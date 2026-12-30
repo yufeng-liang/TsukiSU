@@ -43,6 +43,7 @@ fun resolveHelpRoute(name: String): Route? = when (name) {
     "ModuleSettings" -> Route.ModuleSettings
     "RootSecurity" -> Route.RootSecurity
     "Maintenance" -> Route.Maintenance
+    "FastbootRescue" -> Route.FastbootRescue
     "AppHelp" -> Route.AppHelp()
     "SettingsSearch" -> Route.SettingsSearch
     else -> null

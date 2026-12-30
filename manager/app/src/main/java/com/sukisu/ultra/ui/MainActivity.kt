@@ -125,6 +125,7 @@ import com.sukisu.ultra.ui.navigation3.Route
 import com.sukisu.ultra.ui.navigation3.rememberNavigator
 import com.sukisu.ultra.ui.screen.about.AboutScreen
 import com.sukisu.ultra.ui.screen.donate.DonateScreen
+import com.sukisu.ultra.ui.screen.fastbootrescue.FastbootRescueScreen
 import com.sukisu.ultra.ai.AiTopBarMode
 import com.sukisu.ultra.ai.AiFloatingBarBackground
 import com.sukisu.ultra.ai.LocalAiFloatingBarBackground
@@ -858,6 +859,9 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.ModuleSettings>(swipeDismiss = swipeDismiss) { ModuleSettingsScreen(navigator) }
                                 entry<Route.RootSecurity>(swipeDismiss = swipeDismiss) { RootSecurityScreen(navigator) }
                                 entry<Route.Maintenance>(swipeDismiss = swipeDismiss) { MaintenanceScreen(navigator) }
+                                entry<Route.FastbootRescue>(swipeDismiss = swipeDismiss) {
+                                    FastbootRescueScreen(onBack = { navigator.pop() })
+                                }
                                 entry<Route.AppHelp>(swipeDismiss = swipeDismiss) { key ->
                                     CompositionLocalProvider(
                                         LocalAiAmbientVisible provides (navigator.current() == key),

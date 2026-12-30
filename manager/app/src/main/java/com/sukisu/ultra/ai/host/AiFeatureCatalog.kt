@@ -986,6 +986,13 @@ object AiFeatureCatalog : AiFeatureService {
                 target = ManagerAiTarget.Push(Route.AppHelp()),
             ),
             entry(
+                id = "fastboot_rescue",
+                title = "fastbootd rescue mode",
+                summary = "Explains how to trigger the boot-time fastbootd rescue: press Volume Up three times before boot completes. " +
+                    "The page is explanatory only; the assistant cannot press hardware keys.",
+                target = ManagerAiTarget.Push(Route.FastbootRescue),
+            ),
+            entry(
                 id = "settings_profile_templates",
                 title = "Profile templates",
                 summary = "Create, edit and reuse app profile templates.",

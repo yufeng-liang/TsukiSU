@@ -29,5 +29,6 @@ cd - && jar uf manager/app/libs/material-icons-custom.jar -C /tmp/icon \
 - `rounded/CloudDownloadKt`（拉取模型按钮，2026-11）
 - `rounded/WebAssetKt`（「顶部栏」分类与顶栏样式图标，2026-12）
 - `rounded/ConstructionKt`（「诊断与帮助」分组入口图标，2026-12）
+- `rounded/SosKt`（fastbootd 救援模式入口图标，2026-12）
 
 注意：新增图标后要重新构建 `:app:assembleDebug`；只改 AI 模块的 `compileOnly` 依赖不会自动带上运行期类。

@@ -1,0 +1,371 @@
+package com.sukisu.ultra.ui.screen.fastbootrescue
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.sukisu.ultra.R
+import com.sukisu.ultra.ui.component.miuix.AppCard
+import com.sukisu.ultra.ui.component.miuix.AppScaffold
+import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
+import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
+import com.sukisu.ultra.ui.theme.LocalEnableBlur
+import com.sukisu.ultra.ui.util.BlurredBar
+import com.sukisu.ultra.ui.util.rememberBlurBackdrop
+import com.sukisu.ultra.ui.util.stableNavigationBarsPadding
+import com.sukisu.ultra.ui.util.stableSystemBarsForVisualComponents
+import top.yukonga.miuix.kmp.basic.Icon
+import top.yukonga.miuix.kmp.basic.MiuixScrollBehavior
+import top.yukonga.miuix.kmp.basic.SmallTitle
+import top.yukonga.miuix.kmp.basic.Text
+import top.yukonga.miuix.kmp.blur.layerBackdrop
+import top.yukonga.miuix.kmp.theme.MiuixTheme
+import top.yukonga.miuix.kmp.theme.MiuixTheme.colorScheme
+import top.yukonga.miuix.kmp.utils.overScrollVertical
+import top.yukonga.miuix.kmp.utils.scrollEndHaptic
+
+/** fastbootd 救援说明页（Miuix 皮肤）。 */
+@Composable
+internal fun FastbootRescueMiuix(onBack: () -> Unit) {
+    val scrollBehavior = MiuixScrollBehavior()
+    val backdrop = rememberBlurBackdrop(LocalEnableBlur.current)
+    val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
+    val translucentBar = backdrop != null || hasCustomBackground
+    val barColor = if (translucentBar) Color.Transparent else colorScheme.surface
+    val listState = rememberLazyListState()
+    val support = rememberFastbootRescueSupport()
+
+    val palette = RescueIllustrationPalette(
+        accent = colorScheme.primary,
+        phoneBody = colorScheme.onSurface.copy(alpha = 0.09f),
+        phoneScreen = colorScheme.surface,
+        onSurface = colorScheme.onSurface,
+        calloutSurface = colorScheme.surfaceContainerHigh,
+        keyMuted = colorScheme.outline.copy(alpha = 0.5f),
+        phoneStroke = colorScheme.outline.copy(alpha = 0.35f),
+    )
+
+    AppScaffold(
+        containerColor = if (hasCustomBackground) Color.Transparent else colorScheme.surface,
+        topBar = {
+            BlurredBar(backdrop = backdrop, scrollBehavior = scrollBehavior) {
+                TopAppBar(
+                    color = barColor,
+                    title = stringResource(R.string.fastboot_rescue_title),
+                    scrollBehavior = scrollBehavior,
+                    navigationIcon = {
+                        MiuixBackButton(
+                            onClick = onBack,
+                            tint = colorScheme.onBackground,
+                        )
+                    },
+                )
+            }
+        },
+        popupHost = { },
+        contentWindowInsets = WindowInsets.stableSystemBarsForVisualComponents.only(WindowInsetsSides.Horizontal),
+    ) { innerPadding ->
+        Box(modifier = if (backdrop != null) Modifier.layerBackdrop(backdrop) else Modifier) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .scrollEndHaptic()
+                    .overScrollVertical()
+                    .nestedScroll(scrollBehavior.nestedScrollConnection),
+                contentPadding = PaddingValues(top = innerPadding.calculateTopPadding() + 12.dp),
+                overscrollEffect = null,
+            ) {
+                item(key = "fastboot-rescue-hero") {
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
+                        insideMargin = PaddingValues(0.dp),
+                    ) {
+                        FastbootRescueIllustration(
+                            palette = palette,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+
+                item(key = "fastboot-rescue-env-title") {
+                    SmallTitle(text = stringResource(R.string.fastboot_rescue_section_env_title))
+                }
+                item(key = "fastboot-rescue-env") {
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
+                        insideMargin = PaddingValues(16.dp),
+                    ) {
+                        Column(
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                        ) {
+                            if (support == null) {
+                                Text(
+                                    text = stringResource(R.string.fastboot_rescue_env_checking),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = colorScheme.onSurfaceContainerVariant,
+                                )
+                            } else {
+                                val allSupported = support.allSupported
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = if (allSupported) {
+                                            Icons.Rounded.CheckCircle
+                                        } else {
+                                            Icons.Rounded.ErrorOutline
+                                        },
+                                        contentDescription = null,
+                                        tint = if (allSupported) colorScheme.primary else colorScheme.error,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = stringResource(
+                                            if (allSupported) {
+                                                R.string.fastboot_rescue_env_supported
+                                            } else {
+                                                R.string.fastboot_rescue_env_unsupported
+                                            },
+                                        ),
+                                        style = MiuixTheme.textStyles.title4,
+                                        color = colorScheme.onSurface,
+                                    )
+                                }
+                                Text(
+                                    text = stringResource(
+                                        if (allSupported) {
+                                            R.string.fastboot_rescue_env_supported_hint
+                                        } else {
+                                            R.string.fastboot_rescue_env_unsupported_hint
+                                        },
+                                    ),
+                                    style = MiuixTheme.textStyles.body2,
+                                    color = colorScheme.onSurfaceContainerVariant,
+                                )
+                                RescueCheckRow(
+                                    label = stringResource(R.string.fastboot_rescue_check_dynamic_partitions),
+                                    ok = support.dynamicPartitions,
+                                    okText = stringResource(R.string.fastboot_rescue_state_enabled),
+                                    failText = stringResource(R.string.fastboot_rescue_state_not_enabled),
+                                    okColor = colorScheme.primary,
+                                    failColor = colorScheme.error,
+                                )
+                                RescueCheckRow(
+                                    label = stringResource(R.string.fastboot_rescue_check_kernel),
+                                    ok = support.kernel,
+                                    okText = stringResource(R.string.fastboot_rescue_state_supported),
+                                    failText = stringResource(R.string.fastboot_rescue_state_update_kernel),
+                                    okColor = colorScheme.primary,
+                                    failColor = colorScheme.error,
+                                )
+                                RescueCheckRow(
+                                    label = stringResource(R.string.fastboot_rescue_check_ksud),
+                                    ok = support.ksud,
+                                    okText = stringResource(R.string.fastboot_rescue_state_supported),
+                                    failText = stringResource(R.string.fastboot_rescue_state_update_ksud),
+                                    okColor = colorScheme.primary,
+                                    failColor = colorScheme.error,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "fastboot-rescue-how-title") {
+                    SmallTitle(text = stringResource(R.string.fastboot_rescue_section_how_title))
+                }
+                item(key = "fastboot-rescue-steps") {
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
+                        insideMargin = PaddingValues(16.dp),
+                    ) {
+                        Column(
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(14.dp),
+                        ) {
+                            val steps = listOf(
+                                stringResource(R.string.fastboot_rescue_step_1),
+                                stringResource(R.string.fastboot_rescue_step_2),
+                                stringResource(R.string.fastboot_rescue_step_3),
+                            )
+                            steps.forEachIndexed { index, step ->
+                                RescueStepRow(
+                                    number = index + 1,
+                                    text = step,
+                                    badgeColor = colorScheme.primaryContainer,
+                                    badgeContentColor = colorScheme.onPrimaryContainer,
+                                    textColor = colorScheme.onSurface,
+                                )
+                            }
+                        }
+                    }
+                }
+
+                item(key = "fastboot-rescue-use-title") {
+                    SmallTitle(text = stringResource(R.string.fastboot_rescue_section_use_title))
+                }
+                item(key = "fastboot-rescue-use") {
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
+                        insideMargin = PaddingValues(16.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.fastboot_rescue_use_body),
+                            style = MiuixTheme.textStyles.body2,
+                            color = colorScheme.onSurface,
+                        )
+                    }
+                }
+
+                item(key = "fastboot-rescue-notes-title") {
+                    SmallTitle(text = stringResource(R.string.fastboot_rescue_section_notes_title))
+                }
+                item(key = "fastboot-rescue-notes") {
+                    AppCard(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp)
+                            .padding(bottom = 12.dp),
+                        insideMargin = PaddingValues(16.dp),
+                    ) {
+                        Column(
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                        ) {
+                            val notes = listOf(
+                                stringResource(R.string.fastboot_rescue_note_before_boot),
+                            )
+                            notes.forEach { note ->
+                                Row(verticalAlignment = Alignment.Top) {
+                                    Box(
+                                        modifier = Modifier
+                                            .padding(top = 8.dp)
+                                            .size(5.dp)
+                                            .clip(CircleShape)
+                                            .background(colorScheme.primary),
+                                    )
+                                    Spacer(Modifier.size(9.dp))
+                                    Text(
+                                        text = note,
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = colorScheme.onSurfaceContainerVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item(key = "fastboot-rescue-bottom-spacer") {
+                    Spacer(modifier = Modifier.height(24.dp).stableNavigationBarsPadding())
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RescueCheckRow(
+    label: String,
+    ok: Boolean,
+    okText: String,
+    failText: String,
+    okColor: Color,
+    failColor: Color,
+) {
+    val tint = if (ok) okColor else failColor
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = label,
+            style = MiuixTheme.textStyles.body2,
+            color = colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = if (ok) okText else failText,
+            style = MiuixTheme.textStyles.body2,
+            color = if (ok) colorScheme.onSurfaceContainerVariant else tint,
+            fontWeight = FontWeight.Medium,
+        )
+        Spacer(Modifier.width(6.dp))
+        Icon(
+            imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.ErrorOutline,
+            contentDescription = null,
+            tint = tint,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+private fun RescueStepRow(
+    number: Int,
+    text: String,
+    badgeColor: Color,
+    badgeContentColor: Color,
+    textColor: Color,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(
+            modifier = Modifier
+                .size(26.dp)
+                .clip(CircleShape)
+                .background(badgeColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = number.toString(),
+                style = MiuixTheme.textStyles.body2,
+                color = badgeContentColor,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+        Spacer(Modifier.size(12.dp))
+        Text(
+            text = text,
+            style = MiuixTheme.textStyles.body2,
+            color = textColor,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}

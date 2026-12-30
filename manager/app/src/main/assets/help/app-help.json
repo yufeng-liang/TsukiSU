@@ -1938,8 +1938,8 @@
     ]
    },
    "body": {
-    "zh": "诊断与帮助页集中管理排查与自维护入口：应用使用帮助、GitHub 下载代理、发送诊断日志、Web 调试，以及卸载入口；关于与更新在设置一级页。设置页顶部的搜索可按关键词直接查找设置项；排查问题时先从这里进入对应诊断工具。",
-    "en": "The Diagnostics & help page gathers troubleshooting and self-maintenance: app help, GitHub proxy, send diagnostic logs, Web debugging, and uninstall; About and updates live on the main Settings page. Settings search at the top finds entries by keyword; start from here when troubleshooting."
+    "zh": "诊断与帮助页集中管理排查与自维护入口：应用使用帮助、fastbootd 救援说明、GitHub 下载代理、发送诊断日志、Web 调试，以及卸载入口；关于与更新在设置一级页。设置页顶部的搜索可按关键词直接查找设置项；排查问题时先从这里进入对应诊断工具。",
+    "en": "The Diagnostics & help page gathers troubleshooting and self-maintenance: app help, fastbootd rescue guide, GitHub proxy, send diagnostic logs, Web debugging, and uninstall; About and updates live on the main Settings page. Settings search at the top finds entries by keyword; start from here when troubleshooting."
    },
    "path": {
     "zh": "设置 → 诊断与帮助",
@@ -1947,8 +1947,51 @@
    },
    "target": "route:Maintenance",
    "related": [
+    "fastboot_rescue",
     "send_log",
     "about",
+    "app_help"
+   ]
+  },
+  {
+   "id": "fastboot_rescue",
+   "category": "maintenance",
+   "title": {
+    "zh": "fastbootd 救援模式",
+    "en": "fastbootd rescue mode"
+   },
+   "aliases": {
+    "zh": [
+     "fastbootd",
+     "fastboot",
+     "救援",
+     "救援模式",
+     "音量键",
+     "音量上键",
+     "救砖",
+     "进不去系统"
+    ],
+    "en": [
+     "fastbootd",
+     "fastboot",
+     "rescue",
+     "rescue mode",
+     "volume up",
+     "volume key"
+    ]
+   },
+   "body": {
+    "zh": "设置 → 诊断与帮助 → fastbootd 救援模式里有图文说明，并会自动检测当前环境（动态分区、内核、ksud）是否支持。触发方法：开机后、进入桌面前，连按音量上键 3 次，设备会自动重启进入 fastbootd。适合系统或模块导致无法开机时，连接电脑刷写或修复分区。进入桌面后按键无效。",
+    "en": "Settings → Diagnostics & help → fastbootd rescue mode shows an illustrated guide and automatically checks whether this device supports it (dynamic partitions, kernel, and ksud). To trigger it, press Volume Up three times right after powering on, before the home screen appears; the device then restarts into fastbootd. Use it when a system or module change prevents booting, connect to a computer to flash or repair partitions. The keys do nothing once Android has started."
+   },
+   "path": {
+    "zh": "设置 → 诊断与帮助 → fastbootd 救援模式",
+    "en": "Settings → Diagnostics & help → fastbootd rescue mode"
+   },
+   "target": "route:FastbootRescue",
+   "related": [
+    "maintenance_overview",
+    "soft_reboot",
     "app_help"
    ]
   },

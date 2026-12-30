@@ -315,5 +315,9 @@ sealed interface Route : NavKey, Parcelable {
 
     @Parcelize
     @Serializable
+    data object FastbootRescue : Route
+
+    @Parcelize
+    @Serializable
     data object SettingsSearch : Route
 }

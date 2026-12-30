@@ -57,6 +57,7 @@ class AppHelpCoverageTest {
         "package_rename" to "package_rename",      // 独立路由 PackageRename
         "backup" to "backup",                      // 独立路由 Backup
         "about" to "about",                        // 独立路由 About
+        "fastboot_rescue" to "fastboot_rescue",    // 独立路由 FastbootRescue
         "check_update" to "about",                  // 关于页里的检查更新开关，由关于页条目覆盖
         "module_check_update" to "about",           // 关于页里的检查模块更新开关，由关于页条目覆盖
     )
@@ -103,7 +104,7 @@ class AppHelpCoverageTest {
     /** 按产品要求不写入帮助资产的路由：捐赠页只支持开发者，不属于需要解释的功能。 */
     private val exemptRoutes: Set<String> = setOf("Donate")
 
-    /** AI 功能目录 83 个 id → 解释它的帮助条目 id（同一页面的子项归入同一条分组说明）。 */
+    /** AI 功能目录 84 个 id → 解释它的帮助条目 id（同一页面的子项归入同一条分组说明）。 */
     private val featureToHelp: Map<String, String> = mapOf(
         "home" to "home_panel",
         "superuser" to "grant_root",
@@ -164,6 +165,7 @@ class AppHelpCoverageTest {
         "settings_uninstall" to "uninstall",
         "settings_diagnostics" to "maintenance_overview",
         "app_help" to "app_help",
+        "fastboot_rescue" to "fastboot_rescue",
         "settings_profile_templates" to "profile_templates",
         "settings_extensions" to "extensions_overview",
         "settings_tools" to "tools",
@@ -473,7 +475,7 @@ class AppHelpCoverageTest {
         expected.forEach { id ->
             assertNotNull("缺少关键帮助条目 $id", ids.firstOrNull { it == id })
         }
-        assertEquals("帮助条目数应与真实资产一致（HelpToolGroupTest 同口径 71 条）", 71, ids.size)
+        assertEquals("帮助条目数应与真实资产一致（HelpToolGroupTest 同口径 72 条）", 72, ids.size)
     }
 
     // 8. 文案枚举与源码对账：内置图标清单、主题图片槽位、内核隐藏权限、MCP 网络策略

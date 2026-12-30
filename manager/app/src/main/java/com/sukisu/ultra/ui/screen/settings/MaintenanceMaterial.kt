@@ -17,6 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.Sos
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.DeveloperMode
@@ -176,6 +177,39 @@ internal fun MaintenanceMaterial(
                             supportingContent = { Text(stringResource(R.string.app_help_summary)) },
                             leadingContent = {
                                 IconTile(Icons.Filled.HelpOutline, stringResource(R.string.app_help_title))
+                            },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                            },
+                        )
+                    }
+                },
+            )
+
+            // fastbootd 救援说明
+            SegmentedColumn(
+                modifier = CardPadding,
+                content = listOf {
+                    AnchorHighlight(
+                        anchor = SettingsSection.FASTBOOT_RESCUE,
+                        highlightAnchor = highlightAnchor,
+                        onHighlightConsumed = onHighlightConsumed,
+                    ) { highlighted ->
+                        SegmentedListItem(
+                            onClick = actions.onOpenFastbootRescue,
+                            colors = rowColors(highlighted),
+                            headlineContent = {
+                                Text(
+                                    text = stringResource(R.string.fastboot_rescue_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                            },
+                            supportingContent = { Text(stringResource(R.string.fastboot_rescue_summary)) },
+                            leadingContent = {
+                                IconTile(
+                                    Icons.Rounded.Sos,
+                                    stringResource(R.string.fastboot_rescue_title),
+                                )
                             },
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)

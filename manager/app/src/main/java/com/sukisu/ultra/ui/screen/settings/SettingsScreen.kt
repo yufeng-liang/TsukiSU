@@ -77,6 +77,7 @@ fun rememberSettingsScreenActions(navigator: Navigator): SettingsScreenActions {
         onEnsureProxyTested = viewModel::ensureProxyTested,
         onOpenProxySettings = { navigator.push(Route.ProxySettings) },
         onOpenAppHelp = { navigator.push(Route.AppHelp()) },
+        onOpenFastbootRescue = { navigator.push(Route.FastbootRescue) },
         onOpenModuleSettings = { navigator.push(Route.ModuleSettings) },
         onOpenRootSecurity = { navigator.push(Route.RootSecurity) },
         onOpenMaintenance = { navigator.push(Route.Maintenance) },

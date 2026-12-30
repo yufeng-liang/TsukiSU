@@ -379,6 +379,16 @@ object SettingsSearchIndex {
             aliases = listOf("帮助", "教程", "使用说明", "术语", "名词", "help", "guide", "manual", "glossary"),
             titleEn = "App help",
         ),
+        SettingsSearchEntry(
+            id = "fastboot_rescue",
+            titleRes = R.string.fastboot_rescue_title,
+            groupRes = R.string.settings_group_maintenance,
+            page = SettingsPage.MAINTENANCE,
+            anchor = SettingsSection.FASTBOOT_RESCUE,
+            summaryRes = R.string.fastboot_rescue_summary,
+            aliases = listOf("fastboot", "fastbootd", "救援", "救援模式", "音量键", "音量上键", "救砖", "rescue"),
+            titleEn = "fastbootd rescue mode",
+        ),
         // ── 关于 ────────────────────────────────────────────────────────────────
         SettingsSearchEntry(
             id = "check_update",

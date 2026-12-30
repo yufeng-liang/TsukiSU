@@ -37,6 +37,7 @@ class AiFeatureCatalogSettingsAnchorCoverageTest {
         "root_security_entry" to "一级页的入口行，指向的 root 安全项由 settings_security 及其行级条目覆盖",
         // —— 由独立路由条目覆盖，不需要分节锚点 ——
         "help" to "由 app_help 条目 Push(AppHelp) 覆盖",
+        "fastboot_rescue" to "由 fastboot_rescue 条目 Push(FastbootRescue) 覆盖",
         "profile_templates" to "由 settings_profile_templates 条目 Push(AppProfileTemplate) 覆盖",
         "extensions" to "由 settings_extensions 条目 Push(Extensions) 覆盖",
         "tools" to "由 settings_tools 条目 Push(Tool) 覆盖",
