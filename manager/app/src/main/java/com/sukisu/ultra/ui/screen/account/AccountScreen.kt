@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Visibility
@@ -32,14 +33,14 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SelectableDropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -64,15 +65,19 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.model.AccountSession
 import com.sukisu.ultra.ui.component.material.ExpressiveDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
+import com.sukisu.ultra.ui.component.material.OffsetAnchoredExpressiveMenu
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.component.material.trackPressPosition
 import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.util.stableSafeDrawing
@@ -168,6 +173,7 @@ private fun SourceSelectorCard(
     onSetDefaultUploadSource: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var anchorOffset by remember { mutableStateOf(IntOffset.Zero) }
     val haptic = LocalHapticFeedback.current
     val selected = sources.firstOrNull { it.baseUrl == selectedBaseUrl }
     val defaultUploadSource = sources.firstOrNull { it.baseUrl == defaultUploadBaseUrl }
@@ -175,7 +181,7 @@ private fun SourceSelectorCard(
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -185,7 +191,11 @@ private fun SourceSelectorCard(
                 stringResource(R.string.account_source),
                 style = MaterialTheme.typography.titleMedium,
             )
-            Box {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .trackPressPosition { anchorOffset = it.round() },
+            ) {
                 OutlinedButton(
                     onClick = {
                         haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
@@ -214,13 +224,14 @@ private fun SourceSelectorCard(
                         contentDescription = null,
                     )
                 }
-                DropdownMenu(
+                OffsetAnchoredExpressiveMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false },
+                    anchorOffset = anchorOffset,
                 ) {
-                    sources.forEach { source ->
+                    sources.forEachIndexed { index, source ->
                         val session = sessions[source.baseUrl]
-                        DropdownMenuItem(
+                        SelectableDropdownMenuItem(
                             text = {
                                 Column {
                                     Text(sourceLabel(source), style = MaterialTheme.typography.bodyLarge)
@@ -242,6 +253,15 @@ private fun SourceSelectorCard(
                                     )
                                 }
                             },
+                            selected = source.baseUrl == selectedBaseUrl,
+                            selectedLeadingIcon = {
+                                Icon(
+                                    imageVector = Icons.Filled.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                )
+                            },
+                            shapes = MenuDefaults.itemShape(index = index, count = sources.size),
                             onClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                 expanded = false

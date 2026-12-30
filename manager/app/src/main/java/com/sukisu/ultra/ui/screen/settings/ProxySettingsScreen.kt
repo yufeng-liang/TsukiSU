@@ -42,8 +42,6 @@ import androidx.compose.material.icons.outlined.Info as MaterialInfo
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
-import androidx.compose.material3.DropdownMenuGroup
-import androidx.compose.material3.DropdownMenuPopup
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,7 +71,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.data.proxy.DIRECT_ID
@@ -89,11 +89,13 @@ import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
+import com.sukisu.ultra.ui.component.material.OffsetAnchoredExpressiveMenu
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.TopBarActionIcon
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.component.material.trackPressPosition
 import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.GlassDropdownPreferenceOrFallback as OverlayDropdownPreference
@@ -350,6 +352,7 @@ private fun DownloadOptionsMaterial() {
     var threads by remember { mutableStateOf(prefs.segmentThreads()) }
     var lowSpeed by remember { mutableStateOf(prefs.lowSpeedAutoSwitchEnabled()) }
     var threadMenuExpanded by remember { mutableStateOf(false) }
+    var threadMenuAnchor by remember { mutableStateOf(IntOffset.Zero) }
     val threadOptions = listOf(1, 2, 4, 6)
     val threadLabels = threadOptions.map { stringResource(R.string.settings_proxy_threads_option, it) }
     val selectedThreadIndex = threadOptions.indexOf(threads).takeIf { it >= 0 } ?: threadOptions.indexOf(4)
@@ -380,7 +383,7 @@ private fun DownloadOptionsMaterial() {
                 )
             }
             item {
-                Box {
+                Box(modifier = Modifier.trackPressPosition { threadMenuAnchor = it.round() }) {
                     val valueColor = if (segmented) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
@@ -419,31 +422,30 @@ private fun DownloadOptionsMaterial() {
                             }
                         },
                     )
-                    DropdownMenuPopup(
+                    OffsetAnchoredExpressiveMenu(
                         expanded = threadMenuExpanded && segmented,
                         onDismissRequest = { threadMenuExpanded = false },
+                        anchorOffset = threadMenuAnchor,
                     ) {
-                        DropdownMenuGroup(shapes = MenuDefaults.groupShape(index = 0, count = 1)) {
-                            threadOptions.forEachIndexed { index, option ->
-                                SelectableDropdownMenuItem(
-                                    text = { Text(threadLabels[index]) },
-                                    selected = option == threads,
-                                    selectedLeadingIcon = {
-                                        Icon(
-                                            imageVector = Icons.Rounded.Check,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(MenuDefaults.LeadingIconSize),
-                                        )
-                                    },
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        threads = option
-                                        prefs.setSegmentThreads(option)
-                                        threadMenuExpanded = false
-                                    },
-                                    shapes = MenuDefaults.itemShape(index = index, count = threadOptions.size),
-                                )
-                            }
+                        threadOptions.forEachIndexed { index, option ->
+                            SelectableDropdownMenuItem(
+                                text = { Text(threadLabels[index]) },
+                                selected = option == threads,
+                                selectedLeadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(MenuDefaults.LeadingIconSize),
+                                    )
+                                },
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    threads = option
+                                    prefs.setSegmentThreads(option)
+                                    threadMenuExpanded = false
+                                },
+                                shapes = MenuDefaults.itemShape(index = index, count = threadOptions.size),
+                            )
                         }
                     }
                 }
