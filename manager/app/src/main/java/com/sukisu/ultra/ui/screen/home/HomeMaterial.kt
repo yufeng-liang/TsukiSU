@@ -114,6 +114,7 @@ import com.sukisu.ultra.Natives
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.ModuleEcoBadge
 import com.sukisu.ultra.ai.api.AiFeatureBridge
+import com.sukisu.ultra.ai.api.UiSemanticColors
 import com.sukisu.ultra.ui.component.HomeCardStickerOverlays
 import com.sukisu.ultra.ui.component.WarningLevel
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
@@ -127,6 +128,7 @@ import com.sukisu.ultra.ui.component.rebootlistpopup.RebootListPopup
 import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.HomeLayout
 import com.sukisu.ultra.ui.util.customText
@@ -290,7 +292,7 @@ private fun UpdateCard(
     TonalCard(
         modifier = Modifier
             .fillMaxWidth()
-            .height(HomeUpdateCardHeight),
+            .heightIn(min = HomeUpdateCardHeight),
         containerColor = containerColor,
         contentColor = contentColor,
         shape = MaterialTheme.shapes.extraLarge,
@@ -409,7 +411,7 @@ private fun UpdateProgressCard(state: HomeUiState) {
     TonalCard(
         modifier = Modifier
             .fillMaxWidth()
-            .height(HomeUpdateCardHeight),
+            .heightIn(min = HomeUpdateCardHeight),
         containerColor = containerColor,
         contentColor = contentColor,
         shape = MaterialTheme.shapes.extraLarge,
@@ -457,7 +459,9 @@ private fun UpdateProgressCard(state: HomeUiState) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(end = UpdateCardActionSlotWidth + 8.dp),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            lineHeightStyle = UpdateCardTopAlignedLineHeight,
+                        ),
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -474,13 +478,24 @@ private fun UpdateProgressCard(state: HomeUiState) {
                             contentAlignment = Alignment.TopCenter,
                         ) {
                         when {
-                            failed -> Icon(Icons.Default.Error, contentDescription = null, modifier = Modifier.size(24.dp))
-                            settled -> Icon(Icons.Default.CheckCircle, contentDescription = null, modifier = Modifier.size(24.dp))
+                            failed -> Icon(
+                                Icons.Default.Error,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(24.dp),
+                            )
+                            settled -> Icon(
+                                Icons.Default.CheckCircle,
+                                contentDescription = null,
+                                tint = if (isInDarkTheme()) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight,
+                                modifier = Modifier.size(24.dp),
+                            )
                             showsFill && progress.percent != null -> Text(
                                 text = "${progress.percent}%",
-                                modifier = Modifier.offset(y = 1.dp),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontSize = 22.sp,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    lineHeightStyle = UpdateCardTopAlignedLineHeight,
+                                    fontSize = 22.sp,
+                                ),
                                 fontWeight = FontWeight.Bold,
                                 color = if (paused) contentColor.copy(alpha = 0.7f) else MaterialTheme.colorScheme.primary,
                                 maxLines = 1,

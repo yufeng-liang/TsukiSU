@@ -3,6 +3,7 @@ package com.sukisu.ultra.ui.screen.home
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.util.module.LatestVersionInfo
@@ -16,6 +17,15 @@ internal val HomeUpdateCardHeight = 88.dp
 
 /** 进度卡片右侧操作区宽度：两个 40dp 图标按钮 + 2dp 间距，百分比按该宽度居中。 */
 internal val UpdateCardActionSlotWidth = 82.dp
+
+/**
+ * 卡片首行标题与右侧百分比共用同一行高对齐策略：
+ * 不同字号/字体行高存在额外上下留白时，都贴行盒顶部对齐，不靠手调 dp 偏移。
+ */
+internal val UpdateCardTopAlignedLineHeight = LineHeightStyle(
+    alignment = LineHeightStyle.Alignment.Top,
+    trim = LineHeightStyle.Trim.None,
+)
 
 /** 「发现新版」卡片第二行：安装包大小 + 发布日期；缺失的部分自动省略。 */
 internal fun Context.updateFoundDetailText(info: LatestVersionInfo): String {

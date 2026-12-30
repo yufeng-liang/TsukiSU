@@ -313,7 +313,7 @@ private fun UpdateCard(
     AppCard(
         modifier = Modifier
             .fillMaxWidth()
-            .height(HomeUpdateCardHeight),
+            .heightIn(min = HomeUpdateCardHeight),
         cornerRadius = CardDefaults.CornerRadius,
         insideMargin = PaddingValues(0.dp),
         colors = backgroundAwareCardColors(),
@@ -451,7 +451,7 @@ private fun UpdateProgressCard(state: HomeUiState) {
     AppCard(
         modifier = Modifier
             .fillMaxWidth()
-            .height(HomeUpdateCardHeight),
+            .heightIn(min = HomeUpdateCardHeight),
         cornerRadius = CardDefaults.CornerRadius,
         insideMargin = PaddingValues(0.dp),
         colors = cardColors,
@@ -501,7 +501,9 @@ private fun UpdateProgressCard(state: HomeUiState) {
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(end = UpdateCardActionSlotWidth + 8.dp),
-                        style = MiuixTheme.textStyles.body1,
+                        style = MiuixTheme.textStyles.body1.copy(
+                            lineHeightStyle = UpdateCardTopAlignedLineHeight,
+                        ),
                         fontWeight = FontWeight.Medium,
                         color = titleColor,
                         maxLines = 1,
@@ -535,9 +537,10 @@ private fun UpdateProgressCard(state: HomeUiState) {
 
                             showsFill && progress.percent != null -> Text(
                                 text = "${progress.percent}%",
-                                modifier = Modifier.offset(y = (-3).dp),
-                                style = MiuixTheme.textStyles.body1,
-                                fontSize = 22.sp,
+                                style = MiuixTheme.textStyles.body1.copy(
+                                    lineHeightStyle = UpdateCardTopAlignedLineHeight,
+                                    fontSize = 22.sp,
+                                ),
                                 fontWeight = FontWeight.Bold,
                                 color = if (paused) detailColor else colorScheme.primary,
                                 maxLines = 1,
