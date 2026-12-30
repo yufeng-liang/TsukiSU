@@ -219,6 +219,8 @@ fun ModuleRepoScreenMiuix(
     // 免责说明：没勾过"承诺"就每次进入本页都弹一次。取值只看进入时的这一份状态，
     // 关掉之后由本地的 showDisclaimer 管着，不再跟着 state 的后续变化走。
     val showDisclaimer = remember { mutableStateOf(!state.disclaimerAccepted) }
+    // 列表图标加载器：搜索结果与主列表共用一份内存缓存与在途请求表（屏级生命周期）。
+    val iconLoader = rememberRepoIconLoader()
 
     // 搜索框每次输入都会通过 onSearchStatusChange 送进 ViewModel（见 SearchBar），这里原先再回写
     // 一遍是第二条通路，除了让状态多抖一次没有作用，删掉。
@@ -444,6 +446,14 @@ fun ModuleRepoScreenMiuix(
                                 // 星赞不依赖名字：名字为空时统计行也要显示，
                                 // 所以条件只包名字与徽标，Spacer/星/赞恒在行内。
                                 Row(verticalAlignment = Alignment.CenterVertically) {
+                                    // 图标位：索引没给图标时整块不渲染；有图标时先占 20dp 槽位，
+                                    // 解码完成后填入，名字与星赞不会被迟到图标挤得横跳。
+                                    RepoModuleIcon(
+                                        loader = iconLoader,
+                                        url = module.iconUrl,
+                                        modifier = Modifier.padding(end = 6.dp),
+                                        size = 20.dp,
+                                    )
                                     if (module.moduleName.isNotEmpty()) {
                                         Text(
                                             text = module.moduleName,
@@ -905,6 +915,13 @@ fun ModuleRepoScreenMiuix(
                                         // 名字行和统计行拆开条件，别把 Row 塞进名字判断里。
                                         if (module.moduleName.isNotEmpty()) {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
+                                                // 图标位：索引没给图标时整块不渲染（名字行保持原样）。
+                                                RepoModuleIcon(
+                                                    loader = iconLoader,
+                                                    url = module.iconUrl,
+                                                    modifier = Modifier.padding(end = 6.dp),
+                                                    size = 20.dp,
+                                                )
                                                 Text(
                                                     text = module.moduleName,
                                                     style = MiuixTheme.textStyles.main,

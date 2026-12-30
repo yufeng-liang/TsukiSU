@@ -315,6 +315,30 @@ class RepoModuleParserTest {
         // `detail` is relative to the site root, not to the document that named it.
         assertEquals("https://modules.kernelsu.org/", cert.registry?.baseUrl)
         assertEquals("https://modules.kernelsu.org/api/v1/modules/CertBridge.json", cert.registry?.detailUrl)
+        // 图标同样是站点根相对路径（`assets/<hash>.<ext>`），解析后补成同源绝对地址。
+        assertEquals("https://modules.kernelsu.org/assets/2ed88922ec2dff12.png", cert.iconUrl)
+        assertNull(modules.first { it.moduleId == "no_detail_module" }.iconUrl)
+    }
+
+    @Test
+    fun `parseKsuV1 drops icons served over plain http`() {
+        val modules = RepoModuleParser.parseKsuV1(
+            registryModulesJson, "", "", "http://registry.example.com:8080/api/v1/modules.json",
+        )
+        // 非 https 注册表不加载图标（避免明文传输），模块本身照常解析。
+        assertNull(modules.first { it.moduleId == "CertBridge" }.iconUrl)
+        assertEquals("v5.1.2", modules.first { it.moduleId == "CertBridge" }.latestRelease)
+    }
+
+    @Test
+    fun `parseKsuV1 rejects an icon path that escapes the site root`() {
+        val json = """
+            {"schemaVersion": 1, "modules": [
+              {"id": "bad_icon", "name": "Bad Icon", "icon": "../assets/a.png",
+               "stable": {"version": "v1", "versionCode": 1}}
+            ]}
+        """.trimIndent()
+        assertNull(RepoModuleParser.parseKsuV1(json, "", "", "https://modules.kernelsu.org/api/v1/modules.json").single().iconUrl)
     }
 
     @Test
@@ -585,5 +609,56 @@ class RepoModuleParserTest {
         val module = RepoModuleParser.parseMmrl(body, "src", "Src").single()
         assertEquals(9L, module.latestVersionCode)
         assertTrue(module.latestPrerelease)
+    }
+
+    // ── 模块图标字段 ─────────────────────────────────────────────────────────
+
+    @Test
+    fun `mmrl icon resolves relative and whitelisted absolute urls`() {
+        val body = """
+            {"modules": [
+              {"id": "rel_icon", "name": "Rel", "icon": "icons/rel.png",
+               "versions": [{"version": "v1", "versionCode": 1, "zipUrl": "https://example.com/v1.zip"}]},
+              {"id": "root_icon", "name": "Root", "iconUrl": "/assets/root.svg",
+               "versions": [{"version": "v1", "versionCode": 1, "zipUrl": "https://example.com/v1.zip"}]},
+              {"id": "gh_icon", "name": "Gh", "icon": "https://raw.githubusercontent.com/o/r/main/icon.png",
+               "versions": [{"version": "v1", "versionCode": 1, "zipUrl": "https://example.com/v1.zip"}]}
+            ]}
+        """.trimIndent()
+        val modules = RepoModuleParser.parseMmrl(body, "s", "S", "https://example.com/repo/json/modules.json")
+        assertEquals("https://example.com/repo/json/icons/rel.png", modules[0].iconUrl)
+        assertEquals("https://example.com/assets/root.svg", modules[1].iconUrl)
+        assertEquals("https://raw.githubusercontent.com/o/r/main/icon.png", modules[2].iconUrl)
+    }
+
+    @Test
+    fun `mmrl icon drops unsafe addresses instead of failing the module`() {
+        val body = """
+            {"modules": [
+              {"id": "cross_origin", "name": "Cross", "icon": "https://evil.example/a.png",
+               "versions": [{"version": "v1", "versionCode": 1, "zipUrl": "https://example.com/v1.zip"}]},
+              {"id": "escape", "name": "Esc", "icon": "../../secret.png",
+               "versions": [{"version": "v1", "versionCode": 1, "zipUrl": "https://example.com/v1.zip"}]},
+              {"id": "no_icon", "name": "None",
+               "versions": [{"version": "v1", "versionCode": 1, "zipUrl": "https://example.com/v1.zip"}]}
+            ]}
+        """.trimIndent()
+        val modules = RepoModuleParser.parseMmrl(body, "s", "S", "https://example.com/repo/json/modules.json")
+        assertEquals(listOf("cross_origin", "escape", "no_icon"), modules.map { it.moduleId })
+        assertTrue(modules.all { it.iconUrl == null })
+    }
+
+    @Test
+    fun `legacy ksu index reads a same-origin icon`() {
+        val body = """
+            [{
+              "moduleId": "legacy_icon", "moduleName": "Legacy", "icon": "icons/legacy.png",
+              "latestRelease": {"name": "v1", "downloadUrl": "https://example.com/v1.zip"}
+            }]
+        """.trimIndent()
+        val module = RepoModuleParser.parse(body, "s", "S", "https://example.com/repo/modules.json").single()
+        assertEquals("https://example.com/repo/icons/legacy.png", module.iconUrl)
+        // 旧调用不传 indexUrl 时相对图标没法判同源，一律丢弃，模块照常解析。
+        assertNull(RepoModuleParser.parse(body, "s", "S").single().iconUrl)
     }
 }

@@ -191,6 +191,8 @@ fun ModuleRepoScreenMaterial(
     val haptic = LocalHapticFeedback.current
     val listState = rememberLazyListState()
     val searchListState = rememberLazyListState()
+    // 列表图标加载器：全屏共用一份内存缓存与在途请求表，Material 两套列表（搜索/主列表）共用。
+    val iconLoader = rememberRepoIconLoader()
     val refreshTick = remember { mutableIntStateOf(0) }
     val pullToRefreshState = rememberPullToRefreshState()
     var showSourcesDialog by remember { mutableStateOf(false) }
@@ -280,6 +282,7 @@ fun ModuleRepoScreenMaterial(
                         modules = state.searchResults,
                         listState = searchListState,
                         modifier = Modifier.fillMaxSize(),
+                        iconLoader = iconLoader,
                         likeOverrides = state.likeOverrides,
                         likedModuleIds = state.likedModuleIds,
                         installedModules = state.installedModules,
@@ -397,6 +400,7 @@ fun ModuleRepoScreenMaterial(
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(scrollBehavior.nestedScrollConnection),
+                    iconLoader = iconLoader,
                     sourceErrors = state.sourceErrors,
                     sources = state.sources,
                     dismissedErrors = state.dismissedSourceErrors,
@@ -473,6 +477,8 @@ private fun RepoModuleList(
     listState: LazyListState,
     modifier: Modifier = Modifier,
     bottomPadding: Dp = WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding(),
+    /** 图标加载器（屏级共享）：每行把 `module.iconUrl` 交给它加载并缓存。 */
+    iconLoader: RepoIconLoader,
     sourceErrors: Map<String, String> = emptyMap(),
     sources: List<RepoSource> = emptyList(),
     dismissedErrors: Set<String> = emptySet(),
@@ -594,12 +600,20 @@ private fun RepoModuleList(
                         .padding(16.dp, 14.dp, 16.dp, 6.dp)
                 ) {
                     if (module.moduleName.isNotEmpty()) {
-                        Text(
-                            text = module.moduleName,
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
-                        )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            // 图标位：索引没给图标时整块不渲染，名字行与原来一致。
+                            RepoModuleIcon(
+                                loader = iconLoader,
+                                url = module.iconUrl,
+                                modifier = Modifier.padding(end = 8.dp),
+                            )
+                            Text(
+                                text = module.moduleName,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                lineHeight = MaterialTheme.typography.bodySmall.lineHeight,
+                            )
+                        }
                     }
                     // 紧凑一行：moduleId 与作者合并，monospace 小字（沿用上游 Material 重设计）
                     if (module.moduleId.isNotEmpty() || module.authors.isNotEmpty()) {

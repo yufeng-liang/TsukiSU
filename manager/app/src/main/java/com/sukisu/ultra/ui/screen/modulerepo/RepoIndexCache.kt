@@ -50,8 +50,10 @@ object RepoIndexCache {
      *
      * v2：模块新增 `updateJson`（投稿时从更新地址推断源码仓库的兜底线索），
      * 旧快照没有该键，升版本让旧缓存直接重拉而不是带着空字段继续用。
+     * v3：模块新增 `iconUrl`（列表图标地址），同样让没有图标的旧快照直接重拉一次，
+     * 免得升级后首屏一直等到下次联网刷新才出图标。
      */
-    private const val SCHEMA_VERSION = 2
+    private const val SCHEMA_VERSION = 3
 
     private const val KEY_SCHEMA = "schemaVersion"
     private const val KEY_SAVED_AT = "savedAt"
@@ -116,7 +118,8 @@ object RepoIndexCache {
 
     // ---- RepoModule 编解码 -----------------------------------------------------
 
-    private fun encodeModule(m: RepoModule): JSONObject {
+    // 编解码本身是纯函数（不碰文件 / ksuApp），放开到 internal 供 JVM 单测做往返验证。
+    internal fun encodeModule(m: RepoModule): JSONObject {
         val json = JSONObject()
         json.put("moduleId", m.moduleId)
         json.put("moduleName", m.moduleName)
@@ -142,6 +145,8 @@ object RepoIndexCache {
         json.put("authorGithubUrl", m.authorGithubUrl)
         json.put("repoUrl", m.repoUrl)
         json.put("updateJson", m.updateJson)
+        // null 时 put 会直接移除该键，反序列化按缺省 null 处理（与 zipUrlFallback 同写法）。
+        json.put("iconUrl", m.iconUrl)
         json.put("repoVerified", m.repoVerified)
         json.put("verified", m.verified)
         json.put("repoCheckedAt", m.repoCheckedAt)
@@ -240,7 +245,7 @@ object RepoIndexCache {
         )
     }
 
-    private fun decodeModule(j: JSONObject): RepoModule? {
+    internal fun decodeModule(j: JSONObject): RepoModule? {
         val moduleId = j.optString("moduleId", "").trim()
         val moduleName = j.optString("moduleName", "").trim()
         if (moduleId.isEmpty() && moduleName.isEmpty()) return null
@@ -337,6 +342,7 @@ object RepoIndexCache {
             authorGithubUrl = j.optString("authorGithubUrl", ""),
             repoUrl = j.optString("repoUrl", ""),
             updateJson = j.optString("updateJson", ""),
+            iconUrl = j.optString("iconUrl", "").trim().takeIf { it.isNotEmpty() },
             repoVerified = j.optBoolean("repoVerified", false),
             verified = j.optBoolean("verified", false),
             repoCheckedAt = j.optLong("repoCheckedAt", 0L),

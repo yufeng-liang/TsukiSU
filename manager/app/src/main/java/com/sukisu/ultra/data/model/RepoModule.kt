@@ -178,4 +178,11 @@ data class RepoModule(
     val registry: RegistryModuleInfo? = null,
     /** 索引里记录的模块更新地址（module.prop 的 `updateJson`）；投稿预填源码仓库时作兜底。 */
     val updateJson: String = "",
+    /**
+     * 模块图标地址；null 表示索引没给图标，或给的地址没过门禁被丢弃。
+     *
+     * 解析层（[com.sukisu.ultra.data.repository.RepoIconUrls]）已经把它归一成
+     * 通过 `isAllowedIconUrl` 的 https 绝对地址（同源或白名单主机），列表加载前还会再复核一遍。
+     */
+    val iconUrl: String? = null,
 )

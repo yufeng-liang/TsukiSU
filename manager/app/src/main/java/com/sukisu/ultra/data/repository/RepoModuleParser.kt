@@ -79,18 +79,23 @@ object RepoModuleParser {
         indexUrl: String = "",
     ): List<RepoModule> {
         return when (sniffFormat(body)) {
-            RepoFormat.KERNELSU -> parseKsu(body, sourceId, sourceName)
+            RepoFormat.KERNELSU -> parseKsu(body, sourceId, sourceName, indexUrl)
             RepoFormat.KERNELSU_V1 -> parseKsuV1(body, sourceId, sourceName, indexUrl)
             RepoFormat.MMRL -> parseMmrl(body, sourceId, sourceName, indexUrl)
             null -> throw IllegalArgumentException("Unrecognized repository format")
         }
     }
 
-    fun parseKsu(body: String, sourceId: String = "", sourceName: String = ""): List<RepoModule> {
+    fun parseKsu(
+        body: String,
+        sourceId: String = "",
+        sourceName: String = "",
+        indexUrl: String = "",
+    ): List<RepoModule> {
         val json = JSONArray(body)
         return (0 until json.length()).mapNotNull { idx ->
             val item = json.optJSONObject(idx) ?: return@mapNotNull null
-            parseKsuModule(item, sourceId, sourceName)
+            parseKsuModule(item, sourceId, sourceName, indexUrl)
         }
     }
 
@@ -119,7 +124,7 @@ object RepoModuleParser {
         val baseUrl = registryBaseUrl(indexUrl)
         return (0 until modules.length()).mapNotNull { idx ->
             val item = modules.optJSONObject(idx) ?: return@mapNotNull null
-            parseKsuV1Module(item, sourceId, sourceName, baseUrl)
+            parseKsuV1Module(item, sourceId, sourceName, baseUrl, indexUrl)
         }
     }
 
@@ -133,6 +138,7 @@ object RepoModuleParser {
         sourceId: String,
         sourceName: String,
         baseUrl: String?,
+        indexUrl: String,
     ): RepoModule? {
         val moduleId = optStringSafe(item, "id").trim()
         if (moduleId.isEmpty()) return null
@@ -174,10 +180,16 @@ object RepoModuleParser {
             sourceId = sourceId,
             sourceName = sourceName,
             registry = registry,
+            iconUrl = registryIconUrlOf(item, baseUrl, indexUrl),
         )
     }
 
-    private fun parseKsuModule(item: JSONObject, sourceId: String, sourceName: String): RepoModule? {
+    private fun parseKsuModule(
+        item: JSONObject,
+        sourceId: String,
+        sourceName: String,
+        indexUrl: String,
+    ): RepoModule? {
         val moduleId = optStringSafe(item, "moduleId")
         if (moduleId.isEmpty()) return null
         val moduleName = optStringSafe(item, "moduleName")
@@ -246,6 +258,7 @@ object RepoModuleParser {
             latestAsset = latestAsset,
             sourceId = sourceId,
             sourceName = sourceName,
+            iconUrl = iconUrlOf(item, indexUrl),
         )
     }
 
@@ -364,7 +377,28 @@ object RepoModuleParser {
                 supportUrl = stripTicks(optStringSafe(item, "support")).trim().ifEmpty { null },
                 versions = versions,
             ),
+            iconUrl = iconUrlOf(item, indexUrl),
         )
+    }
+
+    /**
+     * MMRL / 社区索引的图标字段：`iconUrl` 与 `icon` 两种写法都认（前者优先）。
+     * 地址交给 [RepoIconUrls.resolve] 过同源 / 白名单门禁，不合法就按「没给图标」处理，
+     * 不踢掉整条模块。
+     */
+    private fun iconUrlOf(item: JSONObject, indexUrl: String): String? =
+        RepoIconUrls.resolve(optStringSafe(item, "iconUrl"), indexUrl)
+            ?: RepoIconUrls.resolve(optStringSafe(item, "icon"), indexUrl)
+
+    /**
+     * 注册表 v1 条目的图标：常规写法是站点根相对路径 `assets/<hash>.<ext>`；
+     * 少数实现可能直接给绝对地址，按同源 / 白名单口径兜底。
+     */
+    private fun registryIconUrlOf(item: JSONObject, baseUrl: String?, indexUrl: String): String? {
+        val raw = optStringSafe(item, "icon").ifEmpty { optStringSafe(item, "iconUrl") }
+        if (raw.isEmpty()) return null
+        RepoIconUrls.resolveRegistryPath(raw, baseUrl)?.let { return it }
+        return RepoIconUrls.resolve(raw, indexUrl)
     }
 
     /** `sha256:` + 64 位小写十六进制；其它形状（大写、短哈希、别的前缀）一律当没有。 */

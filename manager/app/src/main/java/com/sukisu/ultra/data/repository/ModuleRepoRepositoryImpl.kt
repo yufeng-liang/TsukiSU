@@ -172,7 +172,12 @@ private fun RepoModule.mergedWith(other: RepoModule): RepoModule {
     val alternates = (winner.alternateSourceNames + loser.sourceName + loser.alternateSourceNames)
         .filter { it.isNotEmpty() && it != winner.sourceName }
         .distinct()
-    return winner.copy(alternateSourceNames = alternates)
+    // 图标不是「胜出条目」的排他属性：胜出源没给图标、落败源有时，沿用落败源那张，
+    // 别因为去重合并把同一模块的图标弄丢。
+    return winner.copy(
+        alternateSourceNames = alternates,
+        iconUrl = winner.iconUrl ?: loser.iconUrl,
+    )
 }
 
 /**

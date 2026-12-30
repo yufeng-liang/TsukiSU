@@ -15,6 +15,7 @@ class AggregateModuleSourcesTest {
         name: String = "name:$id",
         versionCode: Long = 0,
         downloadUrl: String? = null,
+        iconUrl: String? = null,
     ) = RepoModule(
         moduleId = id,
         moduleName = name,
@@ -31,6 +32,7 @@ class AggregateModuleSourcesTest {
         latestAsset = downloadUrl?.let { ReleaseAsset(name = "m.zip", downloadUrl = it, size = 0L) },
         sourceId = sourceId,
         sourceName = sourceName,
+        iconUrl = iconUrl,
     )
 
     private val sourceA = RepoSource(id = "a", name = "RepoA", url = "https://a.example.com/json/modules.json")
@@ -264,5 +266,30 @@ class AggregateModuleSourcesTest {
 
         assertEquals(1, result.modules.size)
         assertEquals("x", result.modules.single().moduleId)
+    }
+
+    @Test
+    fun `merged module keeps the loser's icon when the winner has none`() {
+        val outcomes = listOf(
+            // RepoA 可下载，胜出；但它没给图标，RepoB 给了。
+            Result.success(listOf(module("dup", "a", "RepoA", downloadUrl = "https://a.example.com/m.zip"))),
+            Result.success(listOf(module("dup", "b", "RepoB", iconUrl = "https://b.example.com/icon.png"))),
+        )
+        val result = aggregateModuleSources(listOf(sourceA, sourceB), outcomes)
+        assertEquals("a", result.modules.single().sourceId)
+        assertEquals("https://b.example.com/icon.png", result.modules.single().iconUrl)
+        assertEquals(listOf("RepoB"), result.modules.single().alternateSourceNames)
+    }
+
+    @Test
+    fun `merged module prefers the winner's icon when both have one`() {
+        val outcomes = listOf(
+            Result.success(
+                listOf(module("dup", "a", "RepoA", downloadUrl = "https://a.example.com/m.zip", iconUrl = "https://a.example.com/icon.png"))
+            ),
+            Result.success(listOf(module("dup", "b", "RepoB", iconUrl = "https://b.example.com/icon.png"))),
+        )
+        val result = aggregateModuleSources(listOf(sourceA, sourceB), outcomes)
+        assertEquals("https://a.example.com/icon.png", result.modules.single().iconUrl)
     }
 }
