@@ -1239,7 +1239,8 @@ private fun HelpActionButtonMiuix(
     ) {
         MiuixHelpText(
             text = text,
-            color = if (primary) colorScheme.onSecondaryContainer else colorScheme.onSurface,
+            // 「去设置」是主操作，文字用主题主色而不是低对比的 onSecondaryContainer 灰字。
+            color = if (primary) colorScheme.primary else colorScheme.onSurface,
             style = MiuixTheme.textStyles.body2.copy(
                 fontWeight = if (primary) FontWeight.Bold else FontWeight.Normal,
             ),
@@ -1784,7 +1785,11 @@ private fun AskAiCardMaterial(active: Boolean, onAsk: () -> Unit) {
                 Text(
                     text = stringResource(R.string.app_help_ask_ai_title),
                     color = MaterialTheme.colorScheme.onBackground,
-                    style = MaterialTheme.typography.titleMedium,
+                    // 顶部 AI 卡片标题/副标题字号各比默认 titleMedium / bodySmall 大 1sp。
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = 17.sp,
+                        lineHeight = 25.sp,
+                    ),
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1793,7 +1798,10 @@ private fun AskAiCardMaterial(active: Boolean, onAsk: () -> Unit) {
                 Text(
                     text = stringResource(R.string.app_help_ask_ai_subtitle),
                     color = MaterialTheme.colorScheme.onBackground,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 17.sp,
+                    ),
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = logoBlendModifier,
