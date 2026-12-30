@@ -3586,7 +3586,7 @@
     <string name="app_help_title">应用使用帮助</string>
     <string name="app_help_summary">使用指南、术语解释与设置速查，不懂还能直接问 AI。</string>
     <string name="app_help_ask_ai_title">问问 AI 助手</string>
-    <string name="app_help_ask_ai_subtitle">某个设置在哪？名词是什么意思？直接问它就好</string>
+    <string name="app_help_ask_ai_subtitle">某个设置在哪？术语是什么意思？直接问它就好</string>
     <string name="app_help_ask_ai_generic">给我介绍一下这个管理器 App 怎么用，常用功能在哪里。</string>
     <string name="app_help_ask_ai_entry">“%1$s”是什么意思？我该怎么设置它？</string>
     <string name="app_help_cat_start">新手上路</string>
@@ -3603,7 +3603,7 @@
     <string name="app_help_collapse">收起</string>
     <string name="app_help_related">相关条目</string>
     <string name="app_help_search_hint">搜索帮助内容</string>
-    <string name="app_help_search_scope_hint">可以搜索功能名称、设置路径、界面名词和常见问题，输入关键词后显示结果。</string>
+    <string name="app_help_search_scope_hint">可以搜索功能名称、设置路径、界面术语和常见问题，输入关键词后显示结果。</string>
     <string name="app_help_search_scope_title">可以搜索什么</string>
     <string name="app_help_search_scope_section">可搜索范围</string>
     <string name="app_help_search_scope_count">%1$d 条帮助</string>

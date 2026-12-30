@@ -63,7 +63,7 @@
     ]
    },
    "body": {
-    "zh": "设置页分几块：最上面是外观与语言（界面风格、语言、主题与外观、备份与恢复）；下面有「模块与扩展」「Root 与安全」「诊断与帮助」三个入口，点进去是各自独立的设置页；最下方是「关于」入口，自动更新选项在关于页内。设置页顶栏的搜索按钮能跨页查找设置项，不必一格一格翻。",
+    "zh": "设置页分几块：最上面是外观与语言（界面风格、语言、主题与外观、备份与恢复）；下面有「模块上传」「模块与扩展」「Root 与安全」「诊断与帮助」四个入口，点进去是各自独立的设置页；最下方是「关于」入口，自动更新选项在关于页内。设置页顶栏的搜索按钮能跨页查找设置项，不必一格一格翻。",
     "en": "Settings is split into blocks: the top holds appearance and language (UI style, language, theme and appearance, backup and restore); below are entry rows for Modules & extensions, Root & security and Diagnostics & help, each opening its own page; the About entry sits at the bottom, and update options live on the About page. The search button in the top bar finds settings across pages."
    },
    "path": {
@@ -1817,7 +1817,7 @@
     ]
    },
    "body": {
-    "zh": "首页 AI 助手卡片进入聊天页：可对话、解释名词、查设置入口、查看管理器环境，并按「权限控制」里开启的访问范围开关、超级用户控制与写入权限调用主题、拓展、模块、超级用户等本机工具。支持聊天内刷写模块：从本地文件、系统文件选择器、直链或模块源（模块商店）发起，解析或预检后弹确认卡；进度卡显示阶段/进度、日志尾部与音量键提示，点开日志浮层能看完整输出并重启、软重启或卸载残留。写入、刷写等会改动设备的操作默认要先确认（模块刷写强制确认，不能关闭），只读查询直接返回。回答底部显示可折叠的参考引用区域，帮助引用可点开对应条目或跳转页面；会话可新建、切换、删除，回答可分享导出为图片或 Markdown。",
+    "zh": "首页 AI 助手卡片进入聊天页：可对话、解释术语、查设置入口、查看管理器环境，并按「权限控制」里开启的访问范围开关、超级用户控制与写入权限调用主题、拓展、模块、超级用户等本机工具。支持聊天内刷写模块：从本地文件、系统文件选择器、直链或模块源（模块商店）发起，解析或预检后弹确认卡；进度卡显示阶段/进度、日志尾部与音量键提示，点开日志浮层能看完整输出并重启、软重启或卸载残留。写入、刷写等会改动设备的操作默认要先确认（模块刷写强制确认，不能关闭），只读查询直接返回。回答底部显示可折叠的参考引用区域，帮助引用可点开对应条目或跳转页面；会话可新建、切换、删除，回答可分享导出为图片或 Markdown。",
     "en": "The Home AI card opens chat: talk, explain terms, find settings, inspect the manager environment, and use local tools for theme, extensions, modules and superuser only within the access scopes, superuser controls and write permissions enabled under Permission controls. It can also flash a module in chat from a local file, system picker, direct link or module source (store); it resolves or pre-checks the package and shows a confirmation card, the progress card shows stage/progress, a log tail and volume-key prompts, and the log sheet shows full output with reboot, soft reboot or cleanup of leftovers. Writes/flashes and other device-changing actions ask for confirmation by default (module flashing always requires it and cannot be turned off); read-only queries return directly. Replies show a collapsible citations area at the bottom: help citations open the entry or jump to its page. Sessions can be created, switched and deleted, and answers can be shared/exported as images or Markdown."
    },
    "path": {
@@ -2071,7 +2071,6 @@
      "更新",
      "源码",
      "反馈",
-     "贡献者",
      "检查更新",
      "about",
      "version"
@@ -2080,13 +2079,12 @@
      "about",
      "version",
      "changelog",
-     "source",
-     "contributors"
+     "source"
     ]
    },
    "body": {
-    "zh": "关于页显示版本号与构建时间，提供检查更新、检查模块更新开关，以及源码链接、问题反馈、模块投稿站链接和贡献者墙。更新后不保留安装包的开关也在本页。需要核对版本、反馈问题或查看项目来源时从这里进入。",
-    "en": "The About page shows version and build time, check-update and module-update toggles, source code and feedback links, the module upload site, and a contributor wall. The keep-update-installer toggle also lives here. Use it to verify version, report issues or see project sources."
+    "zh": "关于页显示版本号与构建时间，提供「检查更新」「检查模块更新」「更新后不保留安装包」开关，以及源码、问题反馈和模块投稿站链接。需要核对版本、反馈问题或查看项目来源时从这里进入。",
+    "en": "The About page shows the version and build time, offers Check for updates, Check for module updates and Don't keep the installer after updating switches, and links to the source code, issue feedback and the module upload site. Use it to verify the version, report issues or find project sources."
    },
    "path": {
     "zh": "设置一级页 → 关于",
