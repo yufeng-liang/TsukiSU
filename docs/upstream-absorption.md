@@ -4,18 +4,34 @@
 
 这份文档用来记录本 fork 已经从哪些上游提交吸收过内容，以及下一次继续吸收时的起点。它不是整包合并记录：本 fork 保留 `com.sukisu.ultra` 包名、自有管理器功能和界面实现，上游改动按需移植并做适配。
 
+上游分两条线：
+
+- **直接上游 SukiSU**：`shirkneko/SukiSU` 与 `SukiSU-Nova/SukiSU-Nova`，包含已经适配过的 kernel、ksud 和 manager 功能。
+- **上上游 KernelSU**：`tiann/KernelSU`，主要是 kernel 与 ksud 核心改动；SukiSU 通常会先带入这些修复，因此直接从 KernelSU 吸收前要先确认 SukiSU 是否已有对应适配版本。
+
+可执行工作流见 [`.agents/skills/upstream-absorption/SKILL.md`](../.agents/skills/upstream-absorption/SKILL.md)。
+
 ## 当前上游记录点
 
 | 上游 | 远端 / 分支 | 最近核对提交 | 提交日期 | 说明 |
 | --- | --- | --- | --- | --- |
 | SukiSU | `upstream/main` (`shirkneko/SukiSU`) | `4af427006` | 2026-12-13 | `ksud, manager, ci: build android17-6.18 LKM per KMI generation (#4079)` |
 | SukiSU Nova | `upstream-nova/main` (`SukiSU-Nova/SukiSU-Nova`) | `4d2be9208` | 2026-12-19 | 当前是浅克隆快照，单条提交，后续需要补全历史后再 diff |
+| KernelSU（上上游） | `kernelsu/main` (`tiann/KernelSU`) | 尚未登记 | — | 首次直接从 KernelSU 吸收时添加远端并登记；经 SukiSU 带入的修复记在 SukiSU 条目下 |
 
 下次继续时先执行：
 
-```bash
-git fetch upstream upstream-nova
+```powershell
+git fetch upstream
+git fetch upstream-nova
 git log --oneline 4af427006..upstream/main
+```
+
+需要直接从 KernelSU 吸收时：
+
+```powershell
+git remote add kernelsu https://github.com/tiann/KernelSU.git
+git fetch kernelsu
 ```
 
 `upstream/main` 里 `4af427006` 之后若有新提交，就从这里开始筛选；同时确认 `upstream-nova/main` 是否已经拉取了完整历史。
@@ -50,7 +66,8 @@ git log --oneline 4af427006..upstream/main
 
 ## 下次吸收时的做法
 
-1. 更新上面两个上游远端，记录新的 `upstream/main` / `upstream-nova/main` 提交号。
+1. 先判断这次吸收的是直接上游 SukiSU，还是上上游 KernelSU；更新对应远端，记录新的 `upstream/main`、`upstream-nova/main` 或 `kernelsu/main` 提交号。
 2. 用 `git log <上次记录点>..<新上游>` 列出候选提交，按“功能移植 / 本地已有等价实现 / 不适用”三类登记。
-3. 移植时保持双主题和本 fork 现有功能，不覆盖自研页面与包名。
-4. 完成后把新增的本地提交号、上游提交号、验证结果补进本文档，并更新“当前上游记录点”。
+3. 从 KernelSU 吸收时，先检查 SukiSU 是否已带入同一修复或后续兼容补丁；已带入的就记“经 SukiSU 吸收”，不重复移植。
+4. 移植时保持双主题和本 fork 现有功能，不覆盖自研页面与包名。
+5. 完成后把新增的本地提交号、上游提交号、来源、验证结果补进本文档，并更新“当前上游记录点”。
