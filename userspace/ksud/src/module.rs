@@ -1318,13 +1318,11 @@ fn list_module(path: &str) -> Vec<HashMap<String, String>> {
                 crate::builtin_zygisk::short_version(&version),
             );
         }
-        let zygisk_running = if is_provider && !suppressed_by_builtin {
-            module_prop_map
+        let zygisk_running = is_provider
+            && !suppressed_by_builtin
+            && module_prop_map
                 .get("id")
-                .is_some_and(|id| crate::builtin_zygisk::is_provider_running(id))
-        } else {
-            false
-        };
+                .is_some_and(|id| crate::builtin_zygisk::is_provider_running(id));
         let need_mount = path.join("system").exists() && !path.join("skip_mount").exists();
 
         module_prop_map.insert("enabled".to_owned(), enabled.to_string());
