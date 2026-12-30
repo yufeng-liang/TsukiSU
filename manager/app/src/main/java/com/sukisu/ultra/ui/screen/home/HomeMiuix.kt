@@ -178,21 +178,25 @@ fun HomePagerMiuix(
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 item(key = "status") {
-                    Box(modifier = Modifier.padding(top = 12.dp)) {
-                        StatusCard(
-                            state = state,
-                            actions = actions,
-                        )
-                    }
-                }
-                // 发现新版与下载/校验/安装共用一个卡片槽位：同一高度、同一位置，
-                // 状态切换时不会让下方内容上下跳动；进度存在时优先展示进度卡。
-                if (state.updateProgress != null || state.showUpdateCard) {
-                    item(key = "updateCard") {
-                        if (state.updateProgress != null) {
-                            UpdateProgressCard(state = state)
-                        } else {
-                            UpdateCard(state = state, actions = actions)
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(modifier = Modifier.padding(top = 12.dp)) {
+                            StatusCard(
+                                state = state,
+                                actions = actions,
+                            )
+                        }
+                        // 发现新版与下载/校验/安装共用一个卡片槽位：同一高度、同一位置，
+                        // 状态切换时不会让下方内容上下跳动；进度存在时优先展示进度卡。
+                        // 与状态卡放在同一 item 内，才能用 RevealAnimatedVisibility 展开/收起，
+                        // 同时避免隐藏时 LazyColumn 的 spacedBy 多留一条空白间距。
+                        RevealAnimatedVisibility(
+                            visible = state.updateProgress != null || state.showUpdateCard,
+                        ) {
+                            if (state.updateProgress != null) {
+                                UpdateProgressCard(state = state)
+                            } else {
+                                UpdateCard(state = state, actions = actions)
+                            }
                         }
                     }
                 }
@@ -330,7 +334,8 @@ private fun UpdateCard(
     ) {
         Row(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = HomeUpdateCardHeight)
                 .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -483,7 +488,8 @@ private fun UpdateProgressCard(state: HomeUiState) {
     ) {
         Box(
             modifier = Modifier
-                .fillMaxSize()
+                .fillMaxWidth()
+                .heightIn(min = HomeUpdateCardHeight)
                 .drawBehind {
                     val fraction = animatedFraction.coerceIn(0f, 1f)
                     val fillWidth = size.width * fraction
@@ -510,6 +516,7 @@ private fun UpdateProgressCard(state: HomeUiState) {
                         }
                     }
                 },
+            propagateMinConstraints = true,
         ) {
             Column(
                 modifier = Modifier
