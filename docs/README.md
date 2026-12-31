@@ -15,11 +15,10 @@ A kernel-based root solution for Android, evolved from [`tiann/KernelSU`](https:
 1. Kernel-based `su` and permission management.
 2. [App Profile](https://sukisu.org/guide/app-profile): keep root access in a cage.
 3. KPM support.
-4. Built-in Zygisk (NyaZygisk) — no separate Zygisk module needed; running status is shown right on the home screen.
-5. Theme Store: browse, install and submit themes, with multi-source mirrors, author authorization and review.
-6. Kernel Extension Center: CPU/vvar spoofing, AVC log spoofing, version spoofing, SUSFS and mount view hiding — all in one place.
-7. Built-in SUSFS management tools with one-tap root hiding configuration.
-8. Dual UI: Miuix / Material 3 Expressive; supports Miuix splash screen, module banners and sorting, temporary root grant, and kernel-free preview.
+4. Theme Store: browse, install and submit themes, with multi-source mirrors, author authorization and review.
+5. Kernel Extension Center: CPU/vvar spoofing, AVC log spoofing, version spoofing, SUSFS and mount view hiding — all in one place.
+6. Built-in SUSFS management tools with one-tap root hiding configuration.
+7. Dual UI: Miuix / Material 3 Expressive; supports Miuix splash screen, module banners and sorting, temporary root grant, and kernel-free preview.
 
 ## Compatibility
 
@@ -98,7 +97,6 @@ To translate SukiSU Nova into your language, or improve existing translations, p
 - [/xxksu](https://github.com/backslashxx/KernelSU): reference for kernel compatibility support
 - [susfs](https://gitlab.com/simonpunk/susfs4ksu): KernelSU addon with hiding kernel patches and userspace modules
 - [KernelPatch](https://github.com/bmax121/KernelPatch): KernelPatch is a key part of the kernel module implementation in APatch
-- NyaZygisk: built-in Zygisk implementation
 
 PRs are welcome; for translations please go to [Weblate](https://hosted.weblate.org/projects/sukisu-ultra/); for issue reports please open an [Issue](https://github.com/SukiSU-Nova/SukiSU-Nova/issues).
 

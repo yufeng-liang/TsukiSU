@@ -115,7 +115,7 @@ TsukiSU 的内核与 ksud 跟随上游 SukiSU-Nova 同步更新，这些基础�
 - 基于内核的 `su` 与超级用户权限管理
 - App Profile：把 root 权限关进笼子里
 - KPM 内核模块支持（基于 KernelPatch，需 `CONFIG_KPM=y`）
-- 内置 Zygisk 实现与状态展示、主题商店、内核扩展中心（CPU / vvar / AVC 日志 / 版本伪装、SUSFS、挂载视图隐藏）
+- Zygisk 提供者状态展示、主题商店、内核扩展中心（CPU / vvar / AVC 日志 / 版本伪装、SUSFS、挂载视图隐藏）
 - SUSFS 管理工具、模块 WebUI、脚本运行、App Profile 模板与模板编辑器等
 
 更底层的说明与内核集成方法，请参考[上游网站文档](https://sukisu.org/zh/guide/how-to-integrate)。
@@ -145,7 +145,7 @@ TsukiSU 的内核与 ksud 跟随上游 SukiSU-Nova 同步更新，这些基础�
 
 ## 🛠️ 构建
 
-- 发布包由 GitHub Actions 自动构建：`build-manager.yml`（管理器与单测）、`build-lkm.yml` / `ddk-lkm.yml`（各 KMI 的 LKM）、`ksud.yml`、`ksuinit.yml`、`builtzygisk.yml`、`release.yml` 等。
+- 发布包由 GitHub Actions 自动构建：`build-manager.yml`（管理器与单测）、`build-lkm.yml` / `ddk-lkm.yml`（各 KMI 的 LKM）、`ksud.yml`、`ksuinit.yml`、`release.yml` 等。
 - 管理器包名的唯一真源是 [`manager-package.properties`](manager-package.properties)，内核编译期宏、ksud 常量与 Gradle `applicationId` 都从这里取值，CI 会校验三处一致。
 - 本地编译管理器需要 JDK 21 与 Android SDK Platform 37.2，在 `manager/` 下执行 `./gradlew :app:assembleDebug`。
 
@@ -190,7 +190,6 @@ TsukiSU 所有功能永久免费，不打赏也能用全部功能。如果它确
 - [SukiSU-Nova](https://github.com/SukiSU-Nova/SukiSU-Nova)：本仓库的直接上游
 - [KernelPatch](https://github.com/bmax121/KernelPatch)：KPM 内核模块实现的基础
 - [susfs](https://gitlab.com/simonpunk/susfs4ksu)：隐藏内核补丁与用户空间配套
-- [BuiltZygisk](https://github.com/SukiSU-Nova/BuiltZygisk)：内置 Zygisk 实现
 - [Miuix](https://github.com/YuKongA/miuix)：HyperOS 风格组件库
 - 以及所有在酷安与社区里分享模块、反馈问题的玩机同好
 

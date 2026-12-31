@@ -19,6 +19,10 @@ on:
 env:
   RUSTFLAGS: '-Dwarnings'
 
+concurrency:
+  group: clippy-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   clippy:
     runs-on: ubuntu-latest

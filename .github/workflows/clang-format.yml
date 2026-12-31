@@ -9,6 +9,7 @@ on:
       - '.github/workflows/clang-format.yml'
       - 'kernel/**/*.c'
       - 'kernel/**/*.h'
+      - 'kernel/.clang-format'
   pull_request:
     branches:
       - 'main'
@@ -22,16 +23,17 @@ on:
 permissions:
   checks: write
 
+concurrency:
+  group: clang-format-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   format:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
 
-      - name: check
-        working-directory: kernel
-        run: make format
-
+      # 只做检查，不能先 make format 原地改写文件——那样后面的 check-format 永远通过。
       - name: check
         working-directory: kernel
         run: make check-format

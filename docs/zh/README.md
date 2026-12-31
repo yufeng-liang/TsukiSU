@@ -15,11 +15,10 @@
 1. 基于内核的 `su` 和权限管理。
 2. [App Profile](https://sukisu.org/zh/guide/app-profile)：把 Root 权限关进笼子里。
 3. KPM 支持。
-4. 内置 Zygisk（NyaZygisk），无需另装 Zygisk 模块，首页直接显示运行状态。
-5. 主题商店：浏览、安装、投稿主题，支持多来源镜像、作者授权与审核。
-6. 内核扩展中心：CPU/vvar 伪装、AVC 日志伪装、版本伪装、SUSFS 与挂载视图隐藏，集中在一个入口。
-7. 内置 SUSFS 管理工具，支持一键配置 Root 隐藏。
-8. Miuix / Material 3 Expressive 双界面；支持 Miuix 开屏、模块横幅与排序、临时 Root 授权与无内核预览。
+4. 主题商店：浏览、安装、投稿主题，支持多来源镜像、作者授权与审核。
+5. 内核扩展中心：CPU/vvar 伪装、AVC 日志伪装、版本伪装、SUSFS 与挂载视图隐藏，集中在一个入口。
+6. 内置 SUSFS 管理工具，支持一键配置 Root 隐藏。
+7. Miuix / Material 3 Expressive 双界面；支持 Miuix 开屏、模块横幅与排序、临时 Root 授权与无内核预览。
 
 ## 兼容状态
 
@@ -98,7 +97,6 @@
 - [/xxksu](https://github.com/backslashxx/KernelSU) 内核兼容性支持参考
 - [susfs](https://gitlab.com/simonpunk/susfs4ksu)：隐藏内核补丁以及用户空间模组的 KernelSU 附件
 - [KernelPatch](https://github.com/bmax121/KernelPatch)：KernelPatch 是内核模块 APatch 实现的关键部分
-- NyaZygisk：内置 Zygisk 实现
 
 欢迎提交 PR；翻译请前往 [Weblate](https://hosted.weblate.org/projects/sukisu-ultra/)；问题反馈请开 [Issue](https://github.com/SukiSU-Nova/SukiSU-Nova/issues)。
 

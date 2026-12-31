@@ -33,14 +33,6 @@ fn request_fastbootd_reboot() -> bool {
     true
 }
 
-/// Run a built-in Zygisk boot step. A failure is logged, never propagated: a broken
-/// built-in Zygisk must not abort the module stage.
-fn builtin_zygisk_step(step: &str, action: impl FnOnce() -> Result<()>) {
-    if let Err(e) = action() {
-        warn!("built-in Zygisk {step} failed: {e}");
-    }
-}
-
 pub fn on_post_fs_data() -> Result<()> {
     if let Err(e) = ksucalls::ensure_uapi_version_matched() {
         error!("{e:#}, skip on_post_fs_data");
@@ -128,10 +120,6 @@ pub fn on_post_fs_data() -> Result<()> {
         warn!("load sepolicy.rule failed");
     }
 
-    if let Err(e) = crate::builtin_zygisk::apply_sepolicy() {
-        warn!("apply builtin zygisk sepolicy failed: {e}");
-    }
-
     if let Err(e) = crate::profile::apply_sepolies() {
         warn!("apply root profile sepolicy failed: {e}");
     }
@@ -160,12 +148,8 @@ pub fn on_post_fs_data() -> Result<()> {
     // Load loose kernel modules owned by `ksud kmod` before module scripts run.
     crate::kmod::boot_load(crate::kmod::BootStage::PostFsData);
 
-    // A disabled built-in kept its files for the rest of the session so a running
-    // monitor was not disturbed; this boot is where they go.
-    builtin_zygisk_step("cleanup", crate::builtin_zygisk::cleanup_disabled);
-
-    // bootstrap built-in zygisk before module post-fs-data
-    builtin_zygisk_step("bootstrap", crate::builtin_zygisk::bootstrap);
+    // Drop the flag and staging directory left behind by the removed built-in Zygisk.
+    crate::zygisk::cleanup_legacy_builtin();
 
     // execute metamodule post-fs-data script first (priority)
     if let Err(e) = metamodule::exec_stage_script("post-fs-data", wait) {
@@ -260,10 +244,6 @@ pub fn on_services() {
     }
 
     info!("on_services triggered!");
-    // Make sure the monitor survived post-fs-data, but do not talk to it: the zygote is
-    // being started right now, and a `ctl rearm` would race the fork injection it is
-    // already performing. The late attach belongs to boot completed.
-    builtin_zygisk_step("monitor", crate::builtin_zygisk::ensure_monitor);
     crate::kmod::boot_load(crate::kmod::BootStage::Service);
     #[cfg(target_arch = "aarch64")]
     if let Err(e) = kpm::boot_load_stage(crate::kpm::KpmBootStage::Service) {
@@ -280,11 +260,6 @@ pub fn on_boot_completed() {
 
     ksucalls::report_boot_complete();
     info!("on_boot_completed triggered!");
-
-    // Safety net for a full boot: if the post-fs-data monitor never armed, start one
-    // and attach the zygote/system_server that are already running. Idempotent when
-    // the early boot already injected them.
-    builtin_zygisk_step("arm", crate::builtin_zygisk::ensure_armed);
 
     crate::preinit::on_boot_completed();
 

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       reuse_ksud:
-        description: '跳过 LKM / ksuinit / BuiltZygisk / ksud 重编，直接复用最近一次成功运行的 ksud 产物'
+        description: '跳过 LKM / ksuinit / ksud 重编，直接复用最近一次成功运行的 ksud 产物'
         required: false
         type: boolean
         default: false
@@ -20,9 +20,7 @@ on:
       - '.github/workflows/build-lkm.yml'
       - '.github/workflows/ddk-lkm.yml'
       - '.github/workflows/ksud.yml'
-      - '.github/workflows/ksud-extra.yml'
       - '.github/workflows/ksuinit.yml'
-      - '.github/workflows/builtzygisk.yml'
       - '.github/scripts/setup-rust-build.sh'
       - '.github/riscv64-cargo.toml'
       - 'repack_apk.py'
@@ -32,7 +30,6 @@ on:
       - 'manager/**'
       - 'kernel/**'
       - 'userspace/**'
-      - 'external/BuiltZygisk/**'
       - 'Cargo.lock'
       - 'Cargo.toml'
 
@@ -43,9 +40,7 @@ on:
       - '.github/workflows/build-lkm.yml'
       - '.github/workflows/ddk-lkm.yml'
       - '.github/workflows/ksud.yml'
-      - '.github/workflows/ksud-extra.yml'
       - '.github/workflows/ksuinit.yml'
-      - '.github/workflows/builtzygisk.yml'
       - '.github/scripts/setup-rust-build.sh'
       - '.github/riscv64-cargo.toml'
       - 'repack_apk.py'
@@ -55,7 +50,6 @@ on:
       - 'manager/**'
       - 'kernel/**'
       - 'userspace/**'
-      - 'external/BuiltZygisk/**'
       - 'Cargo.lock'
       - 'Cargo.toml'
 
@@ -67,12 +61,18 @@ on:
         default: false
         type: boolean
 
+# 同一 ref 只跑一条流水线：新推送排队等待而不是与旧 run 并行抢占 runner；
+# 不取消进行中的 run，避免打断 publish-manager-ci 删建 release 的窗口。
+concurrency:
+  group: build-manager-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
 
   # ------------------------------------------------------------
-  # 判断这次改动要不要重编 ksud 及其依赖链
+  # 判断这次改动要不要重编 ksud 及其依赖链，并算出统一的版本号 / LKM 指纹。
   #
-  # ksud 里打包了 LKM、ksuinit、BuiltZygisk 的产物，所以只要它们没变，
+  # ksud 里打包了 LKM、ksuinit 的产物，所以只要它们没变，
   # 单纯改 manager/（UI、字符串、资源）就没必要把整条链再编一遍——
   # 直接复用最近一次成功运行的 ksud，能把约 20 分钟的流水线压到 10 分钟左右。
   # ------------------------------------------------------------
@@ -83,12 +83,35 @@ jobs:
     outputs:
       full: ${{ steps.calc.outputs.full }}
       reason: ${{ steps.calc.outputs.reason }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      lkm_rev: ${{ steps.version.outputs.lkm_rev }}
 
     steps:
       - name: Checkout
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
+
+      - name: Calculate version code
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          # 必须与 manager/build.gradle.kts 的 getVersionCode() 同源同式：两边都数
+          # 当前被构建的 ref（HEAD）。不要数 origin/main——本仓库发版在
+          # custom-repo-backup 分支上，main 会少掉一批提交，于是 kernel 的
+          # KSU_VERSION 小于 APK 的 versionCode，首页「有可用更新」点多少次都消不掉。
+          COMMIT_COUNT=$(git rev-list --count HEAD)
+          VERSION_CODE=$((40000 + COMMIT_COUNT - 2815))
+          # LKM 指纹：kernel/ 子树的 tree hash。只在内核目录内容变化时才变，
+          # 纯管理器/文档改动保持不动。内核与管理器都注入同一个值，首页据此判断
+          # 「这次升级是否真的带来了新 .ko」，避免改个 UI 也催用户刷内核。
+          LKM_REV=$(git rev-parse --short=8 HEAD:kernel)
+          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
+          echo "commit_count=$COMMIT_COUNT" >> "$GITHUB_OUTPUT"
+          echo "lkm_rev=$LKM_REV" >> "$GITHUB_OUTPUT"
+          echo "KernelSU version code: $VERSION_CODE (HEAD commits: $COMMIT_COUNT)"
+          echo "LKM fingerprint: $LKM_REV (HEAD:kernel)"
 
       - name: Decide whether the ksud chain must rebuild
         id: calc
@@ -123,9 +146,11 @@ jobs:
           fi
           full=false
           reason="只改动 manager/ 等管理层文件，复用上次 ksud 产物"
+          # 只列真正影响 ksud / LKM 产物内容的路径；改 clippy、rustfmt、manager-guards
+          # 这类无关工作流不应触发整条重编链。与下面 reuse-ksud 的 chain_hash 保持同步。
           for f in $(git diff --name-only "$BEFORE" "$HEAD_SHA"); do
             case "$f" in
-              kernel/*|userspace/*|external/BuiltZygisk/*|Cargo.toml|Cargo.lock|.github/scripts/*|.github/workflows/*|manager-package.properties)
+              kernel/*|userspace/*|Cargo.toml|Cargo.lock|manager-package.properties|.github/scripts/setup-rust-build.sh|.github/riscv64-cargo.toml|.github/workflows/build-manager.yml|.github/workflows/build-lkm.yml|.github/workflows/ddk-lkm.yml|.github/workflows/ksud.yml|.github/workflows/ksuinit.yml)
                 full=true
                 reason="改动涉及 $f，需要重编 ksud 及其依赖"
                 break
@@ -137,14 +162,17 @@ jobs:
 
       - name: Summary
         run: |
+          echo "版本号：${{ steps.version.outputs.version_code }}，LKM 指纹：${{ steps.version.outputs.lkm_rev }}"
           echo "需要全量构建：${{ steps.calc.outputs.full }}"
           echo "原因：${{ steps.calc.outputs.reason }}"
 
   generate-key:
+    needs: [classify]
     runs-on: ubuntu-latest
 
     env:
       HAS_KEYSTORE: ${{ secrets.KEYSTORE != '' }}
+      FULL_BUILD: ${{ needs.classify.outputs.full }}
 
     outputs:
       expected_size: ${{ steps.extract.outputs.expected_size || steps.extract-secret.outputs.expected_size }}
@@ -200,7 +228,7 @@ jobs:
           echo "Certificate hash: $HASH"
 
       - name: Extract certificate hash from secret keystore
-        if: github.event_name != 'pull_request' && env.HAS_KEYSTORE == 'true'
+        if: github.event_name != 'pull_request' && env.HAS_KEYSTORE == 'true' && env.FULL_BUILD == 'true'
         id: extract-secret
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE }}
@@ -221,40 +249,6 @@ jobs:
           echo "Certificate size: $SIZE_HEX ($SIZE_DEC bytes)"
           echo "Certificate hash: $HASH"
 
-
-  determine-version:
-    runs-on: ubuntu-latest
-
-    outputs:
-      version_code: ${{ steps.version.outputs.version_code }}
-      lkm_rev: ${{ steps.version.outputs.lkm_rev }}
-
-    steps:
-      - name: Checkout source code
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
-
-      - name: Calculate version code
-        id: version
-        shell: bash
-        run: |
-          set -euo pipefail
-          # 必须与 manager/build.gradle.kts 的 getVersionCode() 同源同式：两边都数
-          # 当前被构建的 ref（HEAD）。不要数 origin/main——本仓库发版在
-          # custom-repo-backup 分支上，main 会少掉一批提交，于是 kernel 的
-          # KSU_VERSION 小于 APK 的 versionCode，首页「有可用更新」点多少次都消不掉。
-          COMMIT_COUNT=$(git rev-list --count HEAD)
-          VERSION_CODE=$((40000 + COMMIT_COUNT - 2815))
-          # LKM 指纹：kernel/ 子树的 tree hash。只在内核目录内容变化时才变，
-          # 纯管理器/文档改动保持不动。内核与管理器都注入同一个值，首页据此判断
-          # 「这次升级是否真的带来了新 .ko」，避免改个 UI 也催用户刷内核。
-          LKM_REV=$(git rev-parse --short=8 HEAD:kernel)
-          echo "version_code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
-          echo "commit_count=$COMMIT_COUNT" >> "$GITHUB_OUTPUT"
-          echo "lkm_rev=$LKM_REV" >> "$GITHUB_OUTPUT"
-          echo "KernelSU version code: $VERSION_CODE (HEAD commits: $COMMIT_COUNT)"
-          echo "LKM fingerprint: $LKM_REV (HEAD:kernel)"
 
   # ------------------------------------------------------------
   # 包名一致性闸门（必须在任何编译之前跑）
@@ -301,7 +295,7 @@ jobs:
         run: python3 scripts/check_manager_package.py --gradle
 
   build-lkm:
-    needs: [generate-key, determine-version, verify-package-name, classify]
+    needs: [generate-key, verify-package-name, classify]
     if: needs.classify.outputs.full == 'true'
     uses: ./.github/workflows/build-lkm.yml
     with:
@@ -313,8 +307,8 @@ jobs:
       # so the forked APK is accepted as a manager too.
       expected_size2: ${{ needs.generate-key.outputs.expected_size || '' }}
       expected_hash2: ${{ needs.generate-key.outputs.expected_hash || '' }}
-      version_code: ${{ needs.determine-version.outputs.version_code }}
-      lkm_rev: ${{ needs.determine-version.outputs.lkm_rev }}
+      version_code: ${{ needs.classify.outputs.version_code }}
+      lkm_rev: ${{ needs.classify.outputs.lkm_rev }}
       release_build: ${{ inputs.release_build || github.ref_type == 'tag' }}
     secrets: inherit
 
@@ -323,16 +317,8 @@ jobs:
     if: needs.classify.outputs.full == 'true'
     uses: ./.github/workflows/ksuinit.yml
 
-  # 内置 Zygisk 的运行时 payload（zygiskd / zygisk-ptrace / libzygisk.so /
-  # libzygisk32.so / zygisk-sepolicy.rule / zygisk-module.prop），由 external/BuiltZygisk
-  # 子模块编译，产物 builtzygisk-<arch> 被下面的 build-ksud 下载后放进 bin/<arch>。
-  build-builtzygisk:
-    needs: [classify]
-    if: needs.classify.outputs.full == 'true'
-    uses: ./.github/workflows/builtzygisk.yml
-
   build-ksud:
-    needs: [build-lkm, build-ksuinit, build-builtzygisk, determine-version, classify]
+    needs: [build-lkm, build-ksuinit, classify]
     if: needs.classify.outputs.full == 'true'
 
     strategy:
@@ -347,8 +333,7 @@ jobs:
       target: ${{ matrix.target }}
       pack_lkm: true
       pack_ksuinit: true
-      pack_builtzygisk: true
-      version_code: ${{ needs.determine-version.outputs.version_code }}
+      version_code: ${{ needs.classify.outputs.version_code }}
 
   # ------------------------------------------------------------
   # 复用最近一次成功运行里的 ksud 产物
@@ -388,9 +373,11 @@ jobs:
           # 只有这些子树与当前 HEAD 完全一致，复用那次运行编出的 ksud 才安全。
           chain_hash() {
             local sha="$1" p v h=""
-            for p in kernel userspace external/BuiltZygisk \
+            for p in kernel userspace \
                      Cargo.toml Cargo.lock manager-package.properties \
-                     .github/workflows .github/scripts; do
+                     .github/scripts/setup-rust-build.sh .github/riscv64-cargo.toml \
+                     .github/workflows/ksud.yml .github/workflows/build-lkm.yml \
+                     .github/workflows/ddk-lkm.yml .github/workflows/ksuinit.yml; do
               v=$(git rev-parse --verify --quiet "$sha:$p" 2>/dev/null) || return 1
               h+="$v"$'\n'
             done
@@ -457,11 +444,11 @@ jobs:
   # ------------------------------------------------------------
 
   build-manager:
-    needs: [generate-key, build-ksud, reuse-ksud, determine-version, verify-package-name]
+    needs: [generate-key, build-ksud, reuse-ksud, verify-package-name, classify]
 
     if: always() &&
+        needs.classify.result == 'success' &&
         needs.generate-key.result == 'success' &&
-        needs.determine-version.result == 'success' &&
         needs.verify-package-name.result == 'success' &&
         (needs.build-ksud.result == 'success' || needs.reuse-ksud.result == 'success')
 
@@ -482,7 +469,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spoofed: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && fromJson('["false", "true"]') || fromJson('["false"]') }}
+        # spoofed 变体没有任何发布链路消费（publish-manager-ci / release 只收正式包），
+        # 只在手动触发 build-manager 时按需构建，避免每次 push 白跑一份完整编译。
+        spoofed: ${{ github.event_name == 'workflow_dispatch' && fromJson('["false", "true"]') || fromJson('["false"]') }}
 
     defaults:
       run:
@@ -792,18 +781,18 @@ jobs:
 
       - name: Build with Gradle
         run: |
-          # 把 determine-version 算出的版本号显式喂给 gradle，避免 gradle 在
+          # 把 classify 算出的版本号显式喂给 gradle，避免 gradle 在
           # 另一个 checkout 状态里再数一遍 git 得出不同的数。
-          VERSION_ARGS="-PksuVersionCode=${{ needs.determine-version.outputs.version_code }}"
+          VERSION_ARGS="-PksuVersionCode=${{ needs.classify.outputs.version_code }}"
           # LKM 指纹同样由 CI 显式喂进去：gradle 自己算 HEAD:kernel 依赖 checkout 状态，
           # 与内核编译那边可能不是同一棵树。空值时 gradle 会退回自己算。
-          if [ -n "${{ needs.determine-version.outputs.lkm_rev }}" ]; then
-            VERSION_ARGS="$VERSION_ARGS -PlkmRev=${{ needs.determine-version.outputs.lkm_rev }}"
+          if [ -n "${{ needs.classify.outputs.lkm_rev }}" ]; then
+            VERSION_ARGS="$VERSION_ARGS -PlkmRev=${{ needs.classify.outputs.lkm_rev }}"
           fi
           if [ "${{ github.event_name }}" = "pull_request" ]; then
-            ./gradlew clean assembleRelease $VERSION_ARGS -PIS_PR_BUILD=true
+            ./gradlew assembleRelease $VERSION_ARGS -PIS_PR_BUILD=true
           else
-            ./gradlew clean assembleRelease $VERSION_ARGS
+            ./gradlew assembleRelease $VERSION_ARGS
           fi
 
 
@@ -862,7 +851,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        spoofed: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/main') && fromJson('["false", "true"]') || fromJson('["false"]') }}
+        spoofed: ${{ github.event_name == 'workflow_dispatch' && fromJson('["false", "true"]') || fromJson('["false"]') }}
 
     steps:
 
