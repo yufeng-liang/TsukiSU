@@ -544,7 +544,7 @@ private fun MiuixHelpText(
 private const val HELP_COLLAPSED_MAX_LINES = 5
 private val HelpInlineLinkGap = 6.dp
 
-/** 正文拆成「前面按完整卡片宽度正常换行的部分」+「与展开/收起按钮同行的最后一段」。 */
+/** 折叠态拆分：前 N-1 行 + 与「展开」按钮同行的最后一段。 */
 private data class HelpInlineBodySplit(val prefix: String, val suffix: String)
 
 /**
@@ -575,67 +575,11 @@ private fun splitCollapsedHelpBody(
 }
 
 /**
- * 展开态拆分：全文仍然不截断，但把最后一行调整为能塞进「按钮左侧可用宽度」的后缀，
- * 这样只有最后一行让出按钮位置，上方所有行继续使用完整卡片宽度。
- */
-private fun splitExpandedHelpBody(
-    body: String,
-    measurer: TextMeasurer,
-    style: TextStyle,
-    fullWidthPx: Int,
-    availableTextPx: Int,
-): HelpInlineBodySplit {
-    fun fits(suffix: String): Boolean = measurer.measure(
-        text = suffix,
-        style = style,
-        maxLines = 1,
-        softWrap = false,
-    ).size.width <= availableTextPx
-
-    val layout = measurer.measure(
-        text = body,
-        style = style,
-        constraints = Constraints(maxWidth = fullWidthPx),
-        maxLines = Int.MAX_VALUE,
-    )
-    val lastLineStart = layout.getLineStart((layout.lineCount - 1).coerceAtLeast(0))
-        .coerceIn(0, body.length)
-    val naturalLastLine = body.substring(lastLineStart)
-    if (naturalLastLine.isEmpty() || fits(naturalLastLine)) {
-        return HelpInlineBodySplit(
-            prefix = body.substring(0, lastLineStart).trimEnd('\n', '\r'),
-            suffix = naturalLastLine.trimStart('\n', '\r'),
-        )
-    }
-    // 最后一行太长：从后往前找能放进按钮左侧宽度的最长后缀；找不到（极端字号）用最后一个完整字符兜底。
-    var lo = lastLineStart + 1
-    var hi = body.length - 1
-    var cut = body.length - 1
-    while (lo <= hi) {
-        val mid = (lo + hi) ushr 1
-        if (fits(body.substring(mid))) {
-            cut = mid
-            hi = mid - 1
-        } else {
-            lo = mid + 1
-        }
-    }
-    // 不把代理对（emoji 等）拦腰截断；必要时把高位代理也放进后缀。
-    while (cut > lastLineStart && Character.isLowSurrogate(body[cut])) {
-        cut--
-    }
-    val safeCut = cut.coerceIn(lastLineStart, body.length - 1)
-    return HelpInlineBodySplit(
-        prefix = body.substring(0, safeCut).trimEnd('\n', '\r'),
-        suffix = body.substring(safeCut).trimStart('\n', '\r'),
-    )
-}
-
-/**
  * 帮助条目可折叠正文，MIUIX / Material 两套卡片共用同一套排版：
- * - 折叠时正文最多 5 行：前 4 行按卡片完整宽度换行，第 5 行与右侧「展开」按钮同一行，
- *   文字以省略号收尾且紧邻按钮；不额外占行、也不再给普通行预留按钮列。
- * - 展开后展示全文，只有最后一行让出按钮位置，「收起」仍在最后一行右对齐。
+ * - 是否折叠按正文在当前宽度下的真实排版行数判断，不超过 5 行时不显示「展开」按钮；
+ * - 折叠时正文最多 5 行：前 4 行按卡片完整宽度换行，第 5 行与右侧「展开」按钮同一行；
+ * - 展开后直接用单个 Text 完整显示正文，不拆分段落，避免在自然行中间另起一行；
+ *   「收起」按钮放在正文下方右对齐。
  * - 点击文案区域任意位置或按钮均可展开/折叠；折叠状态由调用方按条目 id 用 rememberSaveable 保存。
  */
 @Composable
@@ -645,23 +589,11 @@ private fun HelpCollapsibleBody(
     bodyColor: Color,
     linkStyle: TextStyle,
     linkColor: Color,
-    collapsible: Boolean,
     expanded: Boolean,
     expandLabel: String,
     collapseLabel: String,
     onToggle: (Boolean) -> Unit,
 ) {
-    if (!collapsible) {
-        Text(
-            text = body,
-            style = bodyStyle,
-            color = bodyColor,
-            overflow = TextOverflow.Clip,
-        )
-        return
-    }
-    val measurer = rememberTextMeasurer()
-    val density = LocalDensity.current
     val displayBody = remember(body) { body.trimEnd('\n', '\r').ifEmpty { body } }
     if (displayBody.isBlank()) {
         Text(
@@ -672,13 +604,68 @@ private fun HelpCollapsibleBody(
         )
         return
     }
-    val linkLabel = if (expanded) collapseLabel else expandLabel
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
     BoxWithConstraints(Modifier.fillMaxWidth().animateContentSize()) {
         val fullWidthPx = with(density) { maxWidth.roundToPx() }.coerceAtLeast(1)
+        val overflows = remember(
+            displayBody,
+            fullWidthPx,
+            density,
+            bodyStyle.fontSize,
+            bodyStyle.lineHeight,
+            bodyStyle.fontWeight,
+            bodyStyle.fontFamily,
+        ) {
+            measurer.measure(
+                text = displayBody,
+                style = bodyStyle,
+                constraints = Constraints(maxWidth = fullWidthPx),
+                maxLines = Int.MAX_VALUE,
+            ).lineCount > HELP_COLLAPSED_MAX_LINES
+        }
+        if (!overflows) {
+            Text(
+                text = displayBody,
+                style = bodyStyle,
+                color = bodyColor,
+                modifier = Modifier.fillMaxWidth(),
+            )
+            return@BoxWithConstraints
+        }
+        if (expanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    // 整块文案区域（包括右侧空白）可展开/折叠，按钮自身点击会优先消费事件。
+                    .clickable { onToggle(false) },
+            ) {
+                Text(
+                    text = displayBody,
+                    style = bodyStyle,
+                    color = bodyColor,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    Text(
+                        text = collapseLabel,
+                        style = linkStyle,
+                        color = linkColor,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.clickable(role = Role.Button) { onToggle(false) },
+                    )
+                }
+            }
+            return@BoxWithConstraints
+        }
         val gapPx = with(density) { HelpInlineLinkGap.roundToPx() }
         val safetyPx = with(density) { 1.dp.roundToPx() }
         val labelWidthPx = measurer.measure(
-            text = linkLabel,
+            text = expandLabel,
             style = linkStyle,
             maxLines = 1,
             softWrap = false,
@@ -686,7 +673,6 @@ private fun HelpCollapsibleBody(
         val availableTextPx = (fullWidthPx - labelWidthPx - gapPx - safetyPx).coerceAtLeast(1)
         val split = remember(
             displayBody,
-            expanded,
             fullWidthPx,
             availableTextPx,
             density,
@@ -695,18 +681,13 @@ private fun HelpCollapsibleBody(
             bodyStyle.fontWeight,
             bodyStyle.fontFamily,
         ) {
-            if (expanded) {
-                splitExpandedHelpBody(displayBody, measurer, bodyStyle, fullWidthPx, availableTextPx)
-            } else {
-                splitCollapsedHelpBody(displayBody, measurer, bodyStyle, fullWidthPx)
-            }
+            splitCollapsedHelpBody(displayBody, measurer, bodyStyle, fullWidthPx)
         }
-        val toggleCurrent = { onToggle(!expanded) }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 // 整块文案区域（包括右侧空白）可展开/折叠，按钮自身点击会优先消费事件。
-                .clickable { toggleCurrent() },
+                .clickable { onToggle(true) },
         ) {
             if (split.prefix.isNotEmpty()) {
                 Text(
@@ -725,7 +706,7 @@ private fun HelpCollapsibleBody(
                     style = bodyStyle,
                     color = bodyColor,
                     maxLines = 1,
-                    overflow = if (expanded) TextOverflow.Clip else TextOverflow.Ellipsis,
+                    overflow = TextOverflow.Ellipsis,
                     softWrap = false,
                     modifier = Modifier
                         .weight(1f)
@@ -733,14 +714,14 @@ private fun HelpCollapsibleBody(
                 )
                 Spacer(Modifier.width(HelpInlineLinkGap))
                 Text(
-                    text = linkLabel,
+                    text = expandLabel,
                     style = linkStyle,
                     color = linkColor,
                     maxLines = 1,
                     softWrap = false,
                     modifier = Modifier
                         .alignByBaseline()
-                        .clickable(role = Role.Button) { toggleCurrent() },
+                        .clickable(role = Role.Button) { onToggle(true) },
                 )
             }
         }
@@ -1342,9 +1323,6 @@ private fun HelpEntryCardMiuix(
     val body = entry.body(zh)
     val example = entry.example(zh)
     val path = entry.path(zh)
-    val collapsible = remember(entry.id, body) {
-        if (zh) body.length > 128 else body.length > 240
-    }
     // 以条目 id 作为保存键：分类/搜索切换后懒列表按位置复用条目时，不会把上一条目的展开状态串过来。
     var expanded by rememberSaveable(entry.id) { mutableStateOf(false) }
     AppCard(
@@ -1411,7 +1389,6 @@ private fun HelpEntryCardMiuix(
                     lineHeight = 21.sp,
                 ),
                 linkColor = colorScheme.primary,
-                collapsible = collapsible,
                 expanded = expanded,
                 expandLabel = stringResource(R.string.app_help_expand),
                 collapseLabel = stringResource(R.string.app_help_collapse),
@@ -1938,9 +1915,6 @@ private fun HelpEntryCardMaterial(
     val body = entry.body(zh)
     val example = entry.example(zh)
     val path = entry.path(zh)
-    val collapsible = remember(entry.id, body) {
-        if (zh) body.length > 128 else body.length > 240
-    }
     // 以条目 id 作为保存键：分类/搜索切换后懒列表按位置复用条目时，不会把上一条目的展开状态串过来。
     var expanded by rememberSaveable(entry.id) { mutableStateOf(false) }
     Surface(
@@ -2010,7 +1984,6 @@ private fun HelpEntryCardMaterial(
                     lineHeight = 21.sp,
                 ),
                 linkColor = MaterialTheme.colorScheme.primary,
-                collapsible = collapsible,
                 expanded = expanded,
                 expandLabel = stringResource(R.string.app_help_expand),
                 collapseLabel = stringResource(R.string.app_help_collapse),
