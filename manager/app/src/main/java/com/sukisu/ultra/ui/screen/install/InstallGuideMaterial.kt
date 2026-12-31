@@ -37,67 +37,7 @@ internal fun InstallGuideMaterial(
     val colorScheme = MaterialTheme.colorScheme
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val scrollState = rememberScrollState()
-
-    val quickPairs = listOf(
-        stringResource(R.string.install_guide_quick_daily_scene) to
-            stringResource(R.string.install_guide_quick_daily_pick),
-        stringResource(R.string.install_guide_quick_no_root_scene) to
-            stringResource(R.string.install_guide_quick_no_root_pick),
-        stringResource(R.string.install_guide_quick_ota_scene) to
-            stringResource(R.string.install_guide_quick_ota_pick),
-        stringResource(R.string.install_guide_quick_image_scene) to
-            stringResource(R.string.install_guide_quick_image_pick),
-        stringResource(R.string.install_guide_quick_link_scene) to
-            stringResource(R.string.install_guide_quick_link_pick),
-        stringResource(R.string.install_guide_quick_ak3_scene) to
-            stringResource(R.string.install_guide_quick_ak3_pick),
-        stringResource(R.string.install_guide_quick_kpm_scene) to
-            stringResource(R.string.install_guide_quick_kpm_pick),
-    )
-    val methods = listOf(
-        stringResource(R.string.direct_install) to
-            stringResource(R.string.install_guide_method_direct_body),
-        stringResource(R.string.install_method_select_file_title) to
-            stringResource(R.string.install_guide_method_select_file_body),
-        stringResource(R.string.install_method_download_file_title) to
-            stringResource(R.string.install_guide_method_download_body),
-        stringResource(R.string.install_inactive_slot) to
-            stringResource(R.string.install_guide_method_inactive_slot_body),
-        stringResource(R.string.install_method_horizon_kernel_title) to
-            stringResource(R.string.install_guide_method_ak3_body),
-        stringResource(R.string.install_method_kpm_only_title) to
-            stringResource(R.string.install_guide_method_kpm_only_body),
-    )
-    val glossary = listOf(
-        stringResource(R.string.install_guide_glossary_boot_term) to
-            stringResource(R.string.install_guide_glossary_boot_desc),
-        stringResource(R.string.install_guide_glossary_lkm_term) to
-            stringResource(R.string.install_guide_glossary_lkm_desc),
-        stringResource(R.string.install_guide_glossary_gki_term) to
-            stringResource(R.string.install_guide_glossary_gki_desc),
-        stringResource(R.string.install_guide_glossary_kmi_term) to
-            stringResource(R.string.install_guide_glossary_kmi_desc),
-        stringResource(R.string.install_guide_glossary_kpm_term) to
-            stringResource(R.string.install_guide_glossary_kpm_desc),
-        stringResource(R.string.install_guide_glossary_ak3_term) to
-            stringResource(R.string.install_guide_glossary_ak3_desc),
-        stringResource(R.string.install_guide_glossary_slot_term) to
-            stringResource(R.string.install_guide_glossary_slot_desc),
-        stringResource(R.string.install_guide_glossary_ota_term) to
-            stringResource(R.string.install_guide_glossary_ota_desc),
-    )
-    val faq = listOf(
-        stringResource(R.string.install_guide_faq_ota_q) to
-            stringResource(R.string.install_guide_faq_ota_a),
-        stringResource(R.string.install_guide_faq_wrong_q) to
-            stringResource(R.string.install_guide_faq_wrong_a),
-        stringResource(R.string.install_guide_faq_reboot_q) to
-            stringResource(R.string.install_guide_faq_reboot_a),
-        stringResource(R.string.install_guide_faq_data_q) to
-            stringResource(R.string.install_guide_faq_data_a),
-        stringResource(R.string.install_guide_faq_bootloop_q) to
-            stringResource(R.string.install_guide_faq_bootloop_a),
-    )
+    val guide = info?.let { installGuideSections(it) }
 
     ExpressiveScaffold(
         topBar = {
@@ -135,78 +75,80 @@ internal fun InstallGuideMaterial(
                 )
             }
 
-            GuideSectionTitle(stringResource(R.string.install_guide_section_quick_title))
-            GuideTonalCard {
-                quickPairs.forEach { (scene, pick) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Text(
-                            text = scene,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = colorScheme.onSurface,
-                        )
-                        Text(
-                            text = pick,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.primary,
-                        )
+            if (guide != null) {
+                GuideSectionTitle(stringResource(R.string.install_guide_section_quick_title))
+                GuideTonalCard {
+                    guide.quickPairs.forEach { (scene, pick) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = scene,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = pick,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.primary,
+                            )
+                        }
                     }
                 }
-            }
 
-            GuideSectionTitle(stringResource(R.string.install_guide_section_methods_title))
-            GuideTonalCard {
-                methods.forEach { (title, body) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
-                        )
-                        Text(
-                            text = body,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant,
-                        )
+                GuideSectionTitle(stringResource(R.string.install_guide_section_methods_title))
+                GuideTonalCard {
+                    guide.methods.forEach { (title, body) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = body,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
-            }
 
-            GuideSectionTitle(stringResource(R.string.install_guide_section_glossary_title))
-            GuideTonalCard {
-                glossary.forEach { (term, desc) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = term,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
-                        )
-                        Text(
-                            text = desc,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant,
-                        )
+                GuideSectionTitle(stringResource(R.string.install_guide_section_glossary_title))
+                GuideTonalCard {
+                    guide.glossary.forEach { (term, desc) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = term,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = desc,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
-            }
 
-            GuideSectionTitle(stringResource(R.string.install_guide_section_faq_title))
-            GuideTonalCard {
-                faq.forEach { (q, a) ->
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = q,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colorScheme.onSurface,
-                        )
-                        Text(
-                            text = a,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onSurfaceVariant,
-                        )
+                GuideSectionTitle(stringResource(R.string.install_guide_section_faq_title))
+                GuideTonalCard {
+                    guide.faq.forEach { (q, a) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = q,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = colorScheme.onSurface,
+                            )
+                            Text(
+                                text = a,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

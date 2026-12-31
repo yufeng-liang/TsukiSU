@@ -936,10 +936,28 @@ suspend fun getSupportedKmis(): List<String> = withContext(Dispatchers.IO) {
     out.filter { it.isNotBlank() }.map { it.trim() }
 }
 
+/**
+ * 是否支持 A/B 分区。
+ *
+ * 优先直接读取系统属性（无需 Root），判断口径与 ksud 的 `boot-info is-ab-device` 一致：
+ * `ro.build.ab_update == "true"`；部分设备该属性缺失或写法不规范时，再用
+ * `ro.boot.slot_suffix` 非空作为存在槽位的证据。两个属性都读不到时才退回 root shell
+ * 调 ksud，避免没有 Root 时把 A/B 设备误判成不支持。
+ */
 suspend fun isAbDevice(): Boolean = withContext(Dispatchers.IO) {
-    val shell = getRootShell()
-    val cmd = "boot-info is-ab-device"
-    ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} $cmd").trim().toBoolean()
+    val abUpdate = getSystemProperty("ro.build.ab_update").trim()
+    if (abUpdate.isNotEmpty()) {
+        return@withContext abUpdate.equals("true", ignoreCase = true) ||
+            getSystemProperty("ro.boot.slot_suffix").trim().isNotEmpty()
+    }
+    if (getSystemProperty("ro.boot.slot_suffix").trim().isNotEmpty()) {
+        return@withContext true
+    }
+    runCatching {
+        val shell = getRootShell()
+        val cmd = "boot-info is-ab-device"
+        ShellUtils.fastCmd(shell, "${getKsuDaemonPath()} $cmd").trim().toBoolean()
+    }.getOrDefault(false)
 }
 
 suspend fun getDefaultPartition(): String = withContext(Dispatchers.IO) {
@@ -952,7 +970,22 @@ suspend fun getDefaultPartition(): String = withContext(Dispatchers.IO) {
     }
 }
 
+/**
+ * 当前槽位后缀（如 `_a`、`_b`），`ota = true` 时返回切换后的另一槽位。
+ * 与 ksud `boot-info slot-suffix` 保持同一逻辑：优先直接读 `ro.boot.slot_suffix`（无需 Root），
+ * 读不到时才退回 ksud；`ota` 翻转规则同 ksud：`_a` 变 `_b`，其余非空值变 `_a`。
+ */
 suspend fun getSlotSuffix(ota: Boolean): String = withContext(Dispatchers.IO) {
+    val slot = getSystemProperty("ro.boot.slot_suffix").trim()
+    if (slot.isNotEmpty()) {
+        return@withContext if (!ota) {
+            slot
+        } else if (slot == "_a") {
+            "_b"
+        } else {
+            "_a"
+        }
+    }
     val shell = getRootShell()
     val cmd = if (ota) {
         "boot-info slot-suffix --ota"
