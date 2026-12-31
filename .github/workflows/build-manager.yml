@@ -1120,25 +1120,24 @@ jobs:
             printf '> **⚠️ 自动触发的 CI 滚动测试版**\n'
             printf '> 本版本在代码推送到 `main` 分支后由 GitHub Actions 自动构建并发布，处于测试阶段，可能不稳定。\n'
             printf '> 每次新的构建都会覆盖当前滚动发布，下载地址保持不变；需要稳定版本请使用正式 Release。\n\n'
-            printf '## 构建信息\n\n'
-            printf '| 项目 | 内容 |\n'
-            printf '| --- | --- |\n'
-            printf '| 分支 | `main` |\n'
-            printf '| 版本号 | `%s` |\n' "$VERSION_CODE"
-            printf '| 提交 | [`%s`](https://github.com/%s/commit/%s) |\n' "${GITHUB_SHA:0:8}" "$GH_REPO" "$GITHUB_SHA"
-            printf '| 构建 | [#%s](https://github.com/%s/actions/runs/%s) |\n\n' "$GITHUB_RUN_NUMBER" "$GH_REPO" "$GITHUB_RUN_ID"
             if [ -n "$PREVIOUS_SHA" ] && git cat-file -e "${PREVIOUS_SHA}^{commit}" 2>/dev/null; then
               if [ "$PREVIOUS_SHA" = "$GITHUB_SHA" ]; then
-                printf '## 本次变更\n\n本次重新构建了同一个提交 `%s`，自上次构建以来没有新提交。\n' "${GITHUB_SHA:0:8}"
+                printf '## 本次变更\n\n本次重新构建了同一个提交 `%s`，自上次构建以来没有新提交。\n\n' "${GITHUB_SHA:0:8}"
               else
-                printf '## 自上次构建以来的提交\n\n'
+                printf '## 本次变更\n\n'
                 printf '> 对比范围：`%s..%s`（[查看完整对比](https://github.com/%s/compare/%s...%s)）\n\n' "${PREVIOUS_SHA:0:8}" "${GITHUB_SHA:0:8}" "$GH_REPO" "$PREVIOUS_SHA" "$GITHUB_SHA"
                 git log --format='- %s (`%h`)' "$PREVIOUS_SHA..$GITHUB_SHA"
+                printf '\n'
               fi
             else
-              printf '## 自上次构建以来的提交\n\n未找到上一次滚动构建记录（可能是首次运行），以下列出截至本次提交的全部历史提交。\n\n'
+              printf '## 本次变更\n\n未找到上一次滚动构建记录（可能是首次运行），以下列出截至本次提交的全部历史提交。\n\n'
               git log --format='- %s (`%h`)' "$GITHUB_SHA"
+              printf '\n'
             fi
+            printf '## 构建信息\n\n'
+            printf '| 分支 | 版本号 | 提交 | 构建 |\n'
+            printf '| --- | --- | --- | --- |\n'
+            printf '| `main` | `%s` | [`%s`](https://github.com/%s/commit/%s) | [#%s](https://github.com/%s/actions/runs/%s) |\n' "$VERSION_CODE" "${GITHUB_SHA:0:8}" "$GH_REPO" "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" "$GH_REPO" "$GITHUB_RUN_ID"
           } > ci-release/notes.md
           # 滚动 release 每次必须重建，不能只 edit/upload：
           # GitHub 的 release 页面日期取发布日期，编辑标题、说明或覆盖上传资产都不会刷新它，
@@ -1154,5 +1153,5 @@ jobs:
           gh release create manager-ci ci-release/split/*.apk \
             --target "$GITHUB_SHA" \
             --prerelease --latest=false \
-            --title "Manager CI 自动构建 · 滚动测试版 ($VERSION_CODE)" \
+            --title "TsukiSU_${VERSION_CODE}_测试版" \
             --notes-file ci-release/notes.md
