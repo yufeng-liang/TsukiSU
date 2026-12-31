@@ -52,6 +52,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -145,7 +146,10 @@ fun ModuleUploadIdentityMaterial(
         ),
     ) { innerPadding ->
         LazyColumn(
-            modifier = Modifier.fillMaxHeight().padding(horizontal = 12.dp),
+            modifier = Modifier
+                .nestedScroll(scrollBehavior.nestedScrollConnection)
+                .fillMaxHeight()
+                .padding(horizontal = 12.dp),
             contentPadding = innerPadding,
         ) {
             item {
