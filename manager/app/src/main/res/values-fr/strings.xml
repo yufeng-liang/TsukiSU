@@ -245,7 +245,7 @@
     <string name="settings_enable_glass_summary">Activez l\'effet Liquid Glass pour la barre inférieure flottante</string>
     <string name="show_only_primary_user_apps">Afficher seulement les applis de l\'utilisateur principal</string>
     <string name="settings_auto_jailbreak">Jailbreak automatique</string>
-    <string name="settings_auto_jailbreak_summary">Utilisez automatiquement Magica pour l\'élévation de privilèges lorsque SELinux permissif est détecté au démarrage de l\'appareil. L\'autorisation de démarrage automatique devra être accordé à cette application.</string>
+    <string name="settings_auto_jailbreak_summary">Au démarrage, si l\'accès root n\'est pas encore disponible, tente automatiquement de charger le module noyau via Magica (late-load). Autorisez le démarrage automatique de cette application.</string>
     <string name="allow_shell">Toujours accorder l\'accès root à Shell</string>
     <string name="allow_shell_summary">Autorisez toujours adb shell à appeler su. N\'activez cette option qu\'en cas de nécessité absolue.</string>
     <string name="enable_adb">Forcer l\'activation d\'adb au boot</string>

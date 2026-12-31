@@ -277,7 +277,7 @@
     <string name="settings_enable_glass_summary">Aktifkan efek kaca cair (liquid glass) untuk bilah bawah mengambang</string>
     <string name="show_only_primary_user_apps">Hanya tampilkan aplikasi pengguna utama</string>
     <string name="settings_auto_jailbreak">Jailbreak otomatis</string>
-    <string name="settings_auto_jailbreak_summary">Secara otomatis menggunakan Magica untuk meningkatkan hak akses ketika SELinux Permissive terdeteksi saat boot. Membutuhkan pemberian izin mulai otomatis ke aplikasi ini</string>
+    <string name="settings_auto_jailbreak_summary">Saat perangkat menyala, jika root belum tersedia, otomatis mencoba memuat modul kernel melalui Magica (late-load). Perlu memberi izin mulai otomatis untuk aplikasi ini.</string>
     <string name="settings_soft_reboot">Mulai ulang cepat</string>
     <string name="settings_soft_reboot_summary">Gunakan mulai ulang cepat alih-alih mulai ulang penuh saat memasang, memperbarui, atau mengaktifkan/menonaktifkan modul</string>
     <string name="allow_shell">Selalu berikan izin akses Root ke Shell</string>

@@ -262,7 +262,7 @@
     <string name="settings_enable_glass_summary">Kích hoạt hiệu ứng Liquid Glass cho thanh điều hướng nổi.</string>
     <string name="show_only_primary_user_apps">Không hiển thị các ứng dụng nhân bản</string>
     <string name="settings_auto_jailbreak">Tự động Jailbreak</string>
-    <string name="settings_auto_jailbreak_summary">Tự động sử dụng Magica để nâng cao quyền hạn khi phát hiện SELinux ở chế độ Permissive lúc khởi động. Yêu cầu cấp quyền tự khởi động cho ứng dụng này.</string>
+    <string name="settings_auto_jailbreak_summary">Khi khởi động, nếu chưa có quyền root, tự động thử tải mô-đun nhân thông qua Magica (late-load). Cần cấp quyền tự khởi động cho ứng dụng này.</string>
     <string name="settings_soft_reboot">Khởi động lại mềm thay vì khởi động lại toàn bộ</string>
     <string name="settings_soft_reboot_summary">Sử dụng khởi động lại mềm thay vì khởi động lại toàn bộ khi cài đặt, cập nhật hoặc bật/tắt các module.</string>
     <string name="allow_shell">Luôn cấp quyền Root cho Shell</string>
