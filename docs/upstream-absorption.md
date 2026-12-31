@@ -1,6 +1,6 @@
 # 上游吸收记录点
 
-更新时间：2026-12-30
+更新时间：2026-12-31
 
 这份文档用来记录本 fork 已经从哪些上游提交吸收过内容，以及下一次继续吸收时的起点。它不是整包合并记录：本 fork 保留 `com.sukisu.ultra` 包名、自有管理器功能和界面实现，上游改动按需移植并做适配。
 
@@ -17,7 +17,7 @@
 | --- | --- | --- | --- | --- |
 | SukiSU | `upstream/main` (`shirkneko/SukiSU`) | `4af427006` | 2026-12-13 | `ksud, manager, ci: build android17-6.18 LKM per KMI generation (#4079)` |
 | SukiSU Nova | `upstream-nova/main` (`SukiSU-Nova/SukiSU-Nova`) | `4d2be9208` | 2026-12-19 | 当前是浅克隆快照，单条提交，后续需要补全历史后再 diff |
-| KernelSU（上上游） | `kernelsu/main` (`tiann/KernelSU`) | 尚未登记 | — | 首次直接从 KernelSU 吸收时添加远端并登记；经 SukiSU 带入的修复记在 SukiSU 条目下 |
+| KernelSU（上上游） | `kernelsu/main` (`tiann/KernelSU`) | `388134249` | 2026-12-31 | `fix(kernel): Fix SELinux policy reads after rule updates (#4148)`；首次登记，覆盖截至该提交的核对范围 |
 
 下次继续时先执行：
 
@@ -27,14 +27,22 @@ git fetch upstream-nova
 git log --oneline 4af427006..upstream/main
 ```
 
-需要直接从 KernelSU 吸收时：
+需要直接从 KernelSU 吸收时（`kernelsu` 远端已配置）：
 
 ```powershell
-git remote add kernelsu https://github.com/tiann/KernelSU.git
 git fetch kernelsu
+git log --oneline 388134249..kernelsu/main
 ```
 
 `upstream/main` 里 `4af427006` 之后若有新提交，就从这里开始筛选；同时确认 `upstream-nova/main` 是否已经拉取了完整历史。
+
+## 2026-12-31 本轮已吸收 / 已核对
+
+| 上游提交 | 内容 | 本地落地提交 |
+| --- | --- | --- |
+| `388134249` | 修复 SELinux 规则更新后策略序列化长度计算不准，导致 `/sys/fs/selinux/policy` 可能打不开（#4148） | `5b4f5919a` |
+
+首次登记 KernelSU 记录点：`kernelsu/main` 核对到 `388134249`。2026-12-15 至 12-30 的 KernelSU 提交已由本地既有提交覆盖（`a3958a6a5`、`3a9ade2f2`、`28e7f5edc` 合并在 `fb73f27cb`；`8c3ea7f80`→`e9df736b6`；`7f89b9fcc`→`e2e502243`；`7e19efce4`→`e280803b7`；`11cfc2326`、`bdba5bb5d`、`0c92351d6`→`70a824007`；`a142d8961`、`aa2bf79f1`→`319a5a6d4`；`dc48a9d7b`→`c7a0cb56f`；Miuix `747fc27a7`、`069328106`→`e2f243eda`、`f31e0d06b`；其余 `6f02d3014`、`861089b5a` 亦已在本地）。本轮仅剩 `388134249` 未吸收，现已按上游原改动移植，保留本 fork 的 sepolicy 备份与类型元数据逻辑。
 
 ## 2026-12-30 本轮已吸收 / 已核对
 
