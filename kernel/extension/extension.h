@@ -6,7 +6,6 @@
 #include <linux/mutex.h>
 #include <linux/errno.h>
 
-
 #include "uapi/extension.h"
 #include "dynamic_manager.h"
 
@@ -226,7 +225,6 @@ void ksu_extension_register_all(void);
  */
 #define KSU_EXTENSION_FORCE_OP(value) ((u32)((value) & 0xffffffffu))
 #define KSU_EXTENSION_FORCE_ARG(value) ((u32)((value) >> 32))
-#define KSU_EXTENSION_FORCE_PACK(op, arg) \
-    (((u64)(u32)(op)) | (((u64)(u32)(arg)) << 32))
+#define KSU_EXTENSION_FORCE_PACK(op, arg) (((u64)(u32)(op)) | (((u64)(u32)(arg)) << 32))
 
 #endif /* __KSU_H_EXTENSION */

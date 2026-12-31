@@ -318,38 +318,37 @@ void track_throne(bool prune_only)
     }
 
     if (manager_package_uid == KSU_INVALID_APPID) {
-		cached_manager_apk_path[0] = 0;
-		if (ksu_is_manager_appid_valid()) {
-			struct uid_data *cur;
-			bool still_installed = false;
+        cached_manager_apk_path[0] = 0;
+        if (ksu_is_manager_appid_valid()) {
+            struct uid_data *cur;
+            bool still_installed = false;
 
-			list_for_each_entry (cur, &uid_list, list) {
-				if (cur->uid == ksu_get_manager_appid()) {
-					still_installed = true;
-					break;
-				}
-			}
+            list_for_each_entry (cur, &uid_list, list) {
+                if (cur->uid == ksu_get_manager_appid()) {
+                    still_installed = true;
+                    break;
+                }
+            }
 
-			if (still_installed) {
-				pr_info("manager uid=%u still installed (signature fallback), skip search!\n",
-						ksu_get_manager_appid());
-				goto prune;
-			}
+            if (still_installed) {
+                pr_info("manager uid=%u still installed (signature fallback), skip search!\n", ksu_get_manager_appid());
+                goto prune;
+            }
 
-			pr_info("manager is uninstalled, invalidate it!\n");
-			ksu_invalidate_manager_uid();
-		}
+            pr_info("manager is uninstalled, invalidate it!\n");
+            ksu_invalidate_manager_uid();
+        }
 
-		/*
+        /*
 		 * Signature fallback: crown any APK signed with the canonical
 		 * KernelSU signature, whatever its package name is. The branch
 		 * is a static key, so it is patched out entirely when no
 		 * fallback implementation is registered.
 		 */
-		if (ksu_sig_fallback_run(&uid_list))
-			goto prune;
+        if (ksu_sig_fallback_run(&uid_list))
+            goto prune;
 
-	} else {
+    } else {
         if (!ksu_is_manager_appid_valid()) {
             need_rescan = true;
         } else if (unlikely(np->uid != ksu_get_manager_appid())) {

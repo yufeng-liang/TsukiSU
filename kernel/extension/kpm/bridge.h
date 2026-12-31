@@ -31,6 +31,5 @@
  * keep the value in sync with patch/sukisu/supercall.h. */
 #define SUKISU_KPM_OP_CONFIG 11
 
-long sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long a2,
-                       unsigned long a3, unsigned long a4);
+long sukisu_kpm_bridge(unsigned long op, unsigned long a1, unsigned long a2, unsigned long a3, unsigned long a4);
 #endif

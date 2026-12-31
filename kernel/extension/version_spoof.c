@@ -28,8 +28,7 @@ static int version_spoof_apply(const struct ksu_version_spoof_cmd *cmd)
 {
     if (cmd->mask & ~KSU_VERSION_SPOOF_MASK_ALL)
         return -EINVAL;
-    if ((cmd->mask & KSU_VERSION_SPOOF_FULL_VERSION) &&
-        !memchr(cmd->full_version, '\0', sizeof(cmd->full_version)))
+    if ((cmd->mask & KSU_VERSION_SPOOF_FULL_VERSION) && !memchr(cmd->full_version, '\0', sizeof(cmd->full_version)))
         return -EINVAL;
 
     mutex_lock(&version_spoof_lock);
@@ -38,8 +37,7 @@ static int version_spoof_apply(const struct ksu_version_spoof_cmd *cmd)
     version_spoof.uapi_version = cmd->uapi_version;
     memset(version_spoof.full_version, 0, sizeof(version_spoof.full_version));
     if (cmd->mask & KSU_VERSION_SPOOF_FULL_VERSION)
-        strscpy(version_spoof.full_version, cmd->full_version,
-                sizeof(version_spoof.full_version));
+        strscpy(version_spoof.full_version, cmd->full_version, sizeof(version_spoof.full_version));
     mutex_unlock(&version_spoof_lock);
     return 0;
 }
@@ -58,10 +56,10 @@ int ksu_extension_version_spoof_io(u32 id, void __user *raw)
     case KSU_VERSION_SPOOF_IO_GET:
         mutex_lock(&version_spoof_lock);
         cmd.mask = version_spoof.mask;
-        cmd.working_version = version_spoof.mask & KSU_VERSION_SPOOF_WORKING_VERSION
-            ? version_spoof.working_version : KERNEL_SU_VERSION;
-        cmd.uapi_version = version_spoof.mask & KSU_VERSION_SPOOF_UAPI_VERSION
-            ? version_spoof.uapi_version : KERNEL_SU_UAPI_VERSION;
+        cmd.working_version =
+            version_spoof.mask & KSU_VERSION_SPOOF_WORKING_VERSION ? version_spoof.working_version : KERNEL_SU_VERSION;
+        cmd.uapi_version =
+            version_spoof.mask & KSU_VERSION_SPOOF_UAPI_VERSION ? version_spoof.uapi_version : KERNEL_SU_UAPI_VERSION;
         if (version_spoof.mask & KSU_VERSION_SPOOF_FULL_VERSION)
             strscpy(cmd.full_version, version_spoof.full_version, sizeof(cmd.full_version));
         else

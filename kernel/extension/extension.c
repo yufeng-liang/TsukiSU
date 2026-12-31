@@ -89,8 +89,7 @@ static int parse_extension_id(const char *name, u32 *id)
  * failing, as a param error would prevent KernelSU from loading at all.
  * This may run before the slab allocator is up (built-in), so don't allocate.
  */
-static int force_extension_param_set(const char *val,
-                                     const struct kernel_param *kp)
+static int force_extension_param_set(const char *val, const struct kernel_param *kp)
 {
     char name[32], num[24];
     const char *p = val, *end, *sep;
@@ -109,10 +108,8 @@ static int force_extension_param_set(const char *val,
         sep = memchr(p, ':', end - p);
         name_len = sep ? sep - p : 0;
         num_len = sep ? end - sep - 1 : 0;
-        if (!name_len || name_len >= sizeof(name) || !num_len ||
-            num_len >= sizeof(num)) {
-            pr_err("extension: invalid force_extension entry '%.*s'\n",
-                   (int)(end - p), p);
+        if (!name_len || name_len >= sizeof(name) || !num_len || num_len >= sizeof(num)) {
+            pr_err("extension: invalid force_extension entry '%.*s'\n", (int)(end - p), p);
             continue;
         }
 
@@ -122,16 +119,14 @@ static int force_extension_param_set(const char *val,
         num[num_len] = '\0';
 
         if (parse_extension_id(name, &id) || kstrtou64(num, 0, &value)) {
-            pr_err("extension: invalid force_extension entry '%s:%s'\n",
-                   name, num);
+            pr_err("extension: invalid force_extension entry '%s:%s'\n", name, num);
             continue;
         }
 
         forced_values[id] = value;
         set_bit(id, forced_mask);
         set_bit(id, forced_pending);
-        pr_info("extension: %s (id=%u) forced to %llu\n",
-                extension_names[id], id, value);
+        pr_info("extension: %s (id=%u) forced to %llu\n", extension_names[id], id, value);
     }
     return 0;
 }
@@ -175,8 +170,7 @@ static int extension_handler_validate(const struct ksu_extension_handler *handle
     }
 
     if (declares_toggle != has_setter) {
-        pr_err("extension: %s: STICKY cap=%d but ops->set=%d\n", name,
-               declares_toggle, has_setter);
+        pr_err("extension: %s: STICKY cap=%d but ops->set=%d\n", name, declares_toggle, has_setter);
         return -EINVAL;
     }
 
@@ -186,8 +180,8 @@ static int extension_handler_validate(const struct ksu_extension_handler *handle
     }
 
     if (handler->min_api_version > KSU_EXTENSION_API_VERSION) {
-        pr_err("extension: %s: min_api_version %u exceeds ABI %u\n", name,
-               handler->min_api_version, KSU_EXTENSION_API_VERSION);
+        pr_err("extension: %s: min_api_version %u exceeds ABI %u\n", name, handler->min_api_version,
+               KSU_EXTENSION_API_VERSION);
         return -EINVAL;
     }
 
@@ -211,14 +205,12 @@ int ksu_register_extension_handler(const struct ksu_extension_handler *handler)
     mutex_lock(&extension_mutex);
 
     if (extension_handlers[handler->extension_id])
-        pr_warn("extension: handler for %u already registered, overwriting\n",
-                handler->extension_id);
+        pr_warn("extension: handler for %u already registered, overwriting\n", handler->extension_id);
 
     extension_handlers[handler->extension_id] = handler;
 
     pr_info("extension: registered handler for %s (id=%u, caps=0x%x, min_api=%u)\n",
-            handler->name ? handler->name : "unknown", handler->extension_id,
-            handler->caps, handler->min_api_version);
+            handler->name ? handler->name : "unknown", handler->extension_id, handler->caps, handler->min_api_version);
 
     mutex_unlock(&extension_mutex);
     return 0;
@@ -269,10 +261,8 @@ int ksu_extension_get(u32 extension_id, u32 caller_api_version, u64 *value, u32 
      * could not decode anyway.
      */
     if (!extension_api_allowed(handler, caller_api_version)) {
-        pr_warn("extension: %s: caller api %u < required %u\n",
-                handler->name ? handler->name : "unknown",
-                caller_api_version ? caller_api_version : 1,
-                handler->min_api_version);
+        pr_warn("extension: %s: caller api %u < required %u\n", handler->name ? handler->name : "unknown",
+                caller_api_version ? caller_api_version : 1, handler->min_api_version);
         goto out;
     }
 
@@ -320,8 +310,7 @@ int ksu_extension_enumerate(u32 index, struct ksu_extension_desc *desc)
         desc->caps = KSU_FEATURE_FLAG_SUPPORTED | handler->caps;
         desc->min_api_version = handler->min_api_version;
         desc->forced = test_bit(id, forced_mask) ? 1 : 0;
-        strscpy(desc->name, handler->name ? handler->name : "unknown",
-                sizeof(desc->name));
+        strscpy(desc->name, handler->name ? handler->name : "unknown", sizeof(desc->name));
         ret = 0;
         break;
     }
@@ -341,8 +330,7 @@ int ksu_extension_set(u32 extension_id, u32 caller_api_version, u64 value)
      * Replay is done in ksu_extension_apply_forced(); userspace
      * SETs are refused until reboot clears forced_pending. */
     if (test_bit(extension_id, forced_mask)) {
-        pr_warn("extension: extension %u is forced by boot config\n",
-                extension_id);
+        pr_warn("extension: extension %u is forced by boot config\n", extension_id);
         return -EPERM;
     }
 
@@ -366,8 +354,7 @@ out:
 
 bool ksu_extension_is_forced(u32 extension_id)
 {
-    return extension_id < KSU_EXTENSION_MAX &&
-           test_bit(extension_id, forced_mask);
+    return extension_id < KSU_EXTENSION_MAX && test_bit(extension_id, forced_mask);
 }
 
 int ksu_extension_ioctl(u32 extension_id, u32 caller_api_version, void __user *raw)
@@ -380,8 +367,7 @@ int ksu_extension_ioctl(u32 extension_id, u32 caller_api_version, void __user *r
 
     mutex_lock(&extension_mutex);
     handler = extension_handlers[extension_id];
-    if (!handler || !handler->io_handler ||
-        !extension_api_allowed(handler, caller_api_version)) {
+    if (!handler || !handler->io_handler || !extension_api_allowed(handler, caller_api_version)) {
         ret = -EOPNOTSUPP;
         goto out;
     }
@@ -404,15 +390,13 @@ int ksu_extension_wipe(u32 extension_id, u32 caller_api_version)
      * userspace SET is locked would let a manager action undo the
      * kernel-side forced state until the next boot. */
     if (test_bit(extension_id, forced_mask)) {
-        pr_warn("extension: extension %u is forced by boot config, refusing wipe\n",
-                extension_id);
+        pr_warn("extension: extension %u is forced by boot config, refusing wipe\n", extension_id);
         return -EPERM;
     }
 
     mutex_lock(&extension_mutex);
     handler = extension_handlers[extension_id];
-    if (!handler || !handler->wipe ||
-        !extension_api_allowed(handler, caller_api_version)) {
+    if (!handler || !handler->wipe || !extension_api_allowed(handler, caller_api_version)) {
         ret = -EOPNOTSUPP;
         goto out;
     }
@@ -440,7 +424,8 @@ void ksu_extension_apply_forced(void)
      * them.
      */
     if (WARN_ON_ONCE(!READ_ONCE(extensions_registered))) {
-        pr_err("extension: ksu_extension_apply_forced() called before ksu_extension_register_all() — force_extension= will be dropped this boot\n");
+        pr_err(
+            "extension: ksu_extension_apply_forced() called before ksu_extension_register_all() — force_extension= will be dropped this boot\n");
         return;
     }
 
@@ -458,8 +443,8 @@ void ksu_extension_apply_forced(void)
              * do not loop on it forever; if the handler is registered
              * later it must be replayed explicitly.
              */
-            pr_warn("extension: force_extension=%s=%llu pending: handler not registered\n",
-                    extension_names[id], forced_values[id]);
+            pr_warn("extension: force_extension=%s=%llu pending: handler not registered\n", extension_names[id],
+                    forced_values[id]);
             clear_bit(id, forced_pending);
             continue;
         }
@@ -488,13 +473,11 @@ void ksu_extension_apply_forced(void)
         }
 
         if (ret) {
-            pr_warn("extension: apply forced %s=%llu failed: %d\n",
-                    extension_names[id], forced_values[id], ret);
+            pr_warn("extension: apply forced %s=%llu failed: %d\n", extension_names[id], forced_values[id], ret);
             continue;
         }
         clear_bit(id, forced_pending);
-        pr_info("extension: applied forced %s=%llu\n", extension_names[id],
-                forced_values[id]);
+        pr_info("extension: applied forced %s=%llu\n", extension_names[id], forced_values[id]);
     }
 
     mutex_unlock(&extension_mutex);

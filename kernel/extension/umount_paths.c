@@ -92,7 +92,7 @@ static int do_add_try_umount_local(const struct ksu_add_try_umount_cmd *cmd)
         new_entry->flags = cmd->flags;
 
         down_write(&mount_list_lock);
-        list_for_each_entry(entry, &mount_list, list) {
+        list_for_each_entry (entry, &mount_list, list) {
             if (!strcmp(entry->umountable, buf)) {
                 up_write(&mount_list_lock);
                 kfree(new_entry->umountable);
@@ -112,7 +112,7 @@ static int do_add_try_umount_local(const struct ksu_add_try_umount_cmd *cmd)
         buf[sizeof(buf) - 1] = '\0';
 
         down_write(&mount_list_lock);
-        list_for_each_entry_safe(entry, tmp, &mount_list, list) {
+        list_for_each_entry_safe (entry, tmp, &mount_list, list) {
             if (!strcmp(entry->umountable, buf)) {
                 list_del(&entry->list);
                 kfree(entry->umountable);
@@ -187,15 +187,12 @@ static int do_list_try_umount_local(const struct ksu_list_try_umount_cmd *cmd)
     if (!output_buf)
         return -ENOMEM;
 
-    offset += snprintf(output_buf + offset, output_size - offset,
-                       "Mount Point\tFlags\n");
-    offset += snprintf(output_buf + offset, output_size - offset,
-                       "----------\t-----\n");
+    offset += snprintf(output_buf + offset, output_size - offset, "Mount Point\tFlags\n");
+    offset += snprintf(output_buf + offset, output_size - offset, "----------\t-----\n");
 
     down_read(&mount_list_lock);
     list_for_each_entry (entry, &mount_list, list) {
-        int written = snprintf(output_buf + offset, output_size - offset,
-                               "%s\t%u\n", entry->umountable, entry->flags);
+        int written = snprintf(output_buf + offset, output_size - offset, "%s\t%u\n", entry->umountable, entry->flags);
         if (written < 0) {
             ret = -EFAULT;
             break;

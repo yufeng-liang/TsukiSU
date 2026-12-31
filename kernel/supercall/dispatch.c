@@ -853,8 +853,7 @@ static int do_extension(void __user *arg)
         ret = ksu_extension_enumerate((u32)cmd.value, &desc);
         if (ret)
             return ret;
-        if (copy_to_user((void __user *)(uintptr_t)cmd.user_ptr, &desc,
-                         sizeof(desc)))
+        if (copy_to_user((void __user *)(uintptr_t)cmd.user_ptr, &desc, sizeof(desc)))
             return -EFAULT;
 
         cmd.id = desc.id;
@@ -872,8 +871,7 @@ static int do_extension(void __user *arg)
 
     /* op == IO  -> forward the user pointer verbatim */
     if (cmd.op == KSU_EXTENSION_IO)
-        return ksu_extension_ioctl(extension_id, cmd.api_version,
-                                   (void __user *)(uintptr_t)cmd.user_ptr);
+        return ksu_extension_ioctl(extension_id, cmd.api_version, (void __user *)(uintptr_t)cmd.user_ptr);
 
     /* op == WIPE -> call the extension's wipe handler if any */
     if (cmd.op == KSU_EXTENSION_WIPE)
@@ -895,8 +893,7 @@ static int do_extension(void __user *arg)
             u64 value = 0;
             u32 caps = 0;
 
-            (void)ksu_extension_get(extension_id, KSU_EXTENSION_API_VERSION,
-                                    &value, &caps);
+            (void)ksu_extension_get(extension_id, KSU_EXTENSION_API_VERSION, &value, &caps);
             cmd.supported = extension_reply_caps(extension_id, caps);
             cmd.value = value;
             cmd.api_version = KSU_EXTENSION_API_VERSION;
