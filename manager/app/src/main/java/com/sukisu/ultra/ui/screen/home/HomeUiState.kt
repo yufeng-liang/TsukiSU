@@ -257,6 +257,8 @@ data class HomeActions(
     val onModuleClick: () -> Unit = {},
     val onKpmClick: () -> Unit = {},
     val onReleaseUpdateClick: () -> Unit = {},
+    /** 点击「发现新版」卡片打开更新日志弹窗时调用，用于提前预热下载线路排序。 */
+    val onReleaseUpdatePreload: () -> Unit = {},
     val onOpenVersionSpoof: () -> Unit = {},
     val onOpenAi: () -> Unit = {},
     val onOpenDonate: () -> Unit = {},

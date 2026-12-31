@@ -86,6 +86,20 @@ object ManagerUpdateController {
         launchDownload(id, info, keepApk)
     }
 
+    /**
+     * 用户停留在更新日志弹窗期间，提前预热自更新下载的线路排序。
+     *
+     * 仅作为后台优化：不改变当前进度状态、不阻塞点击、失败静默；真正的下载仍由 [startUpdate] 启动。
+     */
+    fun prewarmUpdate(info: LatestVersionInfo) {
+        if (info.versionCode <= 0L || info.downloadUrl.isBlank()) return
+        if (_progress.value?.isBlocking == true) return
+        scope.launch(Dispatchers.IO) {
+            runCatching { CiManagerUpdater(ksuApp).prewarmDownload(info) }
+                .onFailure { Log.w(TAG, "Prewarm update ranking failed", it) }
+        }
+    }
+
     /** 暂停下载：取消当前连接但保留分片文件与进度，卡片切换到「已暂停」。 */
     fun pause() {
         val current = _progress.value ?: return

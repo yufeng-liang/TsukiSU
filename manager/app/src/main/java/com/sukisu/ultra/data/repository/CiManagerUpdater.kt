@@ -243,6 +243,22 @@ class CiManagerUpdater(private val context: Context) {
     }
 
     /**
+     * 提前预热管理器自更新的线路排序（只做竞速、不发起下载任务）。
+     *
+     * 与 [downloadUpdate] 使用同一套前提：仅在自动选优模式、有合法 sha256 且原始地址是可加速
+     * GitHub 下载地址时触发；已有新鲜排序缓存时 [ProxyRuntime.prober.warmRanking] 会直接返回。
+     * 预热由后台协程完成并写回排序缓存，之后用户确认更新时即可直接按最优线路开跑。
+     */
+    suspend fun prewarmDownload(update: LatestVersionInfo) {
+        if (ProxyRuntime.prefs.mode() != ProxyMode.AUTO) return
+        if (expectedSha256Of(update.sha256) == null) return
+        val entries = runCatching { ProxyRuntime.list.load() }.getOrDefault(emptyList())
+        val originalUrl = ProxyUrl.unwrap(update.downloadUrl, entries) ?: update.downloadUrl
+        if (!RegistryUrls.isAccelerableGithubUrl(originalUrl)) return
+        ProxyRuntime.prober.warmRanking(originalUrl)
+    }
+
+    /**
      * 可暂停的下载段：按路由展开候选通道，交给分片多线程引擎下载到 [destination]。
      *
      * 安全底线（这条链路会把 APK 装进系统，不能容忍内容被中间人改写）：

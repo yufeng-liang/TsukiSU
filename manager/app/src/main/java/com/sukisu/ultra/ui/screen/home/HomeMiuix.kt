@@ -322,6 +322,7 @@ private fun UpdateCard(
         insideMargin = PaddingValues(0.dp),
         colors = backgroundAwareCardColors(),
         onClick = {
+            actions.onReleaseUpdatePreload()
             updateDialog.showConfirm(
                 title = changelogTitle,
                 content = newVersion.changelog.ifEmpty { emptyChangelog },

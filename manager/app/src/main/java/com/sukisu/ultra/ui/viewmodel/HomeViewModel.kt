@@ -269,16 +269,29 @@ class HomeViewModel(
 
     fun installReleaseUpdate() = installUpdate()
 
+    /** 点击「发现新版」卡片、弹出更新日志时提前预热线路排序；用户真正确认更新时可直接命中缓存。 */
+    fun prewarmReleaseUpdate() {
+        val content = _uiState.value.content ?: return
+        val info = eligibleReleaseUpdate(content) ?: return
+        ManagerUpdateController.prewarmUpdate(info)
+    }
+
     private fun installUpdate() {
         val content = _uiState.value.content ?: return
-        val info = content.latestVersionInfo
-        if (info.versionCode <= content.currentManagerVersionCode || info.downloadUrl.isBlank()) return
-        if (!settingsRepo.checkUpdate) return
-        if (info.isPrerelease && !settingsRepo.checkPrereleaseUpdate) return
+        val info = eligibleReleaseUpdate(content) ?: return
         ManagerUpdateController.startUpdate(
             info = info,
             keepApk = !settingsRepo.autoDeleteUpdateApk,
         )
+    }
+
+    /** 首页自更新卡片与预热共用的资格校验，避免预热与真正开始下载的口径不一致。 */
+    private fun eligibleReleaseUpdate(content: HomeUiState): LatestVersionInfo? {
+        val info = content.latestVersionInfo
+        if (info.versionCode <= content.currentManagerVersionCode || info.downloadUrl.isBlank()) return null
+        if (!settingsRepo.checkUpdate) return null
+        if (info.isPrerelease && !settingsRepo.checkPrereleaseUpdate) return null
+        return info
     }
 
     private fun loadCounts(preview: Boolean, modulesJson: String?): Triple<Int?, Int?, Int?> {

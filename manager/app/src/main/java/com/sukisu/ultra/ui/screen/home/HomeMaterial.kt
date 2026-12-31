@@ -317,6 +317,7 @@ private fun UpdateCard(
         contentColor = contentColor,
         shape = MaterialTheme.shapes.extraLarge,
         onClick = {
+            actions.onReleaseUpdatePreload()
             updateDialog.showConfirm(
                 title = changelogTitle,
                 content = newVersion.changelog.ifEmpty { emptyChangelog },

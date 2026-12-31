@@ -183,6 +183,7 @@ fun HomePager(
         onKpmClick = { navigator.push(Route.Kpm) },
         onOpenUrl = uriHandler::openUri,
         onReleaseUpdateClick = { startUpdate() },
+        onReleaseUpdatePreload = { viewModel.prewarmReleaseUpdate() },
         onOpenVersionSpoof = { navigator.push(Route.VersionSpoof) },
         onOpenAi = { navigator.push(Route.AiAssistant) },
         onOpenDonate = { navigator.push(Route.Donate) },
