@@ -1,6 +1,6 @@
 ---
 name: upstream-absorption
-description: 为 TsukiSU fork 执行上游吸收工作流，区分直接上游 SukiSU（shirkneko/SukiSU、SukiSU-Nova）与上上游 KernelSU（tiann/KernelSU），覆盖从读取记录点、拉取上游新提交、筛选移植、按主题提交、验证到更新 docs/upstream-absorption.md 的全过程。用户说「吸收上游」「同步上游」「继续吸收上游」「看看上游有什么新功能」「从 SukiSU / KernelSU 移植」时使用。
+description: 为 TsukiSU fork 执行上游吸收工作流，区分直接上游 SukiSU（SukiSU-Nova/SukiSU-Nova）与上上游 KernelSU（tiann/KernelSU），覆盖从读取记录点、拉取上游新提交、筛选移植、按主题提交、验证到更新 docs/upstream-absorption.md 的全过程。用户说「吸收上游」「同步上游」「继续吸收上游」「看看上游有什么新功能」「从 SukiSU / KernelSU 移植」时使用。
 ---
 
 # 上游吸收工作流
@@ -9,12 +9,12 @@ description: 为 TsukiSU fork 执行上游吸收工作流，区分直接上游 S
 
 | 来源 | 远端 / 仓库 | 定位 | 吸收范围与注意点 |
 | --- | --- | --- | --- |
-| SukiSU（直接上游） | `upstream` → `shirkneko/SukiSU`；`upstream-nova` → `SukiSU-Nova/SukiSU-Nova` | 本 fork 直接继承的上游 | 可吸收 kernel、ksud、manager 功能；SukiSU 通常已经包含 KernelSU 修复的适配版。manager 是本 fork 高度自研的区域，只挑选功能移植，禁止整目录覆盖 |
-| KernelSU（上上游） | `kernelsu` → `tiann/KernelSU`（首次直接使用时配置） | SukiSU 的上游，KernelSU 官方仓 | 主要影响 `kernel/`、`uapi/supercall.h`、`userspace/ksud/` 等核心；通常不整包搬 manager |
+| SukiSU（直接上游，SukiSU Nova） | `upstream` → `SukiSU-Nova/SukiSU-Nova`（GitHub） | 本 fork 直接继承的上游 | 可吸收 kernel、ksud、manager 功能；SukiSU 通常已经包含 KernelSU 修复的适配版。manager 是本 fork 高度自研的区域，只挑选功能移植，禁止整目录覆盖 |
+| KernelSU（上上游） | `kernelsu` → `tiann/KernelSU`（已配置） | SukiSU 的上游，KernelSU 官方仓 | 主要影响 `kernel/`、`uapi/supercall.h`、`userspace/ksud/` 等核心；通常不整包搬 manager |
 
 判定规则：
 
-1. 用户明确说吸收 SukiSU → 只看 SukiSU 两个远端。
+1. 用户明确说吸收 SukiSU → 只看 `upstream` 远端。
 2. 用户明确说吸收 KernelSU → 只看 `kernelsu` 远端，但要先检查 SukiSU 是否已有该提交或后续兼容补丁。
 3. 用户只说「继续吸收上游」→ 先读 `docs/upstream-absorption.md`，再分别查看两条上游线；优先吸收 SukiSU 已适配的版本，避免 KernelSU 改动被重复移植。
 4. 提交说明里带 `tiann/KernelSU#xxxx`、或来自 SukiSU 对 KernelSU 的移植提交 → 记录为「经 SukiSU 吸收」，不要重复登记成两次独立吸收。
@@ -39,7 +39,7 @@ git status --short
 git remote -v
 ```
 
-记录每个来源当前登记的提交号（SukiSU、SukiSU-Nova、KernelSU）。如果文档没有对应来源的记录，先记下当前远端最新提交作为基线，不要假装之前已经全部吸收。
+记录每个来源当前登记的提交号（SukiSU、KernelSU）。如果文档没有对应来源的记录，先记下当前远端最新提交作为基线，不要假装之前已经全部吸收。
 
 ### Step 2 拉取上游（只更新远端引用，不改工作区）
 
@@ -49,20 +49,13 @@ $env:HTTP_PROXY = 'http://127.0.0.1:7890'
 $env:HTTPS_PROXY = 'http://127.0.0.1:7890'
 
 git fetch upstream
-git fetch upstream-nova
 ```
 
-- `upstream-nova` 可能是浅克隆快照；先检查：
+- `upstream` 指向 `SukiSU-Nova/SukiSU-Nova`（GitHub）；`upstream-nova` 已移除，不再作为独立远端使用。
+
+- 需要更新 KernelSU 引用时拉取 `kernelsu`（远端已配置）：
 
 ```powershell
-git rev-parse --is-shallow-repository
-git fetch --unshallow upstream-nova   # 需要完整历史 diff 时执行
-```
-
-- 只有用户要求或确实需要直接核对 KernelSU 时，才配置并拉取：
-
-```powershell
-git remote add kernelsu https://github.com/tiann/KernelSU.git
 git fetch kernelsu
 ```
 
@@ -72,7 +65,6 @@ git fetch kernelsu
 
 ```powershell
 git log --oneline --date=short --format='%h %ad %s' <上次SukiSU提交>..upstream/main
-git log --oneline --date=short --format='%h %ad %s' <上次Nova提交>..upstream-nova/main
 git log --oneline --date=short --format='%h %ad %s' <上次KernelSU提交>..kernelsu/main
 ```
 
@@ -149,7 +141,7 @@ docs: 更新上游吸收记录（<SukiSU / KernelSU> <范围>）
 
 ## 常见坑
 
-- 不要把 `upstream-nova` 的浅快照当成完整历史，拿它直接算 `a..b` 会漏提交；先 unshallow 或按文件比对。
+- 不要把 SukiSU 上游再拆出 `upstream-nova` 之类的重复远端；直接上游统一是 `upstream` → `SukiSU-Nova/SukiSU-Nova`。
 - 不要把「已经 fetch 到最新上游」写成「已经吸收完最新上游」；记录点要区分已核对、已吸收、已跳过。
 - 不要用上游提交号代替本地提交号；本地通常做过适配和重写，两者都要记。
 - 不要因为上游管理器改了包名、主题实现或删了功能就整目录覆盖，本 fork 的自研功能优先保留。
