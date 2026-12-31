@@ -25,6 +25,7 @@ fun resolveHelpRoute(name: String): Route? = when (name) {
     "DynamicWallpaper" -> Route.DynamicWallpaper()
     "AppProfileTemplate" -> Route.AppProfileTemplate
     "Install" -> Route.Install()
+    "InstallGuide" -> Route.InstallGuide
     "ModuleRepo" -> Route.ModuleRepo()
     "Kpm" -> Route.Kpm
     "SuSFS" -> Route.SuSFS()

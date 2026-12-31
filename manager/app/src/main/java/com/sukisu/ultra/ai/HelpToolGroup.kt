@@ -28,7 +28,7 @@ internal object HelpToolGroup : AiToolGroup {
     override val tools: List<AiToolSpec> = listOf(
         AiToolSpec(
             name = SEARCH_APP_HELP,
-            description = "Read-only search over the built-in App help (72 entries in 10 categories: getting started, Root & app profiles, " +
+            description = "Read-only search over the built-in App help (73 entries in 10 categories: getting started, Root & app profiles, " +
                 "modules & store, Root & security incl. the Zygisk Next bar, extensions like KPM/SuSFS, kernel modules & tools, appearance & theme store, " +
                 "AI assistant/MCP, diagnostics & maintenance, glossary, FAQ). It needs no capability scope and changes nothing. " +
                 "ALWAYS call this first when the user asks how to use this manager app, where a setting or feature lives, " +

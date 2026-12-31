@@ -157,6 +157,17 @@ fun InstallScreen(
     var hasCustomSelected by rememberSaveable { mutableStateOf(false) }
     val showChooseKmiDialog = rememberSaveable { mutableStateOf(false) }
     var advancedOptionsShown by rememberSaveable { mutableStateOf(false) }
+    var otherMethodsExpanded by rememberSaveable { mutableStateOf(false) }
+    var kpmExpanded by rememberSaveable { mutableStateOf(false) }
+    var kpmOnlySelected by rememberSaveable { mutableStateOf(false) }
+    // 打开文件选择器前暂存当前选择：用户取消选择或选到无效包时恢复，避免安装方式被清空后残留 KPM 开关。
+    // bootPickerRequestId 标识最近一次启动的镜像选择器，pendingBootPickerRequestId 非 0 表示该次选择
+    // 仍在等待结果/校验：期间用户若改选其他方式，旧请求的异步校验结果不得再回写状态。
+    var bootPickerRequestId by rememberSaveable { mutableIntStateOf(0) }
+    var pendingBootPickerRequestId by rememberSaveable { mutableIntStateOf(0) }
+    var pickerPreviousMethod by rememberSaveable { mutableStateOf<InstallMethod?>(null) }
+    var pickerPreviousKpmKernelModule by rememberSaveable { mutableStateOf(false) }
+    var pickerPreviousKpmOnly by rememberSaveable { mutableStateOf(false) }
     var allowShell by rememberSaveable { mutableStateOf(false) }
     var enableAdb by rememberSaveable { mutableStateOf(false) }
     var forceBackup by rememberSaveable { mutableStateOf(false) }
@@ -164,12 +175,17 @@ fun InstallScreen(
     val kpmEnabled = kpmPatchOption.enabled
     val kpmUndo = kpmPatchOption.undo
     val canPatchKpm = android.os.Build.SUPPORTED_ABIS.contains("arm64-v8a")
-    val rootAvailable by produceState(initialValue = false) { value = rootAvailable() }
+    val rootAvailableState by produceState<Boolean?>(initialValue = null) {
+        value = com.sukisu.ultra.ui.util.rootAvailable()
+    }
+    val rootAvailable = rootAvailableState == true
+    val rootProbeDone = rootAvailableState != null
     var kpmKernelModuleEnabled by rememberSaveable { mutableStateOf(false) }
     var kpmKernelModuleUri by rememberSaveable { mutableStateOf<Uri?>(null) }
-    val isStandaloneKpm = installMethod == null && canPatchKpm && kpmEnabled
+    // 独立 KPM 执行同样以 kpmOnlySelected 为准，与页面上的「仅修改 KPM」选中态保持一致。
+    val isStandaloneKpm = installMethod == null && canPatchKpm && kpmOnlySelected && kpmEnabled
     val isStandaloneKpmModule =
-        installMethod == null && canPatchKpm && rootAvailable && kpmKernelModuleEnabled
+        installMethod == null && canPatchKpm && rootAvailable && kpmOnlySelected && kpmKernelModuleEnabled
     var kpmBootExpanded by rememberSaveable { mutableStateOf(false) }
     var kpmBootUri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var blockModulesEnabled by rememberSaveable { mutableStateOf(false) }
@@ -282,7 +298,8 @@ fun InstallScreen(
     val partitions by produceState(initialValue = emptyList()) { value = getAvailablePartitions() }
     val defaultPartition by produceState(initialValue = "") { value = getDefaultPartition() }
     val isAbDevice by produceState(initialValue = false) { value = isAbDevice() }
-    val isGkiDevice by produceState(initialValue = false) { value = getKernelVersion().isGKI() }
+    // uname 是同步的本地读取：直接取真实值，避免首帧先按非 GKI 渲染导致安装方式区域闪跳
+    val isGkiDevice = remember { getKernelVersion().isGKI() }
 
     // 新手说明：每个安装方式下面都带一句「什么时候用它、它做什么」，避免只看到术语不敢选。
     val selectFileSummary = stringResource(id = R.string.install_method_select_file_summary, defaultPartition)
@@ -290,7 +307,7 @@ fun InstallScreen(
     val directInstallSummary = stringResource(R.string.install_method_direct_install_summary)
     val inactiveSlotSummary = stringResource(R.string.install_method_inactive_slot_summary)
 
-    val horizonKernelSummary = stringResource(R.string.horizon_kernel_summary)
+    val horizonKernelSummary = stringResource(R.string.install_method_horizon_kernel_summary)
     val installMethodOptions = remember(
         rootAvailable,
         isAbDevice,
@@ -343,6 +360,7 @@ fun InstallScreen(
     }
 
     val isOta = installMethod is InstallMethod.DirectInstallToInactiveSlot
+    val currentSlotSuffix by produceState(initialValue = "") { value = getSlotSuffix(false) }
     val slotSuffix by produceState(initialValue = "", isOta) { value = getSlotSuffix(isOta) }
     val defaultIndex = remember(partitions, defaultPartition) {
         partitions.indexOf(defaultPartition).coerceAtLeast(0)
@@ -496,6 +514,9 @@ fun InstallScreen(
                         val defaultIdx = result.partitions.indexOf(defaultPartition).coerceAtLeast(0)
                         remotePartitions = result.partitions
                         remotePartitionSelectionIndex = defaultIdx
+                        pendingBootPickerRequestId = 0
+                        kpmKernelModuleEnabled = false
+                        kpmOnlySelected = false
                         installMethod = InstallMethod.DownloadFile(
                             url = url,
                             partition = result.partitions[defaultIdx],
@@ -530,12 +551,21 @@ fun InstallScreen(
             }
         }
     }
+    val restoreSelectionBeforeBootPicker = {
+        pendingBootPickerRequestId = 0
+        installMethod = pickerPreviousMethod
+        kpmKernelModuleEnabled = pickerPreviousKpmKernelModule
+        kpmOnlySelected = pickerPreviousKpmOnly
+    }
     val selectImageLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) {
+        val requestId = bootPickerRequestId
         val uri = it.data?.data
         if (it.resultCode != Activity.RESULT_OK || uri == null) {
-            installMethod = null
+            if (pendingBootPickerRequestId == requestId) {
+                restoreSelectionBeforeBootPicker()
+            }
             return@rememberLauncherForActivityResult
         }
         val option = when (installMethod) {
@@ -548,20 +578,26 @@ fun InstallScreen(
                 // 内部入口与外部 intent 走同一套包结构判据：AK3 内核包 / 模块包 / 无法识别
                 scope.launch {
                     val zipType = withContext(Dispatchers.IO) { detectZipType(context, uri) }
+                    if (pendingBootPickerRequestId != requestId) return@launch
                     if (zipType != ZipType.ANYKERNEL3) {
-                        // 误选模块包或无法识别：按无效包提示，不进入内核刷写流程
+                        // 误选模块包或无法识别：按无效包提示，还原选择前状态，不进入内核刷写流程
+                        restoreSelectionBeforeBootPicker()
                         showMessage(
                             resources.getString(R.string.module_zip_invalid_title) + "\n" +
                                 resources.getString(R.string.module_zip_invalid_message)
                         )
                         return@launch
                     }
+                    pendingBootPickerRequestId = 0
                     installMethod = opt
                     // 对于 HorizonKernel，需要触发 AnyKernel3 流程（槽位选择和 KPM 修补）
                     anyKernel3State.onHorizonKernelSelected(opt)
                 }
             } else {
-                installMethod = opt
+                if (pendingBootPickerRequestId == requestId) {
+                    pendingBootPickerRequestId = 0
+                    installMethod = opt
+                }
             }
         }
     }
@@ -602,8 +638,14 @@ fun InstallScreen(
         remoteDisplayPartitions = remoteDisplayPartitions,
         remotePartitionSelectionIndex = remotePartitionSelectionIndex,
         currentKmi = currentKmi,
+        currentSlotSuffix = currentSlotSuffix,
         slotSuffix = slotSuffix,
+        isGkiDevice = isGkiDevice,
+        isAbDevice = isAbDevice,
         installMethodOptions = installMethodOptions,
+        otherMethodsExpanded = otherMethodsExpanded,
+        kpmExpanded = kpmExpanded,
+        kpmOnlySelected = kpmOnlySelected,
         canSelectPartition = installMethod is InstallMethod.DirectInstall ||
             installMethod is InstallMethod.DirectInstallToInactiveSlot ||
             installMethod is InstallMethod.DownloadFile,
@@ -621,6 +663,7 @@ fun InstallScreen(
         kpmBundledModuleAvailable = kpmBundledModuleAvailable,
         canPatchKpm = canPatchKpm,
         rootAvailable = rootAvailable,
+        rootProbeDone = rootProbeDone,
         blockModulesEnabled = blockModulesEnabled,
         blockModules = blockModules,
         blockModulesValid = isBlockModulesValid(effectiveBlockModules),
@@ -630,8 +673,19 @@ fun InstallScreen(
     )
     val actions = InstallScreenActions(
         onBack = dropUnlessResumed { navigator.pop() },
+        onOpenGuide = dropUnlessResumed { navigator.push(Route.InstallGuide) },
+        onToggleOtherMethods = { otherMethodsExpanded = !otherMethodsExpanded },
+        onSelectKpmOnly = {
+            pendingBootPickerRequestId = 0
+            installMethod = null
+            kpmOnlySelected = true
+            kpmExpanded = true
+        },
+        onToggleKpm = { kpmExpanded = !kpmExpanded },
         onSelectMethod = { method ->
+            pendingBootPickerRequestId = 0
             kpmKernelModuleEnabled = false
+            kpmOnlySelected = false
             if (method is InstallMethod.HorizonKernel && method.uri != null) {
                 anyKernel3State.onHorizonKernelSelected(method)
             } else {
@@ -639,11 +693,21 @@ fun InstallScreen(
             }
         },
         onDownloadFile = {
-            kpmKernelModuleEnabled = false
+            // 先别动现有选择：等地址探测成功、真正切到 DownloadFile 时再清掉 KPM-only 状态，
+            // 这样用户在输入地址弹窗里点取消不会把原来选好的方式弄丢。
             downloadDialogShown = true
         },
         onSelectBootImage = { method ->
+            // 上一次选择仍在等待结果/异步校验时，当前 installMethod 只是占位值，不能拿来覆盖「之前的选择」。
+            if (pendingBootPickerRequestId == 0) {
+                pickerPreviousMethod = installMethod
+                pickerPreviousKpmKernelModule = kpmKernelModuleEnabled
+                pickerPreviousKpmOnly = kpmOnlySelected
+            }
+            bootPickerRequestId += 1
+            pendingBootPickerRequestId = bootPickerRequestId
             kpmKernelModuleEnabled = false
+            kpmOnlySelected = false
             // 在打开文件选择器之前，先设置 installMethod
             installMethod = method
             selectImageLauncher.launch(Intent(Intent.ACTION_GET_CONTENT).apply {
@@ -691,15 +755,27 @@ fun InstallScreen(
                 putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("application/octet-stream", "application/x-boot-img"))
             })
         },
-        onKpmOptionChange = { kpmPatchOption = it },
+        onKpmOptionChange = {
+            kpmPatchOption = it
+            // 未选其他安装方式时，KPM 面板里的开关就是「仅修改 KPM」的实际选中态：
+            // 选了 KPM 补丁/撤销补丁就同步选中，选回跟随内核且没有加载模块就取消选中。
+            if (installMethod == null) {
+                kpmOnlySelected = it.enabled || kpmKernelModuleEnabled
+            }
+        },
         onToggleKpmBoot = { kpmBootExpanded = !kpmBootExpanded },
         onClearKpmBoot = { kpmBootUri = null },
         onToggleKpmKernelModule = { enabled ->
             kpmKernelModuleEnabled = enabled
             if (enabled) {
                 // 内核模块是加载进当前运行的内核的，与刷写引导镜像的流程混在一起会误导用户
+                pendingBootPickerRequestId = 0
                 installMethod = null
                 kpmBootExpanded = false
+                kpmOnlySelected = true
+                kpmExpanded = true
+            } else if (installMethod == null) {
+                kpmOnlySelected = kpmEnabled
             }
         },
         onSelectKpmKernelModule = {

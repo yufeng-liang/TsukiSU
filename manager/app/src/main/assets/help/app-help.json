@@ -114,6 +114,58 @@
    "target": "route:Install",
    "related": [
     "home_panel",
+    "install_guide",
+    "glossary_lkm_gki",
+    "faq_bootloop"
+   ]
+  },
+  {
+   "id": "install_guide",
+   "category": "start",
+   "title": {
+    "zh": "安装方式与术语说明",
+    "en": "Install methods and terms explained"
+   },
+   "aliases": {
+    "zh": [
+     "安装说明",
+     "安装指南",
+     "安装方式",
+     "怎么安装",
+     "OTA 后安装",
+     "刷入方式",
+     "术语",
+     "KPM",
+     "GKI",
+     "LKM",
+     "AnyKernel3",
+     "init_boot"
+    ],
+    "en": [
+     "install guide",
+     "install methods",
+     "which install",
+     "after ota",
+     "flash methods",
+     "terms",
+     "kpm",
+     "gki",
+     "lkm",
+     "anykernel3",
+     "init_boot"
+    ]
+   },
+   "body": {
+    "zh": "安装页顶栏右上角的 ⓘ 按钮会打开安装说明页：顶部按本机内核实时给出推荐，下面有 30 秒选对方式速查表、六种安装方式的适用场景与注意事项、术语小词典（boot / init_boot、LKM、GKI、KMI、KPM、AnyKernel3、A/B 槽位、OTA）和常见疑问。最容易踩的坑是系统 OTA 完成后先别重启，否则新系统会没有 Root，应先选「安装到未使用槽位（OTA 后、重启前）」。",
+    "en": "The ⓘ button at the top-right of the install page opens the install guide: it shows a recommendation based on the current kernel, a 30-second picker, when and how to use each install method, a glossary (boot / init_boot, LKM, GKI, KMI, KPM, AnyKernel3, A/B slots, OTA) and FAQ. The most common mistake is rebooting right after a system OTA, which leaves the new system without Root; use Install to inactive slot (after OTA, before reboot) first."
+   },
+   "path": {
+    "zh": "主页 → 安装 / 更新 → 顶栏 ⓘ 图标",
+    "en": "Home → Install / update → ⓘ in the top bar"
+   },
+   "target": "route:InstallGuide",
+   "related": [
+    "install",
     "glossary_lkm_gki",
     "faq_bootloop"
    ]

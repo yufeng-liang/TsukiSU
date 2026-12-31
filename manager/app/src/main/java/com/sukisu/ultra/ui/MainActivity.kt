@@ -126,6 +126,7 @@ import com.sukisu.ultra.ui.navigation3.rememberNavigator
 import com.sukisu.ultra.ui.screen.about.AboutScreen
 import com.sukisu.ultra.ui.screen.donate.DonateScreen
 import com.sukisu.ultra.ui.screen.fastbootrescue.FastbootRescueScreen
+import com.sukisu.ultra.ui.screen.install.InstallGuideScreen
 import com.sukisu.ultra.ai.AiTopBarMode
 import com.sukisu.ultra.ai.AiFloatingBarBackground
 import com.sukisu.ultra.ai.LocalAiFloatingBarBackground
@@ -788,6 +789,9 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                             entry<Route.Install>(swipeDismiss = swipeDismiss) { key -> InstallScreen(preselectedKernelUri = key.preselectedKernelUri) }
+                            entry<Route.InstallGuide>(swipeDismiss = swipeDismiss) {
+                                InstallGuideScreen(onBack = { navigator.pop() })
+                            }
                             entry<Route.Flash>(swipeDismiss = if (flashBackEnabled) swipeDismiss else NavSwipeDirection.None) { key ->
                                 FlashScreen(
                                     key.flashIt,

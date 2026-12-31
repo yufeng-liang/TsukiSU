@@ -116,6 +116,7 @@ class AppHelpCoverageTest {
         "module_column" to "module_repo",
         "column_wizard" to "column_wizard",
         "install" to "install",
+        "install_guide" to "install_guide",
         "flash" to "modules",
         "extensions" to "extensions_overview",
         "kpm" to "kpm",
@@ -475,7 +476,7 @@ class AppHelpCoverageTest {
         expected.forEach { id ->
             assertNotNull("缺少关键帮助条目 $id", ids.firstOrNull { it == id })
         }
-        assertEquals("帮助条目数应与真实资产一致（HelpToolGroupTest 同口径 72 条）", 72, ids.size)
+        assertEquals("帮助条目数应与真实资产一致（HelpToolGroupTest 同口径 73 条）", 73, ids.size)
     }
 
     // 8. 文案枚举与源码对账：内置图标清单、主题图片槽位、内核隐藏权限、MCP 网络策略

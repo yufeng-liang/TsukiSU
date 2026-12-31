@@ -535,6 +535,12 @@ object AiFeatureCatalog : AiFeatureService {
                 target = ManagerAiTarget.Push(Route.Install()),
             ),
             entry(
+                id = "install_guide",
+                title = "Install guide",
+                summary = "Explains the install methods, when to use each one (including right after an OTA), and terms like GKI, KMI, LKM, KPM and AnyKernel3.",
+                target = ManagerAiTarget.Push(Route.InstallGuide),
+            ),
+            entry(
                 id = "flash",
                 title = "Flash image",
                 summary = "Flash a kernel or boot image, optionally applying KPM patches.",

@@ -1,38 +1,49 @@
 package com.sukisu.ultra.ui.screen.install
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.DriveFileMove
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SdStorage
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SdStorage
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import com.sukisu.ultra.ui.util.customText
-import com.sukisu.ultra.ui.util.CustomTextKey
-import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -40,49 +51,39 @@ import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.produceState
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
-import com.sukisu.ultra.getKernelVersion
-import com.sukisu.ultra.ui.kernelFlash.KpmPatchOption
 import com.sukisu.ultra.ui.component.dialog.rememberConfirmDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
-import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
-import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
-import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
-import com.sukisu.ultra.ui.component.material.SegmentedCheckboxItem
 import com.sukisu.ultra.ui.component.material.IconTile
+import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
+import com.sukisu.ultra.ui.component.material.SegmentedCheckboxItem
 import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedDropdownItem
 import com.sukisu.ultra.ui.component.material.SegmentedItemContainer
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.RadioButton
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.material3.Surface
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontWeight
 import com.sukisu.ultra.ui.component.material.SegmentedTextField
 import com.sukisu.ultra.ui.component.material.SnackBarHost
+import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
+import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
+import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
+import com.sukisu.ultra.ui.kernelFlash.KpmPatchOption
+import com.sukisu.ultra.ui.util.CustomTextKey
 import com.sukisu.ultra.ui.util.LkmSelection
-import com.sukisu.ultra.ui.util.isAbDevice
+import com.sukisu.ultra.ui.util.customText
 import com.sukisu.ultra.ui.util.stableNavigationBars
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 import com.sukisu.ultra.ui.util.stableSafeDrawingPadding
@@ -99,27 +100,63 @@ internal fun InstallScreenMaterial(
 ) {
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior(rememberTopAppBarState())
     val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
 
-    val isAbDevice by produceState(initialValue = false) {
-        value = isAbDevice()
-    }
-    val isGkiDevice by produceState(initialValue = false) {
-        value = getKernelVersion().isGKI()
-    }
+    val handleMethodClick = rememberInstallMethodClickHandler(
+        onSelected = actions.onSelectMethod,
+        onDownloadFile = actions.onDownloadFile,
+        onSelectBootImage = actions.onSelectBootImage,
+    )
 
     LaunchedEffect(Unit) {
         scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
+    }
+
+    val statusText = when {
+        !uiState.isGkiDevice -> stringResource(R.string.install_device_status_non_gki)
+        uiState.isAbDevice && uiState.currentSlotSuffix.isNotBlank() -> stringResource(
+            R.string.install_device_status_gki,
+            uiState.currentKmi.ifBlank { "—" },
+            uiState.currentSlotSuffix,
+        )
+        else -> stringResource(
+            R.string.install_device_status_gki_no_slot,
+            uiState.currentKmi.ifBlank { "—" },
+        )
     }
 
     ExpressiveScaffold(
         topBar = {
             TopBar(
                 onBack = actions.onBack,
+                onOpenGuide = actions.onOpenGuide,
                 scrollBehavior = scrollBehavior,
             )
         },
+        bottomBar = {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surfaceContainer)
+                    // 底部导航栏 + 输入法：内容区只保留了上方和水平 insets，
+                    // 吸底按钮栏要自己补底部留白；union 避免键盘弹起时重复叠加导航栏高度。
+                    .padding(
+                        start = 16.dp,
+                        end = 16.dp,
+                        top = 12.dp,
+                        bottom = 12.dp + WindowInsets.stableNavigationBars.union(WindowInsets.ime)
+                            .asPaddingValues().calculateBottomPadding(),
+                    ),
+            ) {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = uiState.canInstall,
+                    onClick = actions.onNext,
+                ) { Text(stringResource(R.string.install_next)) }
+            }
+        },
         snackbarHost = { SnackBarHost(hostState = snackBarHost, modifier = Modifier.stableSafeDrawingPadding()) },
-        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        contentWindowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -127,117 +164,222 @@ internal fun InstallScreenMaterial(
                 .fillMaxHeight()
                 .nestedScroll(scrollBehavior.nestedScrollConnection)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
+            verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
-            SelectInstallMethod(
-                state = uiState,
-                onSelected = actions.onSelectMethod,
-                onDownloadFile = actions.onDownloadFile,
-                onSelectBootImage = actions.onSelectBootImage,
-            )
+            // 设备状态
+            TonalCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp),
+            ) {
+                Text(
+                    text = statusText,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                )
+            }
 
-            SegmentedColumn(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                content = buildList {
-                    val isDownload = uiState.installMethod is InstallMethod.DownloadFile
-                    val partitionItems = if (isDownload) {
-                        uiState.remoteDisplayPartitions
-                    } else {
-                        uiState.displayPartitions
-                    }
-                    val partitionIndex = if (isDownload) {
-                        uiState.remotePartitionSelectionIndex
-                    } else {
-                        uiState.partitionSelectionIndex
-                    }
-                    if (isGkiDevice && partitionItems.isNotEmpty() && uiState.installMethod !is InstallMethod.HorizonKernel) add {
-                        SegmentedDropdownItem(
-                            enabled = uiState.canSelectPartition,
-                            items = partitionItems,
-                            selectedIndex = partitionIndex,
-                            title = if (isDownload) {
-                                stringResource(R.string.install_select_partition)
-                            } else {
-                                "${stringResource(R.string.install_select_partition)} (${uiState.slotSuffix})"
-                            },
-                            onItemSelected = actions.onSelectPartition,
-                            icon = Icons.Filled.Edit
-                        )
-                    }
-                    if (uiState.canForceBackup && uiState.installMethod !is InstallMethod.HorizonKernel) add {
-                        SegmentedCheckboxItem(
-                            title = stringResource(R.string.install_force_backup),
-                            summary = stringResource(R.string.install_force_backup_summary),
-                            onCheckedChange = actions.onSelectForceBackup,
-                            checked = uiState.forceBackup,
-                        )
-                    }
-                    if (isGkiDevice && uiState.installMethod !is InstallMethod.HorizonKernel) add {
-                        SegmentedListItem(
-                            leadingContent = {
-                                IconTile(Icons.AutoMirrored.Filled.DriveFileMove, null)
-                            },
-                            headlineContent = {
-                                Text(stringResource(R.string.install_upload_lkm_file))
-                            },
-                            supportingContent = {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    val kmi = uiState.currentKmi
-                                    if (kmi.isNotBlank()) {
-                                        Text(
-                                            text = stringResource(R.string.install_lkm_kmi_badge, kmi),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                            modifier = Modifier
-                                                .background(
-                                                    color = MaterialTheme.colorScheme.secondaryContainer,
-                                                    shape = RoundedCornerShape(50)
-                                                )
-                                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                                        )
-                                    }
-                                    (uiState.lkmSelection as? LkmSelection.LkmUri)?.let {
-                                        Text(
-                                            stringResource(
-                                                R.string.selected_lkm,
-                                                displayNameOf(context, it.uri) ?: "(file)"
-                                            )
-                                        )
-                                    }
-                                }
-                            },
-                            trailingContent = {
-                                if (uiState.lkmSelection is LkmSelection.LkmUri) {
-                                    IconButton(onClick = actions.onClearLkm) {
-                                        Icon(
-                                            Icons.Filled.Close,
-                                            contentDescription = stringResource(android.R.string.cancel)
-                                        )
-                                    }
+            // 主卡片：直接安装（推荐），默认不预选
+            uiState.installMethodOptions.firstOrNull { it is InstallMethod.DirectInstall }?.let { directOption ->
+                InstallMethodCard(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    title = stringResource(R.string.direct_install),
+                    summary = directOption.summary,
+                    selected = uiState.installMethod is InstallMethod.DirectInstall,
+                    onClick = {
+                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                        handleMethodClick(directOption)
+                    },
+                )
+            }
+
+            // 安装参数
+            val isDownload = uiState.installMethod is InstallMethod.DownloadFile
+            val partitionItems = if (isDownload) {
+                uiState.remoteDisplayPartitions
+            } else {
+                uiState.displayPartitions
+            }
+            val partitionIndex = if (isDownload) {
+                uiState.remotePartitionSelectionIndex
+            } else {
+                uiState.partitionSelectionIndex
+            }
+            val showPartition = uiState.isGkiDevice && uiState.canSelectPartition && partitionItems.isNotEmpty()
+            if (showPartition || uiState.canForceBackup) {
+                SegmentedColumn(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    content = buildList {
+                        if (showPartition) add {
+                            SegmentedDropdownItem(
+                                items = partitionItems,
+                                selectedIndex = partitionIndex,
+                                title = if (isDownload) {
+                                    stringResource(R.string.install_select_partition)
                                 } else {
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                                }
-                            },
-                            onClick = actions.onUploadLkm
-                        )
+                                    "${stringResource(R.string.install_select_partition)} (${uiState.slotSuffix})"
+                                },
+                                onItemSelected = actions.onSelectPartition,
+                                icon = Icons.Filled.Edit,
+                            )
+                        }
+                        if (uiState.canForceBackup) add {
+                            SegmentedCheckboxItem(
+                                title = stringResource(R.string.install_force_backup),
+                                summary = stringResource(R.string.install_force_backup_summary),
+                                onCheckedChange = actions.onSelectForceBackup,
+                                checked = uiState.forceBackup,
+                            )
+                        }
+                    },
+                )
+            }
+
+            // 其他安装方式（默认折叠；无直接安装时平铺为静态列表）
+            if (uiState.otherMethodsCount > 0) {
+                val forceOtherMethodsExpanded = uiState.rootProbeDone && !uiState.hasDirectInstallOption
+                val selectedOtherTitle = when {
+                    uiState.installMethod != null && uiState.installMethod !is InstallMethod.DirectInstall -> {
+                        val method = uiState.installMethod
+                        if (method != null) stringResource(installMethodTitleRes(method)) else null
                     }
+                    uiState.kpmOnlySelected && uiState.installMethod == null ->
+                        stringResource(R.string.install_method_kpm_only_title)
+                    else -> null
                 }
-            )
-            if (uiState.canPatchKpm) {
+                val headerSummary = selectedOtherTitle?.let {
+                    stringResource(R.string.install_other_methods_selected, it)
+                } ?: stringResource(R.string.install_other_methods_count, uiState.otherMethodsCount)
                 SegmentedColumn(
                     modifier = Modifier.padding(horizontal = 16.dp),
                 ) {
-                    item(visible = !uiState.rootAvailable || !uiState.kpmKernelModuleEnabled) {
+                    item {
+                        if (forceOtherMethodsExpanded) {
+                            SegmentedListItem(
+                                headlineContent = { Text(stringResource(R.string.install_other_methods_title)) },
+                                supportingContent = { Text(headerSummary) },
+                            )
+                        } else {
+                            SegmentedListItem(
+                                headlineContent = { Text(stringResource(R.string.install_other_methods_title)) },
+                                supportingContent = { Text(headerSummary) },
+                                trailingContent = {
+                                    Icon(
+                                        imageVector = if (uiState.otherMethodsExpanded) {
+                                            Icons.Filled.ExpandLess
+                                        } else {
+                                            Icons.Filled.ExpandMore
+                                        },
+                                        contentDescription = stringResource(R.string.expand),
+                                    )
+                                },
+                                onClick = actions.onToggleOtherMethods,
+                            )
+                        }
+                    }
+                }
+                val expanded = uiState.otherMethodsExpanded || forceOtherMethodsExpanded
+                if (expanded) {
+                    Column(
+                        modifier = Modifier.selectableGroup(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        uiState.otherMethodOptions.forEach { option ->
+                            val selected = uiState.installMethod?.let { option::class == it::class } ?: false
+                            InstallMethodCard(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                title = stringResource(installMethodTitleRes(option)),
+                                summary = option.summary,
+                                selected = selected,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    handleMethodClick(option)
+                                },
+                            )
+                        }
+                        if (uiState.canSelectKpmOnly) {
+                            InstallMethodCard(
+                                modifier = Modifier.padding(horizontal = 16.dp),
+                                title = stringResource(R.string.install_method_kpm_only_title),
+                                summary = stringResource(R.string.install_method_kpm_only_summary),
+                                selected = uiState.kpmOnlySelected && uiState.installMethod == null,
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                    actions.onSelectKpmOnly()
+                                },
+                            )
+                        }
+                        (uiState.installMethod as? InstallMethod.HorizonKernel)?.let { method ->
+                            if (uiState.isAbDevice && method.slot != null) {
+                                SegmentedColumn(
+                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                ) {
+                                    item {
+                                        SegmentedListItem(
+                                            onClick = { actions.onReopenSlotDialog(method) },
+                                            leadingContent = { IconTile(Icons.Filled.SdStorage, null) },
+                                            headlineContent = {
+                                                Text(
+                                                    stringResource(
+                                                        id = R.string.selected_slot,
+                                                        if (method.slot == "a") stringResource(id = R.string.slot_a)
+                                                        else stringResource(id = R.string.slot_b)
+                                                    )
+                                                )
+                                            },
+                                            trailingContent = {
+                                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // KPM 设置（进阶，默认折叠）
+            if (uiState.canPatchKpm) {
+                val kpmStateSummary = stringResource(
+                    when {
+                        uiState.kpmKernelModuleEnabled -> R.string.install_kpm_state_module
+                        uiState.kpmPatchOption == KpmPatchOption.PATCH_KPM -> R.string.install_kpm_state_patch
+                        uiState.kpmPatchOption == KpmPatchOption.UNDO_PATCH_KPM -> R.string.install_kpm_state_undo
+                        else -> R.string.install_kpm_state_none
+                    }
+                )
+                SegmentedColumn(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
+                    item {
+                        SegmentedListItem(
+                            headlineContent = { Text(stringResource(R.string.install_kpm_section_title)) },
+                            supportingContent = { Text(kpmStateSummary) },
+                            trailingContent = {
+                                Icon(
+                                    imageVector = if (uiState.kpmExpanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                                    contentDescription = stringResource(R.string.expand),
+                                )
+                            },
+                            onClick = actions.onToggleKpm,
+                        )
+                    }
+                    item(visible = uiState.kpmExpanded && (!uiState.rootAvailable || !uiState.kpmKernelModuleEnabled)) {
                         SegmentedDropdownItem(
                             title = stringResource(R.string.install_kpm_operation),
                             summary = stringResource(R.string.install_kpm_summary),
-                            items = listOf(stringResource(R.string.kpm_follow_kernel_file), stringResource(R.string.enable_kpm_patch), stringResource(R.string.enable_kpm_undo_patch)),
+                            items = listOf(
+                                stringResource(R.string.kpm_follow_kernel_file),
+                                stringResource(R.string.enable_kpm_patch),
+                                stringResource(R.string.enable_kpm_undo_patch),
+                            ),
                             selectedIndex = KpmPatchOption.entries.indexOf(uiState.kpmPatchOption),
                             onItemSelected = { actions.onKpmOptionChange(KpmPatchOption.entries[it]) },
                         )
                     }
-                    item(visible = uiState.rootAvailable && uiState.kpmKernelModuleAvailable) {
+                    item(visible = uiState.kpmExpanded && uiState.rootAvailable && uiState.kpmKernelModuleAvailable) {
                         SegmentedCheckboxItem(
                             title = stringResource(R.string.install_kpm_kernel_module),
                             summary = stringResource(R.string.install_kpm_kernel_module_summary),
@@ -246,9 +388,8 @@ internal fun InstallScreenMaterial(
                         )
                     }
                     item(
-                        visible = uiState.rootAvailable &&
-                            uiState.kpmKernelModuleAvailable &&
-                            uiState.kpmKernelModuleEnabled,
+                        visible = uiState.kpmExpanded && uiState.rootAvailable &&
+                            uiState.kpmKernelModuleAvailable && uiState.kpmKernelModuleEnabled,
                     ) {
                         val custom = uiState.kpmKernelModuleUri
                         val summary = when {
@@ -270,20 +411,26 @@ internal fun InstallScreenMaterial(
                             },
                         )
                     }
-                    item(visible = uiState.rootAvailable && uiState.kpmKernelModuleAvailable) {
+                    // 测试加载 / 移除加载只在「作为内核模块安装」打开时显示
+                    item(
+                        visible = uiState.kpmExpanded && uiState.rootAvailable &&
+                            uiState.kpmKernelModuleAvailable && uiState.kpmKernelModuleEnabled,
+                    ) {
                         KpmModuleActionCard(
                             onTestLoad = actions.onTestKpmKernelModule,
                             onRemoveLoad = actions.onRemoveKpmKernelModule,
                         )
                     }
-                    item(visible = uiState.rootAvailable && uiState.canSelectKpmBoot) {
+                    item(visible = uiState.kpmExpanded && uiState.rootAvailable && uiState.canSelectKpmBoot) {
                         SegmentedListItem(
                             headlineContent = { Text(stringResource(R.string.install_kpm_manual)) },
                             supportingContent = {
-                                Text(uiState.kpmBootUri?.lastPathSegment ?: stringResource(
-                                    if (uiState.installMethod == null) R.string.install_kpm_auto_current_boot
-                                    else R.string.install_kpm_auto
-                                ))
+                                Text(
+                                    uiState.kpmBootUri?.lastPathSegment ?: stringResource(
+                                        if (uiState.installMethod == null) R.string.install_kpm_auto_current_boot
+                                        else R.string.install_kpm_auto
+                                    )
+                                )
                             },
                             trailingContent = {
                                 Icon(
@@ -294,7 +441,7 @@ internal fun InstallScreenMaterial(
                             onClick = actions.onToggleKpmBoot,
                         )
                     }
-                    item(visible = uiState.rootAvailable && uiState.canSelectKpmBoot && uiState.kpmBootExpanded) {
+                    item(visible = uiState.kpmExpanded && uiState.rootAvailable && uiState.canSelectKpmBoot && uiState.kpmBootExpanded) {
                         SegmentedListItem(
                             headlineContent = { Text(stringResource(R.string.select_file)) },
                             supportingContent = { uiState.kpmBootUri?.let { Text(it.lastPathSegment.orEmpty()) } },
@@ -310,6 +457,8 @@ internal fun InstallScreenMaterial(
                     }
                 }
             }
+
+            // 高级选项（默认折叠）
             SegmentedColumn(
                 modifier = Modifier.padding(horizontal = 16.dp),
             ) {
@@ -322,7 +471,60 @@ internal fun InstallScreenMaterial(
                                 contentDescription = stringResource(R.string.expand),
                             )
                         },
-                        onClick = actions.onAdvancedOptionsClicked
+                        onClick = actions.onAdvancedOptionsClicked,
+                    )
+                }
+                item(
+                    visible = uiState.advancedOptionsShown &&
+                        uiState.isGkiDevice && uiState.installMethod !is InstallMethod.HorizonKernel,
+                ) {
+                    SegmentedListItem(
+                        leadingContent = {
+                            IconTile(Icons.AutoMirrored.Filled.DriveFileMove, null)
+                        },
+                        headlineContent = {
+                            Text(stringResource(R.string.install_upload_lkm_file))
+                        },
+                        supportingContent = {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                val kmi = uiState.currentKmi
+                                if (kmi.isNotBlank()) {
+                                    Text(
+                                        text = stringResource(R.string.install_lkm_kmi_badge, kmi),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                        modifier = Modifier
+                                            .background(
+                                                color = MaterialTheme.colorScheme.secondaryContainer,
+                                                shape = RoundedCornerShape(50),
+                                            )
+                                            .padding(horizontal = 8.dp, vertical = 3.dp),
+                                    )
+                                }
+                                (uiState.lkmSelection as? LkmSelection.LkmUri)?.let {
+                                    Text(
+                                        stringResource(
+                                            R.string.selected_lkm,
+                                            displayNameOf(context, it.uri) ?: "(file)"
+                                        )
+                                    )
+                                }
+                            }
+                        },
+                        trailingContent = {
+                            if (uiState.lkmSelection is LkmSelection.LkmUri) {
+                                IconButton(onClick = actions.onClearLkm) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = stringResource(android.R.string.cancel),
+                                    )
+                                }
+                            } else {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                            }
+                        },
+                        onClick = actions.onUploadLkm,
                     )
                 }
                 item(visible = uiState.advancedOptionsShown) {
@@ -385,7 +587,7 @@ internal fun InstallScreenMaterial(
                         value = uiState.spoofRelease,
                         onValueChange = actions.onSpoofReleaseChange,
                         label = stringResource(R.string.kernel_spoof_release),
-                        singleLine = true
+                        singleLine = true,
                     )
                 }
                 item(visible = uiState.advancedOptionsShown && uiState.spoofEnabled) {
@@ -393,52 +595,11 @@ internal fun InstallScreenMaterial(
                         value = uiState.spoofVersion,
                         onValueChange = actions.onSpoofVersionChange,
                         label = stringResource(R.string.kernel_spoof_version),
-                        singleLine = true
+                        singleLine = true,
                     )
                 }
             }
-            // AnyKernel3 刷写
-            (uiState.installMethod as? InstallMethod.HorizonKernel)?.let { method ->
-                SegmentedColumn(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp),
-                ) {
-                    if (isAbDevice && method.slot != null) {
-                        item {
-                            SegmentedListItem(
-                                onClick = { actions.onReopenSlotDialog(method) },
-                                leadingContent = {
-                                    IconTile(Icons.Filled.SdStorage, null)
-                                },
-                                headlineContent = {
-                                    Text(
-                                        stringResource(
-                                            id = R.string.selected_slot,
-                                            if (method.slot == "a") stringResource(id = R.string.slot_a)
-                                            else stringResource(id = R.string.slot_b)
-                                        )
-                                    )
-                                },
-                                trailingContent = {
-                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                                }
-                            )
-                        }
-                    }
-                }
-            }
-            Button(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                enabled = uiState.canInstall,
-                onClick = actions.onNext
-            ) { Text(stringResource(R.string.install_next)) }
-            // 底部留出视觉边距 + 系统导航栏高度，避免按钮紧贴屏幕底边
-            Spacer(
-                Modifier.height(
-                    16.dp + WindowInsets.stableNavigationBars.asPaddingValues().calculateBottomPadding()
-                )
-            )
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
@@ -511,60 +672,12 @@ private fun KpmModuleActionCard(
 }
 
 @Composable
-private fun SelectInstallMethod(
-    state: InstallUiState,
-    onSelected: (InstallMethod) -> Unit,
-    onDownloadFile: () -> Unit,
-    onSelectBootImage: (InstallMethod) -> Unit,
-) {
-    val confirmDialog = rememberConfirmDialog(
-        onConfirm = {
-            onSelected(InstallMethod.DirectInstallToInactiveSlot())
-        },
-        onDismiss = null
-    )
-    val dialogTitle = stringResource(android.R.string.dialog_alert_title)
-    val dialogContent = stringResource(R.string.install_inactive_slot_warning)
-
-    val onClick = { option: InstallMethod ->
-        when (option) {
-            is InstallMethod.SelectFile -> onSelectBootImage(option)
-            is InstallMethod.HorizonKernel -> onSelectBootImage(option)
-            is InstallMethod.DownloadFile -> onDownloadFile()
-            is InstallMethod.DirectInstall -> onSelected(option)
-            is InstallMethod.DirectInstallToInactiveSlot -> confirmDialog.showConfirm(dialogTitle, dialogContent)
-        }
-    }
-
-    val haptic = LocalHapticFeedback.current
-    key(state.installMethodOptions.size) {
-        Column(
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            state.installMethodOptions.forEach { option ->
-                InstallMethodCard(
-                    title = stringResource(option.label),
-                    summary = option.summary,
-                    selected = state.installMethod?.let { option::class == it::class } ?: false,
-                    onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                        onClick(option)
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun InstallMethodCard(
     title: String,
     summary: String?,
     selected: Boolean,
     onClick: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val borderColor by animateColorAsState(
         if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
@@ -573,7 +686,7 @@ private fun InstallMethodCard(
     Surface(
         selected = selected,
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = MaterialTheme.shapes.large,
         color = if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceBright,
         border = BorderStroke(2.dp, borderColor),
@@ -605,12 +718,21 @@ private fun InstallMethodCard(
 @Composable
 private fun TopBar(
     onBack: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
     scrollBehavior: TopAppBarScrollBehavior? = null
 ) {
     LargeFlexibleTopAppBar(
         title = { Text(customText(CustomTextKey.PAGE_INSTALL)) },
         navigationIcon = {
             TopBarBackButton(onClick = onBack)
+        },
+        actions = {
+            IconButton(onClick = onOpenGuide) {
+                Icon(
+                    imageVector = Icons.Outlined.Info,
+                    contentDescription = stringResource(R.string.install_guide_open),
+                )
+            }
         },
         colors = expressiveTopAppBarColors(),
         windowInsets = WindowInsets.stableSafeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),

@@ -27,7 +27,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * `search_app_help` 工具契约：注册与 schema、入参校验、真实 72 条资产上的模糊/错词/问句检索、
+ * `search_app_help` 工具契约：注册与 schema、入参校验、真实 73 条资产上的模糊/错词/问句检索、
  * settings/route/page 跳转动作、无结果引导、多结果排序与来源引用格式，外加系统提示词和指南的一致性。
  * 纯 JVM：直接读取 src/main/assets 下的真实资产，不依赖 Android Context。
  */
@@ -174,10 +174,10 @@ class HelpToolGroupTest {
         assertEquals(3, stringNumberLimit.text.lines().count { it.startsWith("id: ") })
     }
 
-    // 3. 真实资产：10 分类 / 72 条、分类全覆盖、旧条目与捐赠卡片已移除。
+    // 3. 真实资产：10 分类 / 73 条、分类全覆盖、旧条目与捐赠卡片已移除。
     @Test
     fun assetHasTenCategoriesAndAllEntriesResolve() {
-        assertEquals(72, entries.size)
+        assertEquals(73, entries.size)
         assertTrue("捐赠帮助卡片已按要求移除", entries.none { it.id == "donate" })
         assertTrue(
             "帮助正文不应再出现捐赠相关说明",
@@ -308,7 +308,7 @@ class HelpToolGroupTest {
                 else -> error("${entry.id}: 非法 target $raw")
             }
         }
-        // 当前 72 条中 63 条带可跳转目标，确保 settings 与 route 都被实际覆盖而不是只测其中一种。
+        // 当前 73 条中 64 条带可跳转目标，确保 settings 与 route 都被实际覆盖而不是只测其中一种。
         assertTrue(resolved.any { it.contains("->settings:") })
         assertTrue(resolved.any { it.contains("->route:") })
         assertTrue(resolved.any { it.contains("->page:") })
