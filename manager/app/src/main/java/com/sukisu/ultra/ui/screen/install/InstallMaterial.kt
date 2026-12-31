@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -72,9 +71,9 @@ import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedDropdownItem
 import com.sukisu.ultra.ui.component.material.SegmentedItemContainer
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
+import com.sukisu.ultra.ui.component.material.SegmentedRadioItem
 import com.sukisu.ultra.ui.component.material.SegmentedTextField
 import com.sukisu.ultra.ui.component.material.SnackBarHost
-import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.dangerOutlinedBorder
 import com.sukisu.ultra.ui.component.material.dangerOutlinedButtonColors
@@ -110,19 +109,6 @@ internal fun InstallScreenMaterial(
 
     LaunchedEffect(Unit) {
         scrollBehavior.state.heightOffset = scrollBehavior.state.heightOffsetLimit
-    }
-
-    val statusText = when {
-        !uiState.isGkiDevice -> stringResource(R.string.install_device_status_non_gki)
-        uiState.isAbDevice && uiState.currentSlotSuffix.isNotBlank() -> stringResource(
-            R.string.install_device_status_gki,
-            uiState.currentKmi.ifBlank { "—" },
-            uiState.currentSlotSuffix,
-        )
-        else -> stringResource(
-            R.string.install_device_status_gki_no_slot,
-            uiState.currentKmi.ifBlank { "—" },
-        )
     }
 
     ExpressiveScaffold(
@@ -167,16 +153,23 @@ internal fun InstallScreenMaterial(
             verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
             // 设备状态
-            TonalCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-            ) {
-                Text(
-                    text = statusText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            InstallDeviceInfoCardMaterial(
+                isGki = uiState.isGkiDevice,
+                kmi = uiState.currentKmi,
+                slot = if (uiState.isAbDevice) uiState.currentSlotSuffix else "",
+                supportingText = if (!uiState.isGkiDevice) {
+                    stringResource(R.string.install_device_non_gki_support)
+                } else {
+                    null
+                },
+                modifier = Modifier.padding(horizontal = 16.dp),
+            )
+
+            // 尚未获取 Root 时给出可执行的刷入指引
+            if (uiState.rootProbeDone && !uiState.rootAvailable) {
+                InstallNoRootNoticeMaterial(
+                    isGki = uiState.isGkiDevice,
+                    modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
 
@@ -236,7 +229,7 @@ internal fun InstallScreenMaterial(
                 )
             }
 
-            // 其他安装方式（默认折叠；无直接安装时平铺为静态列表）
+            // 其他安装方式（默认折叠；展开内容与标题同属一张分组卡片）
             if (uiState.otherMethodsCount > 0) {
                 val forceOtherMethodsExpanded = uiState.rootProbeDone && !uiState.hasDirectInstallOption
                 val selectedOtherTitle = when {
@@ -251,6 +244,7 @@ internal fun InstallScreenMaterial(
                 val headerSummary = selectedOtherTitle?.let {
                     stringResource(R.string.install_other_methods_selected, it)
                 } ?: stringResource(R.string.install_other_methods_count, uiState.otherMethodsCount)
+                val expanded = uiState.otherMethodsExpanded || forceOtherMethodsExpanded
                 SegmentedColumn(
                     modifier = Modifier.padding(horizontal = 16.dp),
                 ) {
@@ -278,70 +272,57 @@ internal fun InstallScreenMaterial(
                             )
                         }
                     }
-                }
-                val expanded = uiState.otherMethodsExpanded || forceOtherMethodsExpanded
-                if (expanded) {
-                    Column(
-                        modifier = Modifier.selectableGroup(),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        uiState.otherMethodOptions.forEach { option ->
+                    uiState.otherMethodOptions.forEach { option ->
+                        item(key = option, visible = expanded) {
                             val selected = uiState.installMethod?.let { option::class == it::class } ?: false
-                            InstallMethodCard(
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                            SegmentedRadioItem(
                                 title = stringResource(installMethodTitleRes(option)),
                                 summary = option.summary,
                                 selected = selected,
                                 onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
                                     handleMethodClick(option)
                                 },
                             )
                         }
-                        if (uiState.canSelectKpmOnly) {
-                            InstallMethodCard(
-                                modifier = Modifier.padding(horizontal = 16.dp),
+                    }
+                    if (uiState.canSelectKpmOnly) {
+                        item(key = "other-kpm-only", visible = expanded) {
+                            SegmentedRadioItem(
                                 title = stringResource(R.string.install_method_kpm_only_title),
                                 summary = stringResource(R.string.install_method_kpm_only_summary),
                                 selected = uiState.kpmOnlySelected && uiState.installMethod == null,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                    actions.onSelectKpmOnly()
-                                },
+                                onClick = actions.onSelectKpmOnly,
                             )
                         }
-                        (uiState.installMethod as? InstallMethod.HorizonKernel)?.let { method ->
-                            if (uiState.isAbDevice && method.slot != null) {
-                                SegmentedColumn(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
-                                ) {
-                                    item {
-                                        SegmentedListItem(
-                                            onClick = { actions.onReopenSlotDialog(method) },
-                                            leadingContent = { IconTile(Icons.Filled.SdStorage, null) },
-                                            headlineContent = {
-                                                Text(
-                                                    stringResource(
-                                                        id = R.string.selected_slot,
-                                                        if (method.slot == "a") stringResource(id = R.string.slot_a)
-                                                        else stringResource(id = R.string.slot_b)
-                                                    )
-                                                )
-                                            },
-                                            trailingContent = {
-                                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
-                                            },
+                    }
+                    (uiState.installMethod as? InstallMethod.HorizonKernel)?.let { method ->
+                        item(
+                            key = "other-slot",
+                            visible = expanded && uiState.isAbDevice && method.slot != null,
+                        ) {
+                            SegmentedListItem(
+                                onClick = { actions.onReopenSlotDialog(method) },
+                                leadingContent = { IconTile(Icons.Filled.SdStorage, null) },
+                                headlineContent = {
+                                    Text(
+                                        stringResource(
+                                            id = R.string.selected_slot,
+                                            if (method.slot == "a") stringResource(id = R.string.slot_a)
+                                            else stringResource(id = R.string.slot_b)
                                         )
-                                    }
-                                }
-                            }
+                                    )
+                                },
+                                trailingContent = {
+                                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                                },
+                            )
                         }
                     }
                 }
             }
 
-            // KPM 设置（进阶，默认折叠）
-            if (uiState.canPatchKpm) {
+            // KPM 设置（进阶，默认折叠）；非 GKI 且无 Root 时没有可用的 KPM 入口，不显示死入口
+            if (uiState.canPatchKpm && (uiState.rootAvailable || uiState.isGkiDevice)) {
                 val kpmStateSummary = stringResource(
                     when {
                         uiState.kpmKernelModuleEnabled -> R.string.install_kpm_state_module
@@ -458,10 +439,11 @@ internal fun InstallScreenMaterial(
                 }
             }
 
-            // 高级选项（默认折叠）
-            SegmentedColumn(
-                modifier = Modifier.padding(horizontal = 16.dp),
-            ) {
+            // 高级选项（默认折叠）；非 GKI 且无 Root 时没有可执行的安装方式，不显示死入口
+            if (uiState.isGkiDevice || uiState.rootAvailable || !uiState.rootProbeDone) {
+                SegmentedColumn(
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                ) {
                 item {
                     SegmentedListItem(
                         headlineContent = { Text(stringResource(R.string.advanced_options)) },
@@ -598,6 +580,7 @@ internal fun InstallScreenMaterial(
                         singleLine = true,
                     )
                 }
+            }
             }
             Spacer(Modifier.height(4.dp))
         }

@@ -11,7 +11,7 @@ import com.sukisu.ultra.ui.util.getCurrentKmi
 import com.sukisu.ultra.ui.util.getSlotSuffix
 import com.sukisu.ultra.ui.util.isAbDevice
 
-/** 安装说明页用到的本机探测结果，用于顶部生成本机推荐提示。 */
+/** 安装说明页用到的本机探测结果，用于顶部显示本机信息。 */
 @Immutable
 internal data class InstallGuideInfo(
     val isGki: Boolean,
@@ -23,7 +23,7 @@ internal data class InstallGuideInfo(
 /** 安装说明页：解释各安装方式与术语，按当前皮肤分发到 Miuix / Material 两套实现。 */
 @Composable
 fun InstallGuideScreen(onBack: () -> Unit) {
-    // 探测完成前保持 null，避免先误显示「非 GKI」提示再跳变
+    // 探测完成前保持 null，避免先误显示「非 GKI」再跳变
     val info by produceState<InstallGuideInfo?>(initialValue = null) {
         val gki = runCatching { getKernelVersion().isGKI() }.getOrDefault(false)
         val ab = runCatching { isAbDevice() }.getOrDefault(false)

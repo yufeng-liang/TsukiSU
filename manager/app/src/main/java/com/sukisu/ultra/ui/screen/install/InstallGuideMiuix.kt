@@ -56,6 +56,8 @@ internal fun InstallGuideMiuix(
     val quickPairs = listOf(
         stringResource(R.string.install_guide_quick_daily_scene) to
             stringResource(R.string.install_guide_quick_daily_pick),
+        stringResource(R.string.install_guide_quick_no_root_scene) to
+            stringResource(R.string.install_guide_quick_no_root_pick),
         stringResource(R.string.install_guide_quick_ota_scene) to
             stringResource(R.string.install_guide_quick_ota_pick),
         stringResource(R.string.install_guide_quick_image_scene) to
@@ -142,32 +144,17 @@ internal fun InstallGuideMiuix(
                 contentPadding = PaddingValues(top = innerPadding.calculateTopPadding() + 12.dp),
                 overscrollEffect = null,
             ) {
-                item(key = "guide-hint") {
+                item(key = "guide-device-status") {
                     val guideInfo = info
-                    if (guideInfo != null) GuideCard {
-                        Text(
-                            text = stringResource(
-                                when {
-                                    !guideInfo.isGki -> R.string.install_guide_hint_non_gki
-                                    guideInfo.isAb -> R.string.install_guide_hint_gki_ab
-                                    else -> R.string.install_guide_hint_gki
-                                }
-                            ),
-                            style = MiuixTheme.textStyles.body2,
-                            color = colorScheme.onSurface,
+                    if (guideInfo != null) {
+                        InstallDeviceInfoCardMiuix(
+                            isGki = guideInfo.isGki,
+                            kmi = guideInfo.kmi,
+                            slot = if (guideInfo.isAb) guideInfo.slot else "",
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .padding(bottom = 12.dp),
                         )
-                        if (guideInfo.isGki) {
-                            val kmi = guideInfo.kmi.ifBlank { "—" }
-                            Text(
-                                text = if (guideInfo.isAb && guideInfo.slot.isNotBlank()) {
-                                    stringResource(R.string.install_device_status_gki, kmi, guideInfo.slot)
-                                } else {
-                                    stringResource(R.string.install_device_status_gki_no_slot, kmi)
-                                },
-                                style = MiuixTheme.textStyles.footnote1,
-                                color = colorScheme.onSurfaceVariantSummary,
-                            )
-                        }
                     }
                 }
 

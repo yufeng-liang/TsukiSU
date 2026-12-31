@@ -119,19 +119,6 @@ internal fun InstallScreenMiuix(
         onSelectBootImage = actions.onSelectBootImage,
     )
 
-    val statusText = when {
-        !uiState.isGkiDevice -> stringResource(R.string.install_device_status_non_gki)
-        uiState.isAbDevice && uiState.currentSlotSuffix.isNotBlank() -> stringResource(
-            R.string.install_device_status_gki,
-            uiState.currentKmi.ifBlank { "—" },
-            uiState.currentSlotSuffix,
-        )
-        else -> stringResource(
-            R.string.install_device_status_gki_no_slot,
-            uiState.currentKmi.ifBlank { "—" },
-        )
-    }
-
     // 没有「直接安装」时其他方式直接平铺；等 root 探测结束再强制展开，避免已 root 设备首帧闪跳。
     val forceOtherMethodsExpanded = uiState.rootProbeDone && !uiState.hasDirectInstallOption
 
@@ -206,17 +193,30 @@ internal fun InstallScreenMiuix(
                 overscrollEffect = null,
             ) {
                 item(key = "install-device-status") {
-                    AppCard(
+                    InstallDeviceInfoCardMiuix(
+                        isGki = uiState.isGkiDevice,
+                        kmi = uiState.currentKmi,
+                        slot = if (uiState.isAbDevice) uiState.currentSlotSuffix else "",
+                        supportingText = if (!uiState.isGkiDevice) {
+                            stringResource(R.string.install_device_non_gki_support)
+                        } else {
+                            null
+                        },
                         modifier = Modifier
-                            .fillMaxWidth()
                             .padding(horizontal = 12.dp)
                             .padding(bottom = 12.dp),
-                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-                    ) {
-                        Text(
-                            text = statusText,
-                            style = MiuixTheme.textStyles.body2,
-                            color = colorScheme.onSurfaceContainerVariant,
+                    )
+                }
+
+                // 尚未获取 Root 时给出可执行的刷入指引
+                if (uiState.rootProbeDone && !uiState.rootAvailable) {
+                    item(key = "install-no-root") {
+                        InstallNoRootNoticeMiuix(
+                            isGki = uiState.isGkiDevice,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp)
+                                .padding(bottom = 12.dp),
                         )
                     }
                 }
@@ -294,104 +294,95 @@ internal fun InstallScreenMiuix(
                     }
                 }
 
-                // 其他安装方式（默认折叠；无直接安装时平铺为静态列表）
+                // 其他安装方式（默认折叠；与展开内容同属一张分组卡片）
                 if (uiState.otherMethodsCount > 0) {
-                    item(key = "install-other-header") {
+                    item(key = "install-other") {
+                        val headerSummary = selectedOtherTitle?.let {
+                            stringResource(R.string.install_other_methods_selected, it)
+                        } ?: stringResource(R.string.install_other_methods_count, uiState.otherMethodsCount)
                         AppCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp)
                                 .padding(bottom = 12.dp),
                         ) {
-                            val headerSummary = selectedOtherTitle?.let {
-                                stringResource(R.string.install_other_methods_selected, it)
-                            } ?: stringResource(R.string.install_other_methods_count, uiState.otherMethodsCount)
-                            if (forceOtherMethodsExpanded) {
-                                BasicComponent(
-                                    title = stringResource(R.string.install_other_methods_title),
-                                    summary = headerSummary,
-                                )
-                            } else {
-                                BasicComponent(
-                                    title = stringResource(R.string.install_other_methods_title),
-                                    summary = headerSummary,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                        actions.onToggleOtherMethods()
-                                    },
-                                    endActions = {
-                                        Icon(
-                                            rememberSymbolPainter(
-                                                if (uiState.otherMethodsExpanded) {
-                                                    MiuixIcons.Symbol.CollapseList
-                                                } else {
-                                                    MiuixIcons.Symbol.ExpandList
-                                                }
-                                            ),
-                                            modifier = Modifier.size(16.dp),
-                                            tint = colorScheme.onSurfaceVariantActions,
-                                            contentDescription = stringResource(R.string.expand),
-                                        )
-                                    },
-                                )
-                            }
-                        }
-                    }
-                    item(key = "install-other-content") {
-                        val expanded = uiState.otherMethodsExpanded || forceOtherMethodsExpanded
-                        RevealAnimatedVisibility(
-                            visible = expanded,
-                            enter = expandVertically() + fadeIn(),
-                            exit = shrinkVertically() + fadeOut(),
-                        ) {
-                            AppCard(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 12.dp)
-                                    .padding(bottom = 12.dp),
-                                insideMargin = PaddingValues(0.dp),
-                            ) {
-                                Column(modifier = Modifier.selectableGroup()) {
-                                    uiState.otherMethodOptions.forEach { option ->
-                                        val selected = uiState.installMethod?.let { option::class == it::class } ?: false
-                                        InstallMethodRowMiuix(
-                                            title = stringResource(installMethodTitleRes(option)),
-                                            summary = option.summary,
-                                            selected = selected,
-                                            onClick = {
-                                                handleMethodClick(option)
-                                            },
-                                        )
-                                    }
-                                    if (uiState.canSelectKpmOnly) {
-                                        InstallMethodRowMiuix(
-                                            title = stringResource(R.string.install_method_kpm_only_title),
-                                            summary = stringResource(R.string.install_method_kpm_only_summary),
-                                            selected = uiState.kpmOnlySelected && uiState.installMethod == null,
-                                            onClick = actions.onSelectKpmOnly,
-                                        )
-                                    }
-                                    (uiState.installMethod as? InstallMethod.HorizonKernel)?.let { method ->
-                                        if (uiState.isAbDevice && method.slot != null) {
-                                            ArrowPreference(
-                                                title = stringResource(
-                                                    id = R.string.selected_slot,
-                                                    if (method.slot == "a") stringResource(id = R.string.slot_a)
-                                                    else stringResource(id = R.string.slot_b)
+                            Column {
+                                if (forceOtherMethodsExpanded) {
+                                    BasicComponent(
+                                        title = stringResource(R.string.install_other_methods_title),
+                                        summary = headerSummary,
+                                    )
+                                } else {
+                                    BasicComponent(
+                                        title = stringResource(R.string.install_other_methods_title),
+                                        summary = headerSummary,
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                            actions.onToggleOtherMethods()
+                                        },
+                                        endActions = {
+                                            Icon(
+                                                rememberSymbolPainter(
+                                                    if (uiState.otherMethodsExpanded) {
+                                                        MiuixIcons.Symbol.CollapseList
+                                                    } else {
+                                                        MiuixIcons.Symbol.ExpandList
+                                                    }
                                                 ),
+                                                modifier = Modifier.size(16.dp),
+                                                tint = colorScheme.onSurfaceVariantActions,
+                                                contentDescription = stringResource(R.string.expand),
+                                            )
+                                        },
+                                    )
+                                }
+                                RevealAnimatedVisibility(
+                                    visible = uiState.otherMethodsExpanded || forceOtherMethodsExpanded,
+                                    enter = expandVertically() + fadeIn(),
+                                    exit = shrinkVertically() + fadeOut(),
+                                ) {
+                                    Column(modifier = Modifier.selectableGroup()) {
+                                        uiState.otherMethodOptions.forEach { option ->
+                                            val selected = uiState.installMethod?.let { option::class == it::class } ?: false
+                                            InstallMethodRowMiuix(
+                                                title = stringResource(installMethodTitleRes(option)),
+                                                summary = option.summary,
+                                                selected = selected,
                                                 onClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
-                                                    actions.onReopenSlotDialog(method)
-                                                },
-                                                startAction = {
-                                                    Icon(
-                                                        Icons.Rounded.SdStorage,
-                                                        tint = colorScheme.primary,
-                                                        modifier = Modifier.padding(end = 16.dp),
-                                                        contentDescription = null,
-                                                    )
+                                                    handleMethodClick(option)
                                                 },
                                             )
+                                        }
+                                        if (uiState.canSelectKpmOnly) {
+                                            InstallMethodRowMiuix(
+                                                title = stringResource(R.string.install_method_kpm_only_title),
+                                                summary = stringResource(R.string.install_method_kpm_only_summary),
+                                                selected = uiState.kpmOnlySelected && uiState.installMethod == null,
+                                                onClick = actions.onSelectKpmOnly,
+                                            )
+                                        }
+                                        (uiState.installMethod as? InstallMethod.HorizonKernel)?.let { method ->
+                                            if (uiState.isAbDevice && method.slot != null) {
+                                                ArrowPreference(
+                                                    title = stringResource(
+                                                        id = R.string.selected_slot,
+                                                        if (method.slot == "a") stringResource(id = R.string.slot_a)
+                                                        else stringResource(id = R.string.slot_b)
+                                                    ),
+                                                    onClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.VirtualKey)
+                                                        actions.onReopenSlotDialog(method)
+                                                    },
+                                                    startAction = {
+                                                        Icon(
+                                                            Icons.Rounded.SdStorage,
+                                                            tint = colorScheme.primary,
+                                                            modifier = Modifier.padding(end = 16.dp),
+                                                            contentDescription = null,
+                                                        )
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -401,7 +392,7 @@ internal fun InstallScreenMiuix(
                 }
 
                 // KPM 设置（进阶，默认折叠）
-                if (uiState.canPatchKpm) {
+                if (uiState.canPatchKpm && (uiState.rootAvailable || uiState.isGkiDevice)) {
                     item(key = "install-kpm") {
                         val kpmStateSummary = stringResource(
                             when {
@@ -576,7 +567,8 @@ internal fun InstallScreenMiuix(
                     }
                 }
 
-                // 高级选项（默认折叠）
+                // 高级选项（默认折叠）；非 GKI 且无 Root 时没有可执行的安装方式，不显示死入口
+                if (uiState.isGkiDevice || uiState.rootAvailable || !uiState.rootProbeDone) {
                 item(key = "install-advanced") {
                     AppCard(
                         modifier = Modifier
@@ -770,6 +762,7 @@ internal fun InstallScreenMiuix(
                             }
                         }
                     }
+                }
                 }
             }
         }

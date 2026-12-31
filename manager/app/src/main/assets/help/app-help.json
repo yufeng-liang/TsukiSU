@@ -104,8 +104,8 @@
     ]
    },
    "body": {
-    "zh": "安装页用于安装或更新 TsukiSU，可选 LKM 模式，或修补 boot / init_boot 镜像；还可选择是否应用可选的 KPM 补丁以及 shell 策略。刷写过程会先检查环境、电量和空间并备份 boot。安装或更新后通常需要重启生效；拿不准时先看首页状态和本页提示，不要在电量不足时操作。",
-    "en": "The install page installs or updates TsukiSU: choose LKM mode, or patch boot / init_boot images, and pick the optional KPM patch and shell policy. The flow checks environment, battery and free space and backs up boot first. A reboot is usually required after install or update; check Home status and on-screen prompts, and avoid flashing on low battery."
+    "zh": "安装页用于安装或更新 TsukiSU。GKI 设备可用 LKM 方式安装或修补 boot / init_boot 镜像；非 GKI 设备在已有 Root 时支持刷入 AnyKernel3 内核包或仅修改 KPM。还可选择是否应用可选的 KPM 补丁以及 shell 策略；刷写过程会先检查环境、电量和空间并备份 boot。当前没有 Root 时，页面会隐藏直接安装、AnyKernel3 等需要 Root 的方式并给出提示：GKI 设备可在「其他安装方式」里修补镜像，再用电脑 fastboot 或第三方 Recovery 刷入；非 GKI 设备请用电脑 fastboot 刷入匹配的 Root 内核 / 引导镜像，或用第三方 Recovery 刷入 AnyKernel3 内核包。安装或更新后通常需要重启生效；拿不准时先看首页状态和本页提示，不要在电量不足时操作。",
+    "en": "The install page installs or updates TsukiSU. On GKI devices you can use LKM mode or patch a boot / init_boot image; on non-GKI devices with Root you can flash an AnyKernel3 kernel zip or modify KPM only. You can also choose whether to apply the optional KPM patch and shell policy; the flow checks environment, battery and free space and backs up boot first. Without Root, the page hides methods that need Root (such as Direct install and AnyKernel3) and shows guidance: on GKI devices, patch an image under Other install methods, then flash it with fastboot on a computer or in a third-party Recovery; on non-GKI devices, flash a matching rooted kernel or boot image with fastboot, or flash an AnyKernel3 kernel zip in a third-party Recovery. A reboot is usually required after install or update; check Home status and on-screen prompts, and avoid flashing on low battery."
    },
    "path": {
     "zh": "主页 → 安装 / 更新",
@@ -156,8 +156,8 @@
     ]
    },
    "body": {
-    "zh": "安装页顶栏右上角的 ⓘ 按钮会打开安装说明页：顶部按本机内核实时给出推荐，下面有 30 秒选对方式速查表、六种安装方式的适用场景与注意事项、术语小词典（boot / init_boot、LKM、GKI、KMI、KPM、AnyKernel3、A/B 槽位、OTA）和常见疑问。最容易踩的坑是系统 OTA 完成后先别重启，否则新系统会没有 Root，应先选「安装到未使用槽位（OTA 后、重启前）」。",
-    "en": "The ⓘ button at the top-right of the install page opens the install guide: it shows a recommendation based on the current kernel, a 30-second picker, when and how to use each install method, a glossary (boot / init_boot, LKM, GKI, KMI, KPM, AnyKernel3, A/B slots, OTA) and FAQ. The most common mistake is rebooting right after a system OTA, which leaves the new system without Root; use Install to inactive slot (after OTA, before reboot) first."
+    "zh": "安装页顶栏右上角的 ⓘ 按钮会打开安装说明页：顶部显示本机信息（GKI / 非 GKI、KMI、当前槽位），下面有 30 秒选对方式速查表、六种安装方式的适用场景与注意事项、术语小词典（boot / init_boot、LKM、GKI、KMI、KPM、AnyKernel3、A/B 槽位、OTA）和常见疑问，速查表和说明会区分 GKI / 非 GKI、A/B 槽位和 Root 状态，给出对应路径。没有 Root 时，GKI 设备可在「其他安装方式」里修补镜像（该入口只在 GKI 设备上显示，只会生成镜像，不会在手机上直接刷入），再用电脑 fastboot 或第三方 Recovery 刷入；非 GKI 设备需要用电脑 fastboot 刷入匹配的 Root 内核 / 引导镜像，或用第三方 Recovery 刷入 AnyKernel3 内核包。GKI 且支持 A/B 槽位的设备，系统 OTA 完成后先别重启，应先用「安装到未使用槽位（OTA 后、重启前）」；其他设备更新完成后需要重新刷入 Root。",
+    "en": "The ⓘ button at the top-right of the install page opens the install guide: it shows this device's info (GKI / non-GKI, KMI, current slot), a 30-second picker, when and how to use each of the six install methods, a glossary (boot / init_boot, LKM, GKI, KMI, KPM, AnyKernel3, A/B slots, OTA) and FAQ; the picker and instructions distinguish paths by GKI / non-GKI, A/B slots and Root status. Without Root, GKI devices can patch an image under Other install methods (the entry is only shown on GKI devices and only creates a patched image file without flashing directly on the phone), then flash it with fastboot on a computer or in a third-party Recovery; non-GKI devices need to flash a matching rooted kernel or boot image with fastboot, or flash an AnyKernel3 kernel zip in a third-party Recovery. On GKI devices with A/B slots, do not reboot right after a system OTA: use Install to inactive slot (after OTA, before reboot) first; other devices need to re-flash Root after updating."
    },
    "path": {
     "zh": "主页 → 安装 / 更新 → 顶栏 ⓘ 图标",
@@ -2524,8 +2524,8 @@
     ]
    },
    "body": {
-    "zh": "先确认设备已通过 KernelSU/TsukiSU 安装并重启；再打开超级用户确认管理器自身被允许。若仍不行，查看主页显示的内核版本和模式，必要时到发送日志导出后求助。",
-    "en": "Confirm KernelSU/TsukiSU is installed and rebooted, then check that the manager itself is allowed in Superuser. If not, note the kernel mode on Home and export logs for help."
+    "zh": "先确认设备已通过 KernelSU/TsukiSU 安装并重启；再打开超级用户确认管理器自身被允许。如果还没安装 Root，安装页会显示「尚未获取 Root 权限」和对应的刷入步骤，先按提示操作；若仍不行，查看主页显示的内核版本和模式，必要时到发送日志导出后求助。",
+    "en": "Confirm KernelSU/TsukiSU is installed and rebooted, then check that the manager itself is allowed in Superuser. If Root is not installed yet, the install page shows a Root-not-available notice with flashing steps; follow those steps first. If it still fails, note the kernel mode on Home and export logs for help."
    },
    "path": {
     "zh": "超级用户页",
@@ -2534,7 +2534,8 @@
    "target": "page:superuser",
    "related": [
     "grant_root",
-    "send_log"
+    "send_log",
+    "install_guide"
    ]
   },
   {

@@ -41,6 +41,8 @@ internal fun InstallGuideMaterial(
     val quickPairs = listOf(
         stringResource(R.string.install_guide_quick_daily_scene) to
             stringResource(R.string.install_guide_quick_daily_pick),
+        stringResource(R.string.install_guide_quick_no_root_scene) to
+            stringResource(R.string.install_guide_quick_no_root_pick),
         stringResource(R.string.install_guide_quick_ota_scene) to
             stringResource(R.string.install_guide_quick_ota_pick),
         stringResource(R.string.install_guide_quick_image_scene) to
@@ -120,44 +122,17 @@ internal fun InstallGuideMaterial(
                 .verticalScroll(scrollState)
                 .padding(bottom = 24.dp),
         ) {
-            // 顶部本机推荐提示（探测完成后再显示，避免误报非 GKI）
+            // 顶部本机信息条（探测完成后再显示，避免误报非 GKI）
             val guideInfo = info
             if (guideInfo != null) {
-                TonalCard(
+                InstallDeviceInfoCardMaterial(
+                    isGki = guideInfo.isGki,
+                    kmi = guideInfo.kmi,
+                    slot = if (guideInfo.isAb) guideInfo.slot else "",
                     modifier = Modifier
-                        .fillMaxWidth()
                         .padding(horizontal = 16.dp)
                         .padding(bottom = 13.dp),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                when {
-                                    !guideInfo.isGki -> R.string.install_guide_hint_non_gki
-                                    guideInfo.isAb -> R.string.install_guide_hint_gki_ab
-                                    else -> R.string.install_guide_hint_gki
-                                }
-                            ),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorScheme.onSurface,
-                        )
-                        if (guideInfo.isGki) {
-                            val kmi = guideInfo.kmi.ifBlank { "—" }
-                            Text(
-                                text = if (guideInfo.isAb && guideInfo.slot.isNotBlank()) {
-                                    stringResource(R.string.install_device_status_gki, kmi, guideInfo.slot)
-                                } else {
-                                    stringResource(R.string.install_device_status_gki_no_slot, kmi)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                                color = colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
+                )
             }
 
             GuideSectionTitle(stringResource(R.string.install_guide_section_quick_title))
