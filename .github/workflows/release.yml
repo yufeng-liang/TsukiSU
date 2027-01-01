@@ -2,6 +2,9 @@ name: Release
 permissions:
   contents: write
   actions: write
+  # build-manager 的校验与 Gradle 任务需要读取 GitHub Packages（Miuix 快照版），
+  # 被调用的可复用工作流只能降级、不能提升调用方的权限，这里必须显式授予。
+  packages: read
 on:
   push:
     tags:
