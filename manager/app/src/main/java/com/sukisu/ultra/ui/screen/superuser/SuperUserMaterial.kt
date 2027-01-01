@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -90,6 +89,7 @@ import com.sukisu.ultra.ui.component.material.SegmentedColumn
 import com.sukisu.ultra.ui.component.material.SegmentedItem
 import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.TonalCard
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.util.ownerNameForUid
@@ -119,10 +119,8 @@ private fun SuperUserHeader(
             },
             label = { Text(label) },
             shape = CircleShape,
-            colors = FilterChipDefaults.filterChipColors(
-                selectedContainerColor = colorScheme.inverseSurface,
-                selectedLabelColor = colorScheme.inverseOnSurface,
-            ),
+            // 选中胶囊走 primary 强调色，不再用 inverseSurface 反色块（浅色主题下是黑色）。
+            colors = primaryFilterChipColors(),
         )
     }
 

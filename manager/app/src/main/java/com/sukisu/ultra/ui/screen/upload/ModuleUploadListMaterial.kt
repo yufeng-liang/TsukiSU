@@ -85,6 +85,7 @@ import com.sukisu.ultra.ui.component.material.SegmentedListItem
 import com.sukisu.ultra.ui.component.material.SnackBarHost
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import com.sukisu.ultra.ui.component.statustag.StatusTag
 import com.sukisu.ultra.ui.util.CheckStatus
 import com.sukisu.ultra.ui.util.UpdateEligibility
@@ -429,6 +430,7 @@ fun ModuleUploadListMaterial(
                                     onFilter(filter)
                                 },
                                 label = { Text(stringResource(label)) },
+                                colors = primaryFilterChipColors(),
                             )
                         }
                     }

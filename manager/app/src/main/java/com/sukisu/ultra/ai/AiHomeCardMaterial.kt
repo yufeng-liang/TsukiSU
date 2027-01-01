@@ -83,6 +83,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import kotlinx.coroutines.launch
 
 /**
@@ -613,6 +614,7 @@ internal fun AiConfigEditorMaterial(
                             )
                         },
                         label = { Text(stringResource(preset.labelRes)) },
+                        colors = primaryFilterChipColors(),
                     )
                 }
             }
@@ -1197,6 +1199,7 @@ private fun AiThemeFeatureChips(
                         onToggle(feature, feature.id !in selected)
                     },
                     label = { Text(stringResource(feature.labelRes)) },
+                    colors = primaryFilterChipColors(),
                 )
             }
         }
@@ -1224,6 +1227,7 @@ private fun AiExtensionFeatureChips(
                         onToggle(feature, feature.id !in selected)
                     },
                     label = { Text(stringResource(feature.labelRes)) },
+                    colors = primaryFilterChipColors(),
                 )
             }
         }

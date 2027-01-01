@@ -64,6 +64,7 @@ import com.sukisu.ultra.data.repository.ThemeStoreHealthException
 import com.sukisu.ultra.data.repository.ThemeStoreRepository
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import com.sukisu.ultra.ui.navigation3.LocalNavigator
 import com.sukisu.ultra.ui.viewmodel.SettingsViewModel
 import kotlinx.serialization.json.Json
@@ -572,6 +573,7 @@ private fun ThemeStoreDefaultMirrorPicker(
             onClick = { onSelect(null) },
             label = { MaterialText(stringResource(R.string.theme_store_default_auto)) },
             shapes = FilterChipDefaults.shapes(),
+            colors = primaryFilterChipColors(),
         )
         ThemeStoreDefaults.BASE_URLS.forEach { base ->
             val normalized = ThemeStoreRepository.normalizeBaseUrl(base) ?: return@forEach
@@ -586,6 +588,7 @@ private fun ThemeStoreDefaultMirrorPicker(
                     )
                 },
                 shapes = FilterChipDefaults.shapes(),
+                colors = primaryFilterChipColors(),
             )
         }
     }

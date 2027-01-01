@@ -58,6 +58,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.background.DynamicWallpaperFit
 import com.sukisu.ultra.ui.component.material.ExpressiveDialog
 import com.sukisu.ultra.ui.component.material.TonalCard
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import com.sukisu.ultra.ui.theme.isInDarkTheme
 import com.sukisu.ultra.ui.util.HomeLayout
 import com.sukisu.ultra.ui.util.HomeStatusStyle
@@ -667,5 +668,6 @@ private fun ScalingChipMaterial(
         onClick = onClick,
         label = { Text(label) },
         enabled = enabled,
+        colors = primaryFilterChipColors(),
     )
 }

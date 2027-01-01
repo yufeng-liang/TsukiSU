@@ -63,6 +63,7 @@ import com.sukisu.ultra.ui.component.RevealAnimatedVisibility
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import com.sukisu.ultra.ui.screen.settings.tools.SpoofCpuParams
 import com.sukisu.ultra.ui.screen.settings.tools.spoofCpuPresetList
 import com.sukisu.ultra.ui.theme.backgroundAwareColor
@@ -275,6 +276,7 @@ private fun CpuSpoofParamsSection(s: CpuSpoofState, a: CpuSpoofActions) {
                         },
                         label = { Text(stringResource(R.string.spoof_cpu_cores_format, index)) },
                         enabled = enabled,
+                        colors = primaryFilterChipColors(),
                     )
                 }
             }

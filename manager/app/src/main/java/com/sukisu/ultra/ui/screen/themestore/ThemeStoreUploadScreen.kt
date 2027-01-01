@@ -86,6 +86,7 @@ import com.sukisu.ultra.data.repository.ThemeStoreRepository
 import com.sukisu.ultra.ui.component.material.ExpressiveDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import com.sukisu.ultra.ui.util.ThemePackageStorage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -533,6 +534,7 @@ internal fun ThemeStoreUploadScreen(
                                     enabled = !submitting,
                                     label = { MaterialText(themeTagLabel(tag)) },
                                     shapes = FilterChipDefaults.shapes(),
+                                    colors = primaryFilterChipColors(),
                                 )
                             }
                     }
@@ -568,6 +570,7 @@ internal fun ThemeStoreUploadScreen(
                                     )
                                 },
                                 shapes = FilterChipDefaults.shapes(),
+                                colors = primaryFilterChipColors(),
                             )
                         }
                     }

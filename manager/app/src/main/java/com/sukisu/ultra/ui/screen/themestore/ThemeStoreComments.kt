@@ -79,6 +79,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.TonalCard
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import com.sukisu.ultra.data.model.AccountUserSummary
 import com.sukisu.ultra.data.model.ThemeComment
 import com.sukisu.ultra.data.repository.ThemeStoreRepository
@@ -304,6 +305,7 @@ internal fun ThemeStoreCommentsSection(
                         onVisibilityChange("public")
                     },
                     label = { Text(stringResource(R.string.theme_store_comments_public)) },
+                    colors = primaryFilterChipColors(),
                 )
                 FilterChip(
                     selected = state.commentVisibility == "author",
@@ -312,6 +314,7 @@ internal fun ThemeStoreCommentsSection(
                         onVisibilityChange("author")
                     },
                     label = { Text(stringResource(R.string.theme_store_comments_private)) },
+                    colors = primaryFilterChipColors(),
                 )
             }
             Button(

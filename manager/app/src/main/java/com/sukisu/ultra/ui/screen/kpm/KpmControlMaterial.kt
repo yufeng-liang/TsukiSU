@@ -39,7 +39,6 @@ import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -77,6 +76,7 @@ import com.sukisu.ultra.ui.component.material.ExpressiveSlider
 import com.sukisu.ultra.ui.component.material.ExpressiveDialog
 import com.sukisu.ultra.ui.component.material.ExpressiveSwitch
 import com.sukisu.ultra.ui.component.material.TonalCard
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import kotlin.math.roundToInt
 
 /**
@@ -233,9 +233,7 @@ internal fun KpmMaterialControlDialog(
                                 label = { Text(stringResource(R.string.kpm_control_visual)) },
                                 shape = CircleShape,
                                 enabled = !input.isExecuting,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                ),
+                                colors = primaryFilterChipColors(),
                             )
                             FilterChip(
                                 selected = showRaw,
@@ -243,9 +241,7 @@ internal fun KpmMaterialControlDialog(
                                 label = { Text(stringResource(R.string.kpm_control_raw)) },
                                 shape = CircleShape,
                                 enabled = !input.isExecuting,
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                ),
+                                colors = primaryFilterChipColors(),
                             )
                         }
                     }
@@ -304,9 +300,7 @@ internal fun KpmMaterialControlDialog(
                                         label = { Text(command.name) },
                                         shape = CircleShape,
                                         enabled = !input.isExecuting,
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                                        ),
+                                        colors = primaryFilterChipColors(),
                                     )
                                 }
                             }
@@ -530,9 +524,7 @@ private fun KpmMaterialVisualArgs(form: KpmControlFormState, enabled: Boolean) {
                             label = { Text(variant.label, fontFamily = FontFamily.Monospace) },
                             shape = CircleShape,
                             enabled = enabled,
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
-                            ),
+                            colors = primaryFilterChipColors(),
                         )
                     }
                 }
@@ -803,6 +795,7 @@ private fun KpmMaterialChoiceField(
                     label = { Text(option) },
                     shape = CircleShape,
                     enabled = enabled,
+                    colors = primaryFilterChipColors(),
                 )
             }
         }

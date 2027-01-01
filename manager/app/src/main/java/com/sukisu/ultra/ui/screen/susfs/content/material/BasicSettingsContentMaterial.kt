@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.miuix.AppFloatingTextField
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import com.sukisu.ultra.ui.screen.susfs.component.material.BackupRestoreComponentMaterial
 import com.sukisu.ultra.ui.screen.susfs.component.material.DescriptionCardMaterial
 import com.sukisu.ultra.ui.screen.susfs.component.material.ResetButtonMaterial
@@ -79,8 +80,8 @@ fun BasicSettingsContentMaterial(
                     label = { Text(stringResource(R.string.susfs_execution_location_service)) },
                     enabled = !isLoading,
                     modifier = Modifier.weight(1f),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = backgroundAwareColor(MaterialTheme.colorScheme.secondaryContainer),
+                    colors = primaryFilterChipColors(
+                        containerColor = backgroundAwareColor(MaterialTheme.colorScheme.primary),
                     ),
                 )
                 FilterChip(
@@ -89,8 +90,8 @@ fun BasicSettingsContentMaterial(
                     label = { Text(stringResource(R.string.susfs_execution_location_post_fs_data)) },
                     enabled = !isLoading,
                     modifier = Modifier.weight(1f),
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = backgroundAwareColor(MaterialTheme.colorScheme.secondaryContainer),
+                    colors = primaryFilterChipColors(
+                        containerColor = backgroundAwareColor(MaterialTheme.colorScheme.primary),
                     ),
                 )
             }

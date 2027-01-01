@@ -47,6 +47,7 @@ import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.component.material.primaryFilterChipColors
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -157,6 +158,7 @@ fun BackgroundCropScreenMaterial(
                                     null
                                 },
                                 shape = CircleShape,
+                                colors = primaryFilterChipColors(),
                             )
                         }
                     }
