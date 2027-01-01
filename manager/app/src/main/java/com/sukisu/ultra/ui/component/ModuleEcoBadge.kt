@@ -19,12 +19,14 @@ import androidx.compose.ui.unit.sp
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ui.LocalUiMode
 import com.sukisu.ultra.ui.UiMode
+import com.sukisu.ultra.ui.theme.isInDarkTheme
 
 /**
  * 「模块生态版」徽标：小圆角标签，标识此定制构建带自定义模块仓库源与备份能力。
  *
  * Material 下取主题的 onPrimary 底 + primary 字，和主页状态卡里的 LKM 徽标（工作模式标签）同色；
- * Miuix 没有对应语义槽，保留固定成功绿 #36D167 底 + 墨绿字，深浅主题下对比度足够。
+ * Miuix 没有对应语义槽，固定成功绿 #36D167 底：浅色模式配白字（与主页 LKM 徽标一致），
+ * 深色模式保留墨绿字 #04240D，深浅主题下都清晰可辨。
  * BasicText 而非主题 Text：这个组件要同时活在两套主题里；文字样式不依赖主题。
  * 关掉 includeFontPadding 并显式给 lineHeight，否则字体内建的上半留白会让
  * 圆角胶囊里文字偏下、上下留白不对称。
@@ -37,10 +39,10 @@ fun ModuleEcoBadge(modifier: Modifier = Modifier) {
     } else {
         Color(0xFF36D167)
     }
-    val contentColor = if (material) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        Color(0xFF04240D)
+    val contentColor = when {
+        material -> MaterialTheme.colorScheme.primary
+        isInDarkTheme() -> Color(0xFF04240D)
+        else -> Color.White
     }
     BasicText(
         text = stringResource(R.string.module_eco_badge),

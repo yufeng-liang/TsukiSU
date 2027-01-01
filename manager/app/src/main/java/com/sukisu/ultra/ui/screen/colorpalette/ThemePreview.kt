@@ -689,7 +689,7 @@ private fun MiuixPreviewHeroCard(spec: ThemePreviewSpec) {
     val isDark = isInDarkTheme()
     val heroColor = if (isDark) UiSemanticColors.SuccessContainerDark else UiSemanticColors.SuccessContainerLight
     val accentColor = if (isDark) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight
-    val accentContentColor = UiSemanticColors.SuccessContent
+    val accentContentColor = if (isDark) UiSemanticColors.SuccessContent else UiSemanticColors.OnSuccessTagLight
     val tagBackground = if (isDark) UiSemanticColors.SuccessTagDark else UiSemanticColors.SuccessTagLight
     val tagContent = if (isDark) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight
 

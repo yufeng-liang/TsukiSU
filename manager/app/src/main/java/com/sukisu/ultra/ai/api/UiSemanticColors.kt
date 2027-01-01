@@ -15,7 +15,10 @@ object UiSemanticColors {
     /** 与 SuccessLight 相同；保留双档命名，避免调用方按主题分支时出现两种绿。 */
     val SuccessDark = Color(0xFF36D167)
 
-    /** 亮绿底上的文字与图标色：深墨绿；白字在 #36D167 上对比度只有约 2:1。 */
+    /**
+     * 亮绿底上的文字与图标色：深墨绿；白字在 #36D167 上对比度只有约 2:1。
+     * 主页浅色模式的 LKM / 模块生态版标签按要求改用白字，见 [OnSuccessTagLight]。
+     */
     val SuccessContent = Color(0xFF04240D)
 
     /** Home 状态卡的浅色成功容器。 */
@@ -47,8 +50,11 @@ object UiSemanticColors {
     /** 深色成功标签底色：同样使用统一成功绿。 */
     val SuccessTagDark = Color(0xFF36D167)
 
-    /** 浅色成功标签文字色：亮绿底配墨绿字。 */
-    val OnSuccessTagLight = Color(0xFF04240D)
+    /**
+     * 浅色模式下成功绿实心标签（模块生态版徽标、主页状态卡的 LKM 工作模式标签、
+     * 自定义 LKM 标签）上的文字色：按要求使用白字。深色模式仍用墨绿字 [OnSuccessTagDark]。
+     */
+    val OnSuccessTagLight = Color.White
 
     /** 深色成功标签文字色：亮绿底配墨绿字。 */
     val OnSuccessTagDark = Color(0xFF04240D)

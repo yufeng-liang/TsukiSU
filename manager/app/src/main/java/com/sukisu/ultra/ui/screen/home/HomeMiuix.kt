@@ -843,6 +843,8 @@ private fun ActiveStatusCard(
     val accentColor = if (isDark) UiSemanticColors.SuccessDark else UiSemanticColors.SuccessLight
     val tagBackground = if (isDark) UiSemanticColors.SuccessTagDark else UiSemanticColors.SuccessTagLight
     val tagContent = if (isDark) UiSemanticColors.OnSuccessTagDark else UiSemanticColors.OnSuccessTagLight
+    // 工作模式标签（LKM / 内置）：浅色模式与模块生态版徽标、自定义 LKM 标签一样用白字，深色模式保留墨绿字。
+    val accentTagContent = if (isDark) UiSemanticColors.SuccessContent else UiSemanticColors.OnSuccessTagLight
     val workingMode = state.workingModeLabel.takeIf { it.isNotEmpty() }
 
     val heroConfiguration = LocalConfiguration.current
@@ -962,7 +964,7 @@ private fun ActiveStatusCard(
                     if (workingMode != null) {
                         StatusTag(
                             label = workingMode,
-                            contentColor = UiSemanticColors.SuccessContent,
+                            contentColor = accentTagContent,
                             backgroundColor = accentColor,
                         )
                     }
