@@ -111,6 +111,7 @@ import com.sukisu.ultra.ui.component.bottombar.MainPagerState
 import com.sukisu.ultra.ui.component.bottombar.NavigationBadgeState
 import com.sukisu.ultra.ui.component.bottombar.SideRail
 import com.sukisu.ultra.ui.component.bottombar.rememberMainPagerState
+import com.sukisu.ultra.ui.component.PostInstallModuleShareSheet
 import com.sukisu.ultra.ui.component.bottombar.rememberGlassNavigationRailMiuixState
 import com.sukisu.ultra.ui.component.bottombar.useNavigationRail
 import com.sukisu.ultra.ui.component.miuix.isAppGlassEffectAvailable
@@ -171,6 +172,7 @@ import com.sukisu.ultra.ui.screen.install.InstallScreen
 import com.sukisu.ultra.ui.screen.kernelmodules.KernelModuleInstallerScreen
 import com.sukisu.ultra.ui.screen.kpm.KpmScreen
 import com.sukisu.ultra.ui.screen.module.ModulePager
+import com.sukisu.ultra.ui.screen.module.ModulePostInstallShareViewModel
 import com.sukisu.ultra.ui.screen.modulerepo.ColumnWizardScreen
 import com.sukisu.ultra.ui.screen.modulerepo.ModuleColumnLoading
 import com.sukisu.ultra.ui.screen.modulerepo.ModuleColumnScreen
@@ -313,6 +315,8 @@ class MainActivity : ComponentActivity() {
             val viewModel = viewModel<MainActivityViewModel>()
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val selectedMainPage by viewModel.selectedMainPage.collectAsStateWithLifecycle()
+            val postInstallShareViewModel: ModulePostInstallShareViewModel = viewModel()
+            val postInstallShareState by postInstallShareViewModel.uiState.collectAsStateWithLifecycle()
             val appSettings = uiState.appSettings
             val uiMode = uiState.uiMode
             val darkMode = appSettings.colorMode.isDark || (appSettings.colorMode.isSystem && isSystemInDarkTheme())
@@ -322,6 +326,8 @@ class MainActivity : ComponentActivity() {
                 viewModel.refreshSystemWallpaper()
                 // Also covers a mode change that happened while the app was in the background.
                 viewModel.syncAdaptiveTheme(darkMode)
+                // 重启后回到 App：检查上次开机安装的模块里有没有尚未收录的，弹底部分享卡片。
+                postInstallShareViewModel.checkAfterResume()
             }
 
             // Adaptive theme packages carry a light and a dark half; swap them with the effective
@@ -584,19 +590,43 @@ class MainActivity : ComponentActivity() {
                         )
                     }
 
+                    // 上传列表与上传记录是两条路由，却共用同一份上传状态（暂存文件、表单、/mine 与
+                    // /progress）：把 ModuleUploadViewModel 提到 activity 作用域，两条路由拿到同一个实例。
+                    // 离开整个上传流程（back stack 里不再有这两条路由）时显式调用 onFlowExited 清理，
+                    // 因为 activity 作用域的 ViewModel 不会随路由出栈自动 onCleared。
+                    val uploadActivityOwner = LocalActivity.current as? ViewModelStoreOwner
+                    // 始终取 activity 作用域的那一份：出栈转场动画期间旧页面还在重组，
+                    // 不能因为 back stack 里已经没有上传路由就换成新实例（会闪回身份页）。
+                    val sharedUploadViewModel: ModuleUploadViewModel? = uploadActivityOwner?.let { owner ->
+                        viewModel<ModuleUploadViewModel>(viewModelStoreOwner = owner)
+                    }
+                    // 底部分享卡片点「去分享」：进上传路由，并把勾选的模块原始包直接预填进表单。
+                    val openPostInstallShare: (List<String>) -> Unit = { ids ->
+                        // 上传记录路由压在列表上面时，列表页不在组合里、收不到 step=FORM 的跳转；
+                        // 先退回上传列表，再按通常路径推进表单（或身份页）。
+                        if (navigator.current() is Route.ModuleUploadHistory) navigator.pop()
+                        // 用户重启前本来就停在上传流程里时不能再压一条 ModuleUpload：
+                        // 表单路由已在栈里时，新压的列表路由会盖在表单上面，看起来像预填丢失。
+                        when (navigator.current()) {
+                            is Route.ModuleUpload,
+                            is Route.ModuleUploadForm -> Unit
+                            else -> navigator.push(Route.ModuleUpload)
+                        }
+                        sharedUploadViewModel?.let { vm ->
+                            vm.onEnter()
+                            vm.stageArchivedModules(ids) { completed ->
+                                if (completed) {
+                                    postInstallShareViewModel.completeShare()
+                                } else {
+                                    postInstallShareViewModel.releaseShareSelection()
+                                }
+                            }
+                        } ?: postInstallShareViewModel.releaseShareSelection()
+                    }
+
                     val navDisplay = @Composable {
                         val backgroundActive = uiState.customBackgroundUri.isNotEmpty() ||
                             uiState.dynamicWallpaperPath.isNotEmpty()
-                        // 上传列表与上传记录是两条路由，却共用同一份上传状态（暂存文件、表单、/mine 与
-                        // /progress）：把 ModuleUploadViewModel 提到 activity 作用域，两条路由拿到同一个实例。
-                        // 离开整个上传流程（back stack 里不再有这两条路由）时显式调用 onFlowExited 清理，
-                        // 因为 activity 作用域的 ViewModel 不会随路由出栈自动 onCleared。
-                        val uploadActivityOwner = LocalActivity.current as? ViewModelStoreOwner
-                        // 始终取 activity 作用域的那一份：出栈转场动画期间旧页面还在重组，
-                        // 不能因为 back stack 里已经没有上传路由就换成新实例（会闪回身份页）。
-                        val sharedUploadViewModel: ModuleUploadViewModel? = uploadActivityOwner?.let { owner ->
-                            viewModel<ModuleUploadViewModel>(viewModelStoreOwner = owner)
-                        }
                         // 「转场风格」只有两档，默认 MIUIX；AOSP 是平台跨 Activity 的那套动效。
                         val transitionStyle = NavTransitionStyle.fromValue(uiState.navTransitionStyle)
                         val isAosp = transitionStyle == NavTransitionStyle.AOSP
@@ -965,6 +995,23 @@ class MainActivity : ComponentActivity() {
                     var appContentReady by remember { mutableStateOf(false) }
                     // 启动页播不播由进程级闸门（SplashGate）决定；这里只管本次实例内的淡出收尾。
                     var splashDismissed by remember { mutableStateOf(false) }
+                    val shareSheetState = if (showSplash && !splashDismissed) {
+                        postInstallShareState.copy(visible = false)
+                    } else {
+                        postInstallShareState
+                    }
+                    val postInstallShareSheet: @Composable () -> Unit = {
+                        PostInstallModuleShareSheet(
+                            uiMode = uiMode,
+                            state = shareSheetState,
+                            onToggle = postInstallShareViewModel::toggle,
+                            onShare = {
+                                val ids = postInstallShareViewModel.takeSelectedForShare()
+                                if (ids.isNotEmpty()) openPostInstallShare(ids)
+                            },
+                            onDismiss = postInstallShareViewModel::dismiss,
+                        )
+                    }
                     // The preview page runs its own renderer for the candidate file. Mute the app
                     // renderer while it is open so two video soundtracks never play at once.
                     val dynamicPreviewOpen = navigator.current() is Route.DynamicWallpaper
@@ -1121,6 +1168,7 @@ class MainActivity : ComponentActivity() {
                                 ) {
                                     navDisplay()
                                     IntentDispatcher(intentChannel = intentChannel)
+                                    postInstallShareSheet()
                                 }
 
                                 UiMode.Miuix -> Scaffold(
@@ -1130,6 +1178,8 @@ class MainActivity : ComponentActivity() {
                                     // 外部文件确认弹窗是 Miuix OverlayDialog，状态要登记到 Scaffold
                                     // 提供的弹窗宿主里才能渲染；放在 Scaffold 外会弹不出来。
                                     IntentDispatcher(intentChannel = intentChannel)
+                                    // 安装后分享的 OverlayBottomSheet 同样依赖 Miuix Scaffold 的弹窗宿主。
+                                    postInstallShareSheet()
                                 }
                             }
                         }

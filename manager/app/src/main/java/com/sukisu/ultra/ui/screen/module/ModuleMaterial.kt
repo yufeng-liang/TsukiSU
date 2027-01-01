@@ -356,23 +356,6 @@ fun ModulePagerMaterial(
 
     val hasCustomBackground = LocalBackgroundImagePath.current.isNotEmpty()
 
-    // 本地 zip 装完、且查出来是个新模块时的「分享这个模块吗？」
-    // 只有 CheckStatus.NEW 会走到这里（见 ModuleContributionController.checkAfterLocalZipInstall）；
-    // 查不出来、查出来是版本更新或已收录，都静默。
-    ObserveSharePrompt(
-        contribution = contribution,
-        snackbar = { text, label ->
-            snackbarJob.value?.cancel()
-            snackBarHost.currentSnackbarData?.dismiss()
-            snackBarHost.showSnackbar(
-                message = text,
-                actionLabel = label,
-                duration = SnackbarDuration.Long,
-            ) == SnackbarResult.ActionPerformed
-        },
-        message = stringResource(R.string.module_contribution_snackbar),
-        actionLabel = stringResource(R.string.module_contribution_action),
-    )
     Box(modifier = Modifier.fillMaxSize()) {
     ExpressiveScaffold(
         containerColor = if (hasCustomBackground) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,

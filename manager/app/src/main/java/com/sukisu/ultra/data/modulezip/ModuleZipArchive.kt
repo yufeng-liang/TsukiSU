@@ -278,6 +278,14 @@ class ModuleZipArchive(
         /** 留存目录名（filesDir 下）。备份规则里要排除它，见 res/xml/backup_rules.xml。 */
         const val DIR_NAME = "module_zips"
 
+        /**
+         * 只为「安装后分享」临时保留原始包的目录（filesDir 下）。
+         *
+         * 与用户主动开启的留存目录分开：关掉「安装时留存原始 zip」时仍需要一份原始包给分享，
+         * 但不能写进 [DIR_NAME] 把用户原本留着的旧包按容量上限挤掉。
+         */
+        const val PENDING_SHARE_DIR_NAME = "pending_share_zips"
+
         /** 落盘临时名后缀。刻意不以 `.zip` 结尾：`.zip` 过滤会把它当正式条目。 */
         private const val PART_SUFFIX = ".part"
 
@@ -310,5 +318,17 @@ class ModuleZipArchive(
         /** App 里的那一份（`filesDir/module_zips`）。 */
         fun default(): ModuleZipArchive =
             ModuleZipArchive(File(ksuApp.filesDir, DIR_NAME))
+
+        /**
+         * 安装后分享用的临时目录（`filesDir/pending_share_zips`）。
+         *
+         * 上限放宽到 32 条 / 512MB：重启前可能连续装好几个模块，每条都要保留自己的原始包；
+         * 提示处理完（分享/暂不分享/已收录等）就按条回收到空。
+         */
+        fun pendingShare(): ModuleZipArchive =
+            ModuleZipArchive(
+                File(ksuApp.filesDir, PENDING_SHARE_DIR_NAME),
+                Limits(maxEntries = 32, maxTotalBytes = 512L * 1024 * 1024),
+            )
     }
 }

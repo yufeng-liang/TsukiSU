@@ -296,23 +296,6 @@ fun ModulePagerMiuix(
         }
     }
 
-    // 本地 zip 装完、且查出来是个新模块时的「分享这个模块吗？」
-    // 只有 CheckStatus.NEW 会走到这里；查不出来、版本更新、已收录都静默。
-    ObserveSharePrompt(
-        contribution = contribution,
-        snackbar = { text, label ->
-            snackbarJob.value?.cancel()
-            snackbarHostState.newestSnackbarData()?.dismiss()
-            snackbarHostState.showSnackbar(
-                message = text,
-                actionLabel = label,
-                duration = SnackbarDuration.Long,
-            ) == SnackbarResult.ActionPerformed
-        },
-        message = stringResource(R.string.module_contribution_snackbar),
-        actionLabel = stringResource(R.string.module_contribution_action),
-    )
-
     // 长按模块卡片：记录要查看的模块 id，交给页面末尾的信息弹窗
     fun onShowInfo(module: Module) {
         infoModuleId = module.id

@@ -1781,7 +1781,15 @@
     <string name="module_upload_entry_title">Module upload</string>
     <string name="module_upload_entry_summary">Upload (submit) good modules to help build the module ecosystem</string>
     <string name="module_upload_after_install_title">Prompt to upload after install</string>
-    <string name="module_upload_after_install_summary">This version no longer prompts to upload after installing a local module, so this switch currently has no effect. To submit a module, use the upload button on the Modules page or the Module upload entry on the Settings home page.</string>
+    <string name="module_upload_after_install_summary">After installing a local module and rebooting, offer to share it when you return if it is not listed yet; already listed modules are skipped.</string>
+    <string name="post_install_share_title">Share newly installed modules</string>
+    <string name="post_install_share_subtitle_single">This module isn\'t listed in the module store yet. Share it with more people?</string>
+    <string name="post_install_share_subtitle_multi">%1$d newly installed modules aren\'t listed in the module store yet. Choose which ones to share.</string>
+    <string name="post_install_share_action">Share</string>
+    <string name="post_install_share_action_multi">Share %1$d</string>
+    <string name="post_install_share_later">Not now</string>
+    <string name="post_install_share_selected">%1$d selected</string>
+    <string name="post_install_share_note">The original install package and module info will be filled in automatically when uploading.</string>
     <string name="module_upload_filter_all">All</string>
     <string name="module_upload_filter_not_recorded">Not listed</string>
     <string name="module_upload_filter_recorded">Listed</string>

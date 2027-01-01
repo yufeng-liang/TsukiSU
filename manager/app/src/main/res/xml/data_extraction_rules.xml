@@ -44,6 +44,8 @@
         <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
         <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>
         <exclude domain="file" path="module_zips/"/>
+        <exclude domain="file" path="pending_share_zips/"/>
+        <exclude domain="sharedpref" path="pending_module_share.xml"/>
         <exclude domain="file" path="pkgrename/"/>
         <exclude domain="file" path="pkgrename-original/"/>
         <!-- Dynamic wallpapers can be up to 308 MB; never push them through backup. -->
@@ -97,6 +99,8 @@
         <exclude domain="file" path="coolapk_auth_blob.bin.meta"/>
         <exclude domain="file" path="coolapk_auth_blob.bin.tmp"/>
         <exclude domain="file" path="module_zips/"/>
+        <exclude domain="file" path="pending_share_zips/"/>
+        <exclude domain="sharedpref" path="pending_module_share.xml"/>
         <exclude domain="file" path="backgrounds/dynamic_wallpaper.mp4"/>
         <exclude domain="file" path="backgrounds/dynamic_wallpaper.webp"/>
         <exclude domain="file" path="backgrounds/dynamic_wallpaper.mp4.tmp"/>

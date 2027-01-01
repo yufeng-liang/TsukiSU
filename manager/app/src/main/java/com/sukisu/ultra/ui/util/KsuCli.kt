@@ -31,9 +31,11 @@ import com.sukisu.ultra.core.tasks.ExtractImage
 import com.sukisu.ultra.core.tasks.ProbeResult
 import com.sukisu.ultra.core.utils.DataSourceChannel
 import com.sukisu.ultra.data.modulezip.ModuleZipArchive
+import com.sukisu.ultra.data.modulezip.PendingModuleShareStore
 import com.sukisu.ultra.data.registry.DownloadVerificationException
 import com.sukisu.ultra.data.registry.RegistryDownloadStore
 import com.sukisu.ultra.data.registry.copyForInstall
+import com.sukisu.ultra.data.repository.isPostInstallModuleShareEnabled
 import com.sukisu.ultra.ksuApp
 import com.sukisu.ultra.ui.navigation3.ZipType
 import com.sukisu.ultra.ui.navigation3.detectZipType
@@ -388,6 +390,13 @@ fun flashModule(
      */
     archiveSource: Boolean,
     /**
+     * 要不要把这次安装记进「重启后询问分享」的待办。
+     *
+     * 备份恢复等不是在装用户新模块的路径应显式传 false，避免恢复完一堆模块后一重启
+     * 就被分享卡片追问。默认 true，普通安装入口不用改。
+     */
+    trackForShare: Boolean = true,
+    /**
      * 来源（模块商店）声明的模块 id；非空时必须与 zip 内 module.prop 的 id 一致，
      * 否则拒绝安装（索引/下载链被换包后的最后一道闸，防装错/覆盖别的模块）。
      */
@@ -463,20 +472,60 @@ fun flashModule(
         // 先算「装完要不要重启」再归档：moduleNeedsReboot 还要读这份 zip 里的 module.prop，
         // 而下面的归档可能会把这份临时副本直接搬走。
         val needsReboot = result.isSuccess && moduleNeedsReboot(file)
-        if (archiveSource && result.isSuccess) {
-            // 装成功了就留一份原始包：上传页要用的正是这个字节，而用户当初挑它的那个 SAF
-            // 授权已经随进程失效，事后再让他找一遍路径是不现实的。consumeSource = true 让
-            // 归档把这份临时副本改名搬走（同一个 cacheDir/filesDir 分区，比再复制几十 MB 便宜）；
-            // 留存是 best-effort，失败只是「上传时得手动挑」，绝不能影响这次安装的结论。
-            //
-            // 但失败必须说出来：跟「装完删源」一起开时，留存失败等于两头落空——原文件删了、
-            // 留存也没有，用户下次上传只能凭记忆找包。静默失败让这件事无从察觉。
-            val kept = ModuleZipArchive.default().store(
-                file,
-                consumeSource = true,
-                onFailure = { e -> Log.w("KernelSU", "module zip not kept: ${e.message}") },
-            )
-            if (kept == null) onStdout(ksuApp.getString(R.string.module_zip_archive_failed))
+        // 「安装后提示分享」开着时必须留住原始包：分享要上传的就是作者这份 zip，
+        // 不能等重启后再拿已安装目录重新打包（字节变了，投稿口令的 sha 对不上）。
+        val shareAfterInstall = trackForShare && isPostInstallModuleShareEnabled()
+        val archive = ModuleZipArchive.default()
+        val shareArchive = ModuleZipArchive.pendingShare()
+        var keptInTemporaryShare = false
+        val kept = if (result.isSuccess) {
+            when {
+                // 用户开启留存：照旧存进用户留存目录（可复用、可在上传页清理）。
+                // 万一主留存写失败（空间不足、旧包替换失败等），只要还开着安装后分享且源文件
+                // 仍在，就退到独立临时分享目录保底，别让分享提醒因为一次留存失败整条丢掉。
+                archiveSource -> archive.store(
+                    file,
+                    consumeSource = true,
+                    onFailure = { e -> Log.w("KernelSU", "module zip not kept: ${e.message}") },
+                ) ?: if (shareAfterInstall && file.isFile) {
+                    shareArchive.store(
+                        file,
+                        consumeSource = true,
+                        onFailure = { e ->
+                            Log.w("KernelSU", "module share zip not kept: ${e.message}")
+                        },
+                    )?.also { keptInTemporaryShare = true }
+                } else {
+                    null
+                }
+
+                // 没开留存、但要安装后分享：单独挪进临时分享目录，不挤占/淘汰用户原本留着的包。
+                shareAfterInstall -> shareArchive.store(
+                    file,
+                    consumeSource = true,
+                    onFailure = { e -> Log.w("KernelSU", "module share zip not kept: ${e.message}") },
+                )?.also { keptInTemporaryShare = true }
+
+                else -> null
+            }
+        } else {
+            null
+        }
+        if (result.isSuccess && archiveSource && (kept == null || keptInTemporaryShare)) {
+            onStdout(ksuApp.getString(R.string.module_zip_archive_failed))
+        }
+        if (kept != null && result.isSuccess) {
+            if (shareAfterInstall) {
+                // 记的是「这次开机里装的」；等下次开机回到 App 再检查是否未收录并提示分享。
+                PendingModuleShareStore.default().record(
+                    kept.meta,
+                    needsReboot = needsReboot,
+                    temporaryArchive = keptInTemporaryShare,
+                )
+            }
+            // 同一个 id 之前如果只为分享临时留存过一份，改用主留存目录后就清掉旧临时包，避免残留。
+            // 本次本身就是退进临时目录保底时不能删，否则刚记下的待办立刻没包可用。
+            if (archiveSource && !keptInTemporaryShare) runCatching { shareArchive.remove(kept.meta.id) }
         }
         if (shouldDeleteSourceAfterInstall(deleteSourceOnSuccess, result.isSuccess)) {
             val name = runCatching { uri.getFileName(ksuApp) }.getOrNull()

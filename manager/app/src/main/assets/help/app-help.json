@@ -654,8 +654,8 @@
     ]
    },
    "body": {
-    "zh": "「安装后提示上传」开关仍保留在模块与扩展设置页，但当前版本安装本地模块后不会再自动弹出上传提示：旧的「把已安装目录重新打包后投稿」流程已于 2026-10-22 停用（重新打包的字节与作者发布的原始包不同，校验无法通过），在新的手选原始包流程接管前，安装后的提示保持静默。因此现在切换该开关不会改变任何弹窗行为。手动投稿请使用设置页「模块上传」卡片，或模块页右下角 FAB 的「上传模块」。",
-    "en": "The Prompt to upload after install switch is still shown on the Modules & extensions settings page, but the current build no longer shows an automatic upload prompt after installing a local module: the old flow that repacked the installed directory for contribution was disabled on 2026-10-22 (the repacked bytes differ from the author's original package and fail verification), and the post-install prompt stays silent until the new manual-original-zip flow takes over. Toggling this switch therefore has no visible effect today. To contribute manually, use the Module upload card in Settings or the Upload module FAB action on the Modules page."
+    "zh": "「安装后提示上传」开关位于设置 → 模块与扩展。开启后，成功安装本地模块：需要重启才生效的模块会在重启后回到管理器时从底部弹出卡片，无需重启的模块会在之后回到管理器时弹出，询问是否分享刚刚安装的模块；上传使用安装时留存的原始安装包，并自动预填模块信息，无需重新打包。只有尚未被模块商店收录的模块才会提醒，已收录的不会弹出；安装多个未收录模块时，会一起列在卡片中供勾选分享。点「暂不分享」、下滑关闭卡片或关闭该开关后都不再提醒。",
+    "en": "The Prompt to upload after install switch is in Settings → Modules & extensions. When enabled, after a local module is installed, the manager asks whether to share it: modules that need a reboot show a bottom sheet when you return to the manager after rebooting, while modules that work without a reboot show it the next time you return to the manager. Uploading uses the original package saved during installation and pre-fills the module info, so nothing is repacked. Only modules not listed in the module store trigger the prompt; listed modules are skipped. If several unlisted modules were installed, they are listed together so you can choose which to share. Dismissing the sheet, tapping Not now, or turning the switch off stops further prompts."
    },
    "path": {
     "zh": "设置 → 模块与扩展 → 安装后提示上传",

@@ -152,6 +152,17 @@ fun isKeepModuleZipEnabled(): Boolean =
     ksuApp.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE)
         .getBoolean(KEY_KEEP_MODULE_ZIP, true)
 
+/**
+ * 安装模块后要不要记录「待分享」，等重启回到 App 时弹底部卡片询问。
+ *
+ * 与 [isModuleContributionEnabled] 同一份开关，额外遵守总闸 [ModuleContributionPrefs.SUSPENDED]；
+ * 读取失败按关处理，宁可不打扰用户。
+ */
+fun isPostInstallModuleShareEnabled(): Boolean =
+    !ModuleContributionPrefs.SUSPENDED && runCatching {
+        SettingsRepositoryImpl().isModuleContributionEnabled()
+    }.getOrDefault(false)
+
 class SettingsRepositoryImpl internal constructor(
     private val prefsProvider: () -> SharedPreferences,
     private val themeAccessPrefsProvider: () -> SharedPreferences,

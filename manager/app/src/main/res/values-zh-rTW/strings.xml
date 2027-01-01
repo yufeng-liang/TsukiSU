@@ -856,7 +856,15 @@
     <string name="module_upload_entry_title">模組上傳</string>
     <string name="module_upload_entry_summary">上傳（投稿）好模組，共建模組生態</string>
     <string name="module_upload_after_install_title">安裝後提示上傳</string>
-    <string name="module_upload_after_install_summary">目前版本安裝本機模組後不再提示上傳，此開關暫不生效；需要投稿請使用模組頁的上傳按鈕或設定首頁的「模組上傳」入口</string>
+    <string name="module_upload_after_install_summary">安裝本機模組並重新啟動後，如模組尚未收錄，回到管理器時會提示是否分享；已收錄的不會打擾</string>
+    <string name="post_install_share_title">分享剛安裝的模組</string>
+    <string name="post_install_share_subtitle_single">這個模組尚未被模組商店收錄，願意分享給更多人嗎？</string>
+    <string name="post_install_share_subtitle_multi">%1$d 個剛安裝的模組尚未被模組商店收錄，選擇要分享的模組。</string>
+    <string name="post_install_share_action">去分享</string>
+    <string name="post_install_share_action_multi">分享 %1$d 個</string>
+    <string name="post_install_share_later">暫不分享</string>
+    <string name="post_install_share_selected">已選 %1$d 個</string>
+    <string name="post_install_share_note">上傳時會自動使用安裝時的原始安裝包，並預填模組資訊。</string>
     <string name="module_upload_filter_all">全部</string>
     <string name="module_upload_filter_not_recorded">未收錄</string>
     <string name="module_upload_filter_recorded">已收錄</string>

@@ -11,6 +11,7 @@ import com.sukisu.ultra.data.model.GitHubRepoAddress
 import com.sukisu.ultra.data.model.Module
 import com.sukisu.ultra.data.model.RepoModule
 import com.sukisu.ultra.data.modulezip.ModuleZipArchive
+import com.sukisu.ultra.data.modulezip.PendingModuleShareStore
 import com.sukisu.ultra.data.repository.COOLAPK_COMMUNITY_INDEX_URL
 import com.sukisu.ultra.data.repository.ModuleRepository
 import com.sukisu.ultra.data.repository.ModuleRepositoryImpl
@@ -187,6 +188,18 @@ class ModuleUploadViewModel(
 
     private var entered = false
 
+    /**
+     * 安装后分享遇到「还没验证 / 令牌失效」时：包已先放进表单，等身份页核验通过后
+     * 自动把用户带回表单，而不是丢回上传列表让用户重新找刚才那几个包。
+     */
+    private var openFormAfterVerify = false
+
+    /** 安装后分享正在把原始包复制进表单的协程；离开上传流程时要能取消并回收半成品。 */
+    private var shareStageJob: Job? = null
+
+    /** 上传上限暂时读不到时的后台补取（保证安装后分享打开的表单联网后能直接提交）。 */
+    private var limitsRetryJob: Job? = null
+
     /** 提交批次号；结果回来时对不上就丢弃（见 [submit]）。 */
     private var submitGeneration = 0
 
@@ -234,6 +247,7 @@ class ModuleUploadViewModel(
         // 进程重建后先把草稿里还在的包与填好的出处链接接回来（凭据 / 承诺不进草稿，
         // 见 ModuleUploadDraft 的边界说明）；接不回来的文件已被丢弃，再同步一次草稿。
         val restored = restoreDraft()
+        openFormAfterVerify = restored.isNotEmpty()
         // 草稿里已经有待投稿的包、但盘上也没有上限缓存：按需补取一次（不阻塞首帧）。
         if (_formState.value.items.isNotEmpty() && _listState.value.limits?.usable != true) {
             viewModelScope.launch { ensureLimits() }
@@ -890,6 +904,138 @@ class ModuleUploadViewModel(
     }
 
     /**
+     * 安装后分享：把用户勾选的那几枚模块的原始留存包一起放进表单并预填。
+     *
+     * 一次重启前可能装了好几个模块，所以按 id 列表批量处理；任何一枚读不出都不拦其余几枚，
+     * 能放进表单的先放，最后统一提示失败原因。上传用的就是安装时 ksud 消费的那份原始 zip，
+     * 与作者发布的包字节一致。
+     *
+     * [onFinished] 为 true 表示本轮已处理完（有包进表单或已给出失败提示），调用方可以消费待办；
+     * 为 false 表示在复制中途被取消（例如用户退出上传流程），待办要留给下次回到 App 再问。
+     */
+    fun stageArchivedModules(ids: List<String>, onFinished: (Boolean) -> Unit = {}) {
+        if (ids.isEmpty() || _formState.value.submitting) {
+            onFinished(false)
+            return
+        }
+        val uniqueIds = ids.distinct()
+        shareStageJob?.cancel()
+        shareStageJob = viewModelScope.launch {
+            var completed = false
+            var missingId: String? = null
+            var unreadable = 0
+            var failed = 0
+            var noInstaller = 0
+            var tooBig: ModuleUploadStaging.Result.TooBig? = null
+            val staged = mutableListOf<UploadZip>()
+            try {
+                // 只用当前已有的上限（磁盘缓存/内存里现成的）：不在这里阻塞等网络。
+                // 读不到时先按不限大小把原始包放进表单（stageFile 支持 maxBytes=null），
+                // 后台补取上限；上传页底部在 limits 未知时仍会拦住提交，拿到后自然放行。
+                val maxBytes = _listState.value.limits?.maxBytes
+                if (maxBytes == null) retryLimitsInBackground()
+                val pendingById = withContext(Dispatchers.IO) {
+                    PendingModuleShareStore.default().snapshot().associateBy { it.id }
+                }
+                val shareArchive = ModuleZipArchive.pendingShare()
+                uniqueIds.forEach { id ->
+                    val pending = pendingById[id]
+                    val sourceArchive = if (pending?.temporaryArchive == true) shareArchive else archive
+                    val entry = withContext(Dispatchers.IO) {
+                        runCatching { sourceArchive.entry(id) }.getOrNull()
+                    }
+                    if (entry == null) {
+                        if (missingId == null) missingId = id
+                        return@forEach
+                    }
+                    when (val result = ModuleUploadStaging.stageFile(entry.file, maxBytes)) {
+                        is ModuleUploadStaging.Result.Ok -> {
+                            if (result.zip.id != id) {
+                                File(result.zip.path).delete()
+                                failed++
+                            } else {
+                                staged += result.zip
+                            }
+                        }
+
+                        ModuleUploadStaging.Result.UnreadableModule -> unreadable++
+                        ModuleUploadStaging.Result.NoInstaller -> noInstaller++
+                        is ModuleUploadStaging.Result.TooBig -> if (tooBig == null) tooBig = result
+                        ModuleUploadStaging.Result.Failed -> failed++
+                    }
+                }
+                if (staged.isNotEmpty()) {
+                    val canEnterForm = hasUsableUploadSession()
+                    addToForm(staged, enterForm = canEnterForm)
+                    if (!canEnterForm) {
+                        // 留在身份页等核验；核验通过由 openFormAfterVerifyOrList() 自动进入表单。
+                        _step.value = UploadStep.IDENTITY
+                    }
+                    if (_listState.value.limits?.usable != true) retryLimitsInBackground()
+                }
+                val missing = missingId
+                val oversize = tooBig
+                when {
+                    noInstaller > 0 -> postNoInstallerNotice()
+                    oversize != null -> postMessage(stageTooBigMessage(oversize))
+                    missing != null -> postMessage(res.getString(R.string.module_upload_archived_missing, missing))
+                    unreadable > 0 -> postMessage(
+                        res.getString(R.string.module_upload_unreadable_prop_count, unreadable)
+                    )
+
+                    failed > 0 -> postMessage(res.getString(R.string.module_upload_stage_failed))
+                }
+                completed = true
+            } catch (e: CancellationException) {
+                staged.forEach { zip -> File(zip.path).delete() }
+                throw e
+            } finally {
+                val currentJob = currentCoroutineContext()[Job]
+                if (shareStageJob === currentJob) shareStageJob = null
+                onFinished(completed)
+            }
+        }
+    }
+
+    /** 当前磁盘上的令牌是否足以直接进入投稿表单（有令牌且等级够投稿）。 */
+    private fun hasUsableUploadSession(): Boolean {
+        val now = System.currentTimeMillis()
+        val session = ModuleUploadPrefs.readSession() ?: return false
+        return session.validAt(now) && session.level !in 0..1
+    }
+
+    /**
+     * 身份核验通过 / 会话恢复后的落点：安装后分享带进来的包还在表单里就直接回表单，
+     * 否则按原流程回上传列表。
+     */
+    private fun openFormAfterVerifyOrList() {
+        val items = _formState.value.items
+        if (openFormAfterVerify && items.isNotEmpty()) {
+            openFormAfterVerify = false
+            _step.value = UploadStep.FORM
+            persistDraft()
+            prefillFromIndex()
+            checkManual(items)
+        } else {
+            openFormAfterVerify = false
+            _step.value = UploadStep.LIST
+        }
+    }
+
+    /** 上限暂时取不到：后台隔几秒重试几次，拿到后列表状态更新，表单底部自然放行提交。 */
+    private fun retryLimitsInBackground() {
+        if (limitsRetryJob?.isActive == true) return
+        limitsRetryJob = viewModelScope.launch {
+            repeat(6) { attempt ->
+                if (_listState.value.limits?.usable == true) return@launch
+                ensureLimits()
+                if (_listState.value.limits?.usable == true) return@launch
+                if (attempt < 5) delay(2500L)
+            }
+        }
+    }
+
+    /**
      * 「这个包没有安装脚本」的统一出口。
      *
      * 走确认框而不是 Toast：这条要说的不是「失败了」，而是「你得换一个包，以及为什么」——
@@ -939,6 +1085,9 @@ class ModuleUploadViewModel(
         tickerJob?.cancel(); tickerJob = null
         uploadTaskJob?.cancel(); uploadTaskJob = null
         remoteSubmitJob?.cancel(); remoteSubmitJob = null
+        shareStageJob?.cancel(); shareStageJob = null
+        limitsRetryJob?.cancel(); limitsRetryJob = null
+        openFormAfterVerify = false
         if (!_formState.value.submitting) {
             // 远程项没有本机文件：只删本地 staging 副本，跳过 remote != null。
             _formState.value.items.forEach { item ->
@@ -1118,7 +1267,7 @@ class ModuleUploadViewModel(
             ModuleUploadRules.formatBytes(result.maxBytes),
         )
 
-    private fun addToForm(zips: List<UploadZip>) {
+    private fun addToForm(zips: List<UploadZip>, enterForm: Boolean = true) {
         if (_formState.value.submitting) {
             // 提交在飞：这一轮 stage 出来的副本没人接手，直接删掉，别留在 cache。
             zips.forEach { zip -> File(zip.path).delete() }
@@ -1171,7 +1320,12 @@ class ModuleUploadViewModel(
         // 第一次进表单时把上次核实通过的 UID 填回来并重新核实：
         // 记的是"上次用过的那串数字"，不是"上次核实通过的结论"——昵称仍以这次反查为准。
         prefillRememberedUid(before)
-        _step.value = UploadStep.FORM
+        // 只要表单里有包，验证通过/会话恢复后就该回到表单继续，而不是把包留在背后落回列表。
+        // enterForm=false 时当前还停在身份页，由 openFormAfterVerifyOrList() 决定何时进表单。
+        openFormAfterVerify = unique.isNotEmpty() || _formState.value.items.isNotEmpty()
+        if (enterForm) {
+            _step.value = UploadStep.FORM
+        }
         persistDraft()
         // 先查收录、再预填：预填只动空字段，两件事互不依赖，顺序只影响用户眼睛看到的先后。
         prefillFromIndex()
@@ -1856,7 +2010,7 @@ class ModuleUploadViewModel(
         // 例外：评论级令牌（level 0..1，mode=comment 签发的）够点赞评论、不够投稿，
         // 留在身份页 —— 预填好的身份与「等级不足」的提示卡摆在那里，比把人放进一个
         // 提交必被 403 拒的列表里说得清楚。
-        if (_step.value == UploadStep.IDENTITY && stored.level !in 0..1) _step.value = UploadStep.LIST
+        if (_step.value == UploadStep.IDENTITY && stored.level !in 0..1) openFormAfterVerifyOrList()
         sessionJob?.cancel()
         sessionJob = null
         // 这一趟的身份：退出/重开之后回来的旧结果一律不许落地（见 [signOut]）。
@@ -1908,7 +2062,7 @@ class ModuleUploadViewModel(
                     // 令牌已经确认可用：身份页不该再挡在前面（进页面时若落在身份页，回列表）。
                     // 评论级令牌例外：它够点赞评论、不够投稿，留在身份页（预填身份 + 等级提示）。
                     if (_step.value == UploadStep.IDENTITY && result.session.level !in 0..1) {
-                        _step.value = UploadStep.LIST
+                        openFormAfterVerifyOrList()
                     }
                 }
 
@@ -2249,7 +2403,7 @@ class ModuleUploadViewModel(
                     confirmedSetKey = null,
                 )
             }
-            _step.value = UploadStep.LIST
+            openFormAfterVerifyOrList()
             postMessage(res.getString(R.string.module_upload_identity_verified))
         }
     }
@@ -2832,6 +2986,7 @@ class ModuleUploadViewModel(
         // 离开记录页时把进度弹层与轮询一并收掉：弹层是记录页里的东西，
         // 留着它会让 30 秒一轮的请求在列表页继续跑，而屏幕上没有任何进度可看。
         closeProgress()
+        openFormAfterVerify = false
         _step.value = UploadStep.LIST
     }
 

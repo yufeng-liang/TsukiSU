@@ -1764,7 +1764,15 @@
     <string name="module_upload_entry_title">模块上传</string>
     <string name="module_upload_entry_summary">上传（投稿）好模块，共建模块生态</string>
     <string name="module_upload_after_install_title">安装后提示上传</string>
-    <string name="module_upload_after_install_summary">当前版本安装本地模块后不再提示上传，此开关暂不生效；需要投稿请使用模块页的上传按钮或设置首页的「模块上传」入口</string>
+    <string name="module_upload_after_install_summary">安装本地模块并重启后，如模块尚未收录，回到管理器时会提示是否分享；已收录的不会打扰</string>
+    <string name="post_install_share_title">分享刚安装的模块</string>
+    <string name="post_install_share_subtitle_single">这个模块还没有被模块商店收录，愿意分享给更多人吗？</string>
+    <string name="post_install_share_subtitle_multi">%1$d 个刚安装的模块还没有被模块商店收录，选择要分享的模块。</string>
+    <string name="post_install_share_action">去分享</string>
+    <string name="post_install_share_action_multi">分享 %1$d 个</string>
+    <string name="post_install_share_later">暂不分享</string>
+    <string name="post_install_share_selected">已选 %1$d 个</string>
+    <string name="post_install_share_note">上传时会自动使用安装时的原始安装包，并预填模块信息。</string>
     <string name="module_upload_filter_all">全部</string>
     <string name="module_upload_filter_not_recorded">未收录</string>
     <string name="module_upload_filter_recorded">已收录</string>

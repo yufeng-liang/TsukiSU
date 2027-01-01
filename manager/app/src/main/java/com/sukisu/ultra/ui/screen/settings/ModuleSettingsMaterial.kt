@@ -123,7 +123,7 @@ internal fun ModuleSettingsMaterial(
                                 highlightAnchor = highlightAnchor,
                                 onHighlightConsumed = onHighlightConsumed,
                             ) { highlighted ->
-                                // 安装本地模块后早已不再弹投稿提示（checkAfterLocalZipInstall 空实现），此开关目前无实际效果，仅保留用户原偏好；上传入口在上面那一行。
+                                // 开关控制安装本地模块后是否记录待分享：重启回到 APP 时若模块尚未收录，会弹底部卡片询问。上传入口在上面那一行。
                                 SegmentedSwitchItem(
                                     icon = Icons.Rounded.CloudUpload,
                                     title = stringResource(R.string.module_upload_after_install_title),

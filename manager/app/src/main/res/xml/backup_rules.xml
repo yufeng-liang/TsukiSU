@@ -88,6 +88,9 @@
    重新装一遍模块就会重新留存，没有任何需要带走的理由。
 -->
     <exclude domain="file" path="module_zips/"/>
+    <!-- 安装后分享的临时原始包与待办记录只服务本机这次安装，处理完即回收，也不进备份。 -->
+    <exclude domain="file" path="pending_share_zips/"/>
+    <exclude domain="sharedpref" path="pending_module_share.xml"/>
     <!--
    换包名留下的两份 APK（filesDir/pkgrename/ 与 filesDir/pkgrename-original/）同样排除：
    各自 39MB，且是本机自签的管理器安装包，没有任何进云端/换机传输的理由。
