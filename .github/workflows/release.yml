@@ -116,14 +116,56 @@ jobs:
           check "ksuinit/*"
           exit "$missing"
 
+      # 管理器增量更新：用最近几个正式版的 APK 作基线，为新版 APK 生成补丁和清单，
+      # 客户端拿着本机已安装 APK 的 sha256 命中清单时只下补丁（约 5 MB），否则照旧下完整 APK。
+      - name: Generate incremental update patches
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GH_TOKEN || github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://raw.githubusercontent.com/${GH_REPO}/${GITHUB_SHA}/apk_delta.py" -o apk_delta.py
+          NEW_APK=$(find Manager -type f -name '*-release.apk' ! -name '*-spoofed.apk' | sort | head -n 1)
+          test -n "$NEW_APK"
+          rm -rf patch-bases && mkdir -p patch-bases
+          BASE_ARGS=()
+          mapfile -t TAGS < <(gh release list --repo "$GH_REPO" --exclude-pre-releases --limit 12 \
+            --json tagName,isDraft,isPrerelease \
+            --jq '.[] | select(.isDraft == false and .isPrerelease == false) | .tagName')
+          bases=0
+          for tag in "${TAGS[@]}"; do
+            [ "$tag" = "${GITHUB_REF_NAME:-}" ] && continue
+            [ "$bases" -ge 5 ] && break
+            dir="patch-bases/$tag"
+            mkdir -p "$dir"
+            if gh release download "$tag" --repo "$GH_REPO" --pattern '*_*-release.apk' --dir "$dir" --clobber >/dev/null 2>&1; then
+              shopt -s nullglob
+              tag_had_apk=0
+              for base_apk in "$dir"/*.apk; do
+                case "$base_apk" in *-spoofed.apk) continue;; esac
+                BASE_ARGS+=(--base-apk "$base_apk")
+                tag_had_apk=1
+              done
+              shopt -u nullglob
+              bases=$((bases + tag_had_apk))
+            fi
+          done
+          python3 apk_delta.py bundle --new-apk "$NEW_APK" --out-dir update-bundle \
+            ${BASE_ARGS[@]+"${BASE_ARGS[@]}"} --skip-failed
+
       - name: release
         uses: softprops/action-gh-release@v2
         with:
           # 仓库内发布用默认 token 即可；secrets.GH_TOKEN 仅用于跨仓场景，缺失时回退。
           token: ${{ secrets.GH_TOKEN || github.token }}
-          fail_on_unmatched_files: true
+          # 必需产物已由上面的 Verify release artifacts 严格卡过；这里放宽是为了允许
+          # 首次发布没有旧版基线时 *.apkpatch 匹配为空，而清单仍随 Release 上传。
+          fail_on_unmatched_files: false
           files: |
             Manager/*.apk
             lkm/lkm-*_kernelsu.ko
             ksud/ksud-*
             ksuinit/*
+            update-bundle/manager-update-manifest.json
+            update-bundle/*.apkpatch

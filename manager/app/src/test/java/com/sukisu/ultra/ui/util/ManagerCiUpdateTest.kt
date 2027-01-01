@@ -7,8 +7,8 @@ import org.junit.Test
 /**
  * manager-ci 滚动预发布资产名识别与按设备 ABI 选包。
  *
- * 预发布通道只认完整命名的拆分 APK（`TsukiSU_mod_<versionCode>-<abi>-release.apk`）；
- * 选错架构不提示更新比装错包代价小得多，所以不认识的、架构不匹配的一律返回 null。
+ * 新流程每次发布单个通用 APK（`TsukiSU_mod_<versionCode>-release.apk`），不按 ABI 拆分；
+ * 旧 Release 仍可能是拆分 APK（`TsukiSU_mod_<versionCode>-<abi>-release.apk`），作为兼容回退。
  */
 class ManagerCiUpdateTest {
 
@@ -49,5 +49,41 @@ class ManagerCiUpdateTest {
     fun `unsupported abi yields no update instead of wrong package`() {
         assertNull(selectManagerCiApk(arm64AndArm32, listOf("x86_64")))
         assertNull(selectManagerCiApk(arm64AndArm32, emptyList()))
+    }
+
+    @Test
+    fun `prefers universal package and ignores patch assets`() {
+        val names = listOf(
+            "manager-update-manifest.json",
+            "manager-patch-bbbbbbbb-to-aaaaaaaa.apkpatch",
+            "TsukiSU_mod_42080-arm64-v8a-release.apk",
+            "TsukiSU_mod_42080-release.apk",
+        )
+        val selected = selectManagerCiAsset(names, listOf("armeabi-v7a"))
+        assertEquals("TsukiSU_mod_42080-release.apk", selected?.name)
+        assertEquals(42080L, selected?.versionCode)
+    }
+
+    @Test
+    fun `universal package is ignored on devices without arm abi`() {
+        val universal = listOf(
+            "manager-update-manifest.json",
+            "TsukiSU_mod_42080-release.apk",
+        )
+        assertNull(selectManagerCiAsset(universal, listOf("x86_64")))
+        assertNull(selectManagerCiAsset(universal, listOf("riscv64")))
+        assertNull(selectManagerCiAsset(universal, emptyList()))
+        assertEquals(
+            "TsukiSU_mod_42080-release.apk",
+            selectManagerCiAsset(universal, listOf("arm64-v8a"))?.name,
+        )
+    }
+
+    @Test
+    fun `falls back to legacy split package when universal is absent`() {
+        val selected = selectManagerCiAsset(arm64AndArm32, listOf("armeabi-v7a"))
+        assertEquals("TsukiSU_mod_42033-armeabi-v7a-release.apk", selected?.name)
+        assertEquals(42033L, selected?.versionCode)
+        assertNull(selectManagerCiAsset(arm64AndArm32, listOf("x86_64")))
     }
 }

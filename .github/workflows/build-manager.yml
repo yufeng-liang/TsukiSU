@@ -24,6 +24,7 @@ on:
       - '.github/scripts/setup-rust-build.sh'
       - '.github/riscv64-cargo.toml'
       - 'repack_apk.py'
+      - 'apk_delta.py'
       - 'split_apk_by_arch.py'
       - 'scripts/check_manager_package.py'
       - 'manager-package.properties'
@@ -44,6 +45,7 @@ on:
       - '.github/scripts/setup-rust-build.sh'
       - '.github/riscv64-cargo.toml'
       - 'repack_apk.py'
+      - 'apk_delta.py'
       - 'split_apk_by_arch.py'
       - 'scripts/check_manager_package.py'
       - 'manager-package.properties'
@@ -1063,33 +1065,6 @@ jobs:
         with:
           name: Manager
           path: ci-release
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-      - name: Split and sign CI APKs by architecture
-        env:
-          PROD_KEYSTORE: ${{ secrets.KEYSTORE }}
-          PROD_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          PROD_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          PROD_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          test -n "$PROD_KEYSTORE"
-          KEYSTORE="$RUNNER_TEMP/manager-ci.jks"
-          trap 'rm -f "$KEYSTORE"' EXIT
-          printf '%s' "$PROD_KEYSTORE" | base64 -d > "$KEYSTORE"
-          chmod 600 "$KEYSTORE"
-          APK=$(find ci-release -type f -name '*.apk' -print -quit)
-          test -n "$APK"
-          python3 split_apk_by_arch.py \
-            -i "$APK" \
-            -o ci-release/split \
-            -K "$KEYSTORE" \
-            -A "$PROD_KEY_ALIAS" \
-            -P "$PROD_KEYSTORE_PASSWORD" \
-            -S "$PROD_KEY_PASSWORD"
       - name: Publish rolling CI prerelease
         env:
           # 仓库内发布用默认 token 即可；secrets.GH_TOKEN 仅用于跨仓场景，缺失时回退。
@@ -1104,9 +1079,11 @@ jobs:
             echo "Skipping outdated build"
             exit 0
           fi
-          APK=$(find ci-release/split -type f -name '*.apk' -print -quit)
+          # repack-manager 产出的已是规范化并签好名的单一通用 APK；
+          # 不再按 ABI 拆分，让 manager-ci 与正式版一样能按基线 APK 生成增量补丁。
+          APK=$(find ci-release -type f -name '*-release.apk' ! -name '*-spoofed.apk' -print -quit)
           test -n "$APK"
-          VERSION_CODE=$(python3 -c 'import re,sys; m=re.search(r"_(\d+)-(?:(?:arm64-v8a|armeabi-v7a|x86_64|riscv64)-)?release",sys.argv[1]); print(m.group(1) if m else "")' "$APK")
+          VERSION_CODE=$(python3 -c 'import re,sys; m=re.search(r"_(\d+)(?:-[A-Za-z0-9_-]+)?-release\.apk$",sys.argv[1]); print(m.group(1) if m else "")' "$APK")
           test -n "$VERSION_CODE"
           # 先读取上一次滚动构建对应的提交，用来生成完整的新增提交列表。
           PREVIOUS_SHA=$(git rev-parse -q --verify "refs/tags/manager-ci^{commit}" || true)
@@ -1139,6 +1116,23 @@ jobs:
             printf '| --- | --- | --- | --- |\n'
             printf '| `main` | `%s` | [`%s`](https://github.com/%s/commit/%s) | [#%s](https://github.com/%s/actions/runs/%s) |\n' "$VERSION_CODE" "${GITHUB_SHA:0:8}" "$GH_REPO" "$GITHUB_SHA" "$GITHUB_RUN_NUMBER" "$GH_REPO" "$GITHUB_RUN_ID"
           } > ci-release/notes.md
+
+          # 删除旧 release 前先下载它的管理器 APK 作为增量补丁基线：
+          # 旧版是拆分包时会有 arm64/armv7 两个基线，新版是通用包则只有一个；都能生成补丁。
+          rm -rf old-ci && mkdir -p old-ci
+          BASE_ARGS=()
+          if gh release view manager-ci >/dev/null 2>&1; then
+            gh release download manager-ci --pattern '*.apk' --dir old-ci --clobber >/dev/null 2>&1 || true
+            shopt -s nullglob
+            for old_apk in old-ci/*.apk; do
+              case "$old_apk" in *-spoofed.apk) continue;; esac
+              BASE_ARGS+=(--base-apk "$old_apk")
+            done
+            shopt -u nullglob
+          fi
+          python3 apk_delta.py bundle --new-apk "$APK" --out-dir ci-release/update \
+            ${BASE_ARGS[@]+"${BASE_ARGS[@]}"} --skip-failed
+
           # 滚动 release 每次必须重建，不能只 edit/upload：
           # GitHub 的 release 页面日期取发布日期，编辑标题、说明或覆盖上传资产都不会刷新它，
           # 所以持续使用同一个 release 会一直显示最初创建时的“上个月”。
@@ -1150,7 +1144,11 @@ jobs:
             # 没有 release 但残留同名 tag 时清掉，避免 create 时复用旧提交。
             gh api -X DELETE "repos/$GH_REPO/git/ref/tags/manager-ci" >/dev/null 2>&1 || true
           fi
-          gh release create manager-ci ci-release/split/*.apk \
+          PUBLISH_FILES=("$APK" ci-release/update/manager-update-manifest.json)
+          shopt -s nullglob
+          PUBLISH_FILES+=(ci-release/update/*.apkpatch)
+          shopt -u nullglob
+          gh release create manager-ci "${PUBLISH_FILES[@]}" \
             --target "$GITHUB_SHA" \
             --prerelease --latest=false \
             --title "TsukiSU_${VERSION_CODE}_测试版" \

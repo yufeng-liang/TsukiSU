@@ -10,6 +10,8 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 
+import apk_delta
+
 
 def workspace_root() -> Path:
     return Path(__file__).resolve().parent
@@ -394,11 +396,11 @@ def do_repack(args: argparse.Namespace) -> int:
 
     output_name = cfg.get("output_name") or apk.stem
     unsigned_path = out_dir / f"{output_name}-repack-unsigned.apk"
-    aligned_path = out_dir / f"{output_name}-repack-aligned.apk"
+    normalized_path = out_dir / f"{output_name}-repack-normalized.apk"
     signed_path = out_dir / f"{output_name}.apk"
 
     # Clean stale outputs before repacking.
-    for stale in (unsigned_path, aligned_path, signed_path):
+    for stale in (unsigned_path, normalized_path, signed_path):
         if stale.exists():
             stale.unlink()
 
@@ -416,13 +418,10 @@ def do_repack(args: argparse.Namespace) -> int:
         repack_apk(apk, unsigned_path, arch_filters, ksud_by_arch, strip_tool)
         assert_required_libs(unsigned_path, arch_filters)
 
-        zipalign = find_android_tool("zipalign")
-        if zipalign is None:
-            raise FileNotFoundError("zipalign not found in PATH or Android SDK build-tools")
-        run_cmd(
-            [str(zipalign), "-P", "16", "-f", "4", str(unsigned_path), str(aligned_path)],
-            "zipalign failed",
-        )
+        # 用 ApkNormalized 取代 zipalign：除了 16KB 页对齐未压缩 .so，它还会把 zip
+        # 规范化成增量补丁可逐字节还原的格式。签名时必须带 --alignment-preserved，
+        # 否则 apksigner 会重写未压缩条目的 extra 字段，补丁产物就会和发布包差几个字节。
+        apk_delta.normalize_apk(unsigned_path, normalized_path)
 
         signing = cfg.get("signing", {})
         validate_signing_config(signing)
@@ -443,6 +442,7 @@ def do_repack(args: argparse.Namespace) -> int:
                 "false",
                 "--v4-signing-enabled",
                 "false",
+                "--alignment-preserved",
                 "--ks",
                 str(Path(signing["keystore_path"]).resolve()),
                 "--ks-key-alias",
@@ -453,13 +453,13 @@ def do_repack(args: argparse.Namespace) -> int:
                 f"pass:{signing['key_pass']}",
                 "--out",
                 str(signed_path),
-                str(aligned_path),
+                str(normalized_path),
             ],
             "apksigner failed",
         )
     finally:
         # Remove intermediate files regardless of success/failure.
-        for tmp in (unsigned_path, aligned_path):
+        for tmp in (unsigned_path, normalized_path):
             if tmp.exists():
                 tmp.unlink()
 
@@ -477,7 +477,7 @@ def do_repack(args: argparse.Namespace) -> int:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Repack manager APK with ksud injection, zipalign(16KB), and resign."
+        description="Repack manager APK with ksud injection, zip normalization (16KB alignment), and resign."
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 

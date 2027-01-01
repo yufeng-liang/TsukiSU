@@ -2114,6 +2114,7 @@
     <string name="update_progress_downloading_release">Downloading stable update</string>
     <string name="update_progress_downloading_ci">Downloading CI update</string>
     <string name="update_progress_verifying">Download complete. Verifying the package…</string>
+    <string name="update_progress_verifying_patch">Applying incremental patch and verifying the package…</string>
     <string name="update_progress_installing">Verification passed. Installing…</string>
     <string name="update_progress_completed">Download complete. The manager will restart automatically to finish the update.</string>
     <string name="update_progress_awaiting_user">Download complete. Confirm the installation in the system installer.</string>
@@ -2123,14 +2124,21 @@
 
     <string name="update_progress_downloading_manager">Downloading manager update (%1$d)</string>
     <string name="update_progress_downloading_manager_unknown">Downloading manager update</string>
+    <string name="update_progress_downloading_manager_patch">Downloading incremental patch (%1$d)</string>
+    <string name="update_progress_downloading_manager_patch_unknown">Downloading incremental patch</string>
     <string name="update_progress_paused">Update download paused (%1$d)</string>
     <string name="update_progress_paused_unknown">Update download paused</string>
+    <string name="update_progress_paused_patch">Incremental update paused (%1$d)</string>
+    <string name="update_progress_paused_patch_unknown">Incremental update paused</string>
     <string name="update_progress_paused_detail">%1$s / %2$s · Paused</string>
     <string name="update_progress_channel">Channel: %1$s</string>
     <string name="update_progress_channel_switched">Channel: %1$s · auto-switched %2$d×</string>
+    <string name="update_progress_channel_patch">Incremental patch · Channel: %1$s</string>
+    <string name="update_progress_channel_patch_switched">Incremental patch · Channel: %1$s · auto-switched %2$d×</string>
     <string name="update_channel_direct">GitHub Direct</string>
     <string name="update_progress_empty_changelog">No changelog available</string>
     <string name="update_card_found_version">New manager version found (%1$d)</string>
+    <string name="update_card_incremental_size">Incremental %1$s</string>
     <string name="update_card_prerelease_badge">Pre-release</string>
     <string name="update_card_view_changelog">Tap to view</string>
     <string name="update_action_pause">Pause</string>

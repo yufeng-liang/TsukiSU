@@ -26,18 +26,24 @@ import com.sukisu.ultra.data.proxy.ProxyRuntime
 import com.sukisu.ultra.data.proxy.ProxyUrl
 import com.sukisu.ultra.data.registry.RegistryUrls
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.util.matchPatchForBase
 import com.sukisu.ultra.ui.util.module.LatestVersionInfo
+import com.sukisu.ultra.ui.util.parseManagerUpdateManifest
+import com.sukisu.ultra.ui.util.resolvePatchDownloadUrl
 import com.sukisu.ultra.ui.util.getRootShell
 import com.sukisu.ultra.ui.util.shellQuote
 import com.sukisu.ultra.ui.util.withNewRootShell
+import com.github.sisong.ApkPatch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Request
 import android.os.SystemClock
 import com.sukisu.ultra.BuildConfig
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 import java.util.zip.ZipFile
 
 
@@ -71,6 +77,18 @@ class CiManagerUpdater(private val context: Context) {
         val originalUrl: String,
         val abi: String,
         val automaticSwitches: Int,
+    )
+
+    /** 命中清单并校验过地址的增量补丁信息。 */
+    data class ResolvedPatch(
+        /** 本机已安装 APK 的路径（`applicationInfo.sourceDir`），作为补丁的旧版基线。 */
+        val baseApkPath: String,
+        /** 基线 APK 对应的发布版本号（仅日志用途）。 */
+        val baseVersionCode: Long,
+        /** 补丁资产的原始 GitHub 下载地址（已剥掉代理前缀）。 */
+        val patchUrl: String,
+        val patchSha256: String,
+        val patchSize: Long,
     )
 
     /** 把下载好的临时 APK 校验并挪到私有缓存待安装位置；[keepApk] 时另存一份到 Downloads。 */
@@ -276,30 +294,14 @@ class CiManagerUpdater(private val context: Context) {
         checkActive: suspend () -> Unit,
     ): DownloadOutcome {
         // 传进来的地址可能已经被上一跳套了代理前缀，前缀校验必须针对还原后的原始 GitHub 地址。
-        val entries = proxyEntries()
+        val entries = proxyEntriesSuspending()
         val originalUrl = ProxyUrl.unwrap(update.downloadUrl, entries) ?: update.downloadUrl
         if (!isAllowedReleaseAsset(originalUrl)) {
             throw IOException(context.getString(R.string.ci_update_request_failed))
         }
         val abi = supportedAbi()
         val expectedSha256 = expectedSha256Of(update.sha256)
-        val mode = ProxyRuntime.prefs.mode()
-        val candidates = if (expectedSha256 == null || mode == ProxyMode.OFFICIAL) {
-            listOf(originalUrl)
-        } else {
-            ProxyRuntime.prober.warmRanking(originalUrl)
-            val ranking = withTimeoutOrNull(RANKING_SOFT_WAIT_MS) {
-                runCatching { ProxyRuntime.prober.ranking(originalUrl) }.getOrDefault(emptyList())
-            } ?: emptyList()
-            GithubProxyRouter.candidates(
-                originalUrl = originalUrl,
-                mode = mode,
-                entries = entries,
-                pinnedId = ProxyRuntime.prefs.pinnedId(),
-                lastGoodId = ProxyRuntime.prefs.lastGoodId(),
-                ranking = ranking,
-            )
-        }
+        val candidates = candidatesFor(originalUrl, expectedSha256 != null, entries)
         var lastSpeed = 0L
         val request = SegmentedDownloadRequest(
             taskKey = updateTaskKey(originalUrl, update.versionCode, update.sha256),
@@ -339,6 +341,254 @@ class CiManagerUpdater(private val context: Context) {
         }
         return DownloadOutcome(result.file, originalUrl, abi, result.automaticSwitches)
     }
+
+    /**
+     * 按更新清单与「已安装 APK 的 sha256」尝试解析增量补丁。
+     *
+     * 任何环节不满足都返回 null（调用方回退完整 APK 下载）：没有清单、清单拉取/解析失败、
+     * 目标哈希与更新 APK 不一致、本机安装包不在任何一条基线上。只读网络与本地文件，不改状态。
+     */
+    suspend fun resolveIncrementalPatch(update: LatestVersionInfo): ResolvedPatch? {
+        val targetSha = expectedSha256Of(update.sha256) ?: return null
+        val manifestUrl = update.patchManifestUrl.trim()
+        if (manifestUrl.isBlank()) return null
+        val baseApk = installedBaseApk()
+        val baseSha = installedBaseSha256() ?: return null
+        val body = fetchManifestText(manifestUrl) ?: return null
+        val manifest = parseManagerUpdateManifest(body) ?: return null
+        val entry = matchPatchForBase(manifest, targetSha, baseSha) ?: return null
+        val entries = proxyEntriesSuspending()
+        val originalManifestUrl = ProxyUrl.unwrap(manifestUrl, entries) ?: manifestUrl
+        val patchUrl = resolvePatchDownloadUrl(originalManifestUrl, entry.patchAsset) ?: return null
+        if (!isAllowedReleaseAsset(patchUrl)) return null
+        if (entry.patchSize > PATCH_MAX_BYTES) return null
+        Log.i(
+            TAG,
+            "Incremental patch available: base=${entry.baseVersionCode} " +
+                "patchSize=${entry.patchSize} url=$patchUrl",
+        )
+        return ResolvedPatch(
+            baseApkPath = baseApk.absolutePath,
+            baseVersionCode = entry.baseVersionCode,
+            patchUrl = patchUrl,
+            patchSha256 = entry.patchSha256,
+            patchSize = entry.patchSize,
+        )
+    }
+
+    /**
+     * 复用更新检查阶段预解析好的增量补丁信息，避免用户点更新时重新拉清单、重算基线 APK 哈希。
+     *
+     * 仍会复核当前传入更新目标的 sha256、补丁地址/哈希格式、基线路径仍等于当前安装包，以及补丁大小上限；
+     * 任何一项不满足都返回 null，由调用方回退正常解析或整包下载。
+     */
+    fun resolvedPatchFromInfo(update: LatestVersionInfo): ResolvedPatch? {
+        val cached = update.incrementalPatch ?: return null
+        expectedSha256Of(update.sha256) ?: return null
+        val patchUrl = cached.patchUrl.trim()
+        if (!isAllowedReleaseAsset(patchUrl)) return null
+        val patchSha = expectedSha256Of(cached.patchSha256) ?: return null
+        val installed = installedBaseApk()
+        if (File(cached.baseApkPath).absolutePath != installed.absolutePath) return null
+        if (cached.patchSizeBytes <= 0L || cached.patchSizeBytes > PATCH_MAX_BYTES) return null
+        return ResolvedPatch(
+            baseApkPath = cached.baseApkPath,
+            baseVersionCode = cached.baseVersionCode,
+            patchUrl = patchUrl,
+            patchSha256 = patchSha,
+            patchSize = cached.patchSizeBytes,
+        )
+    }
+
+    /** 下载增量补丁（可断点续传/自动换线，校验补丁自身的 sha256）。 */
+    suspend fun downloadPatch(
+        update: LatestVersionInfo,
+        patch: ResolvedPatch,
+        destination: File,
+        threads: Int,
+        allowLowSpeedSwitch: Boolean,
+        onProgress: (downloadedBytes: Long, totalBytes: Long, bytesPerSecond: Long) -> Unit,
+        onChannel: (label: String, automaticSwitch: Boolean) -> Unit,
+        checkActive: suspend () -> Unit,
+    ): DownloadOutcome {
+        val originalUrl = patch.patchUrl
+        if (!isAllowedReleaseAsset(originalUrl)) {
+            throw IOException(context.getString(R.string.ci_update_request_failed))
+        }
+        val expectedSha256 = expectedSha256Of(patch.patchSha256)
+            ?: throw IOException(context.getString(R.string.ci_update_invalid_apk))
+        val entries = proxyEntriesSuspending()
+        val candidates = candidatesFor(originalUrl, true, entries)
+        var lastSpeed = 0L
+        val request = SegmentedDownloadRequest(
+            taskKey = updateTaskKey(originalUrl, update.versionCode, patch.patchSha256),
+            cacheDir = managerUpdateCacheDir(context),
+            candidates = candidates,
+            destination = destination,
+            expectedSha256 = expectedSha256,
+            maxBytes = PATCH_MAX_BYTES,
+            threads = threads.coerceAtLeast(1),
+            allowLowSpeedSwitch = allowLowSpeedSwitch,
+            maxAutoSwitches = if (allowLowSpeedSwitch) SegmentedDownloadRequest.DEFAULT_MAX_AUTO_SWITCHES else 0,
+            onProgress = { downloaded, total, speed ->
+                lastSpeed = speed
+                onProgress(downloaded, total, speed)
+            },
+            onChannel = { url, automatic ->
+                val label = ProxyUrl.entryOf(url, entries)?.name
+                    ?: context.getString(R.string.update_channel_direct)
+                onChannel(label, automatic)
+            },
+        )
+        val result = try {
+            SegmentedDownload.download(
+                request = request,
+                clientFor = { ksuApp.okhttpClient },
+                checkActive = checkActive,
+            )
+        } catch (e: DownloadLimitExceededException) {
+            throw IOException(context.getString(R.string.ci_update_archive_too_large), e)
+        } catch (e: SegmentedChecksumException) {
+            throw IOException(context.getString(R.string.ci_update_download_failed), e)
+        }
+        ProxyUrl.entryOf(result.finalUrl, entries)?.let { entry ->
+            ProxyRuntime.prefs.recordSuccess(entry, lastSpeed)
+        }
+        // originalUrl 保持为目标 APK 的 GitHub 地址：另存到 Downloads 时按它取文件名。
+        val apkUrl = normalizedOriginalUrl(update)
+        return DownloadOutcome(result.file, apkUrl, supportedAbi(), result.automaticSwitches)
+    }
+
+    /**
+     * 用本机已安装的 APK + 补丁还原出目标版本的完整 APK，并核对目标 APK 的 sha256。
+     *
+     * 还原出来的 APK 必须与发布资产逐字节一致（sha256 相等），才交给后续的
+     * 包名/版本/签名校验与安装流程；任何不一致都抛异常，由上层回退完整下载。
+     */
+    fun applyIncrementalPatch(
+        update: LatestVersionInfo,
+        patch: ResolvedPatch,
+        patchFile: File,
+        outApk: File,
+        threadNum: Int,
+    ): File {
+        val baseApk = File(patch.baseApkPath)
+        if (!baseApk.isFile) throw IOException("Installed APK not found for patch")
+        if (!patchFile.isFile || patchFile.length() <= 0L) throw IOException("Patch file missing")
+        outApk.delete()
+        val tempFile = File(managerUpdateCacheDir(context), "apkpatch-temp.bin")
+        tempFile.parentFile?.let { dir -> if (!dir.isDirectory) dir.mkdirs() }
+        tempFile.delete()
+        val result = try {
+            System.loadLibrary("apkpatch")
+            ApkPatch.patch(
+                baseApk.absolutePath,
+                patchFile.absolutePath,
+                outApk.absolutePath,
+                PATCH_UNCOMPRESS_MEMORY,
+                tempFile.absolutePath,
+                threadNum.coerceIn(1, 3),
+            )
+        } catch (t: Throwable) {
+            Log.w(TAG, "Failed to invoke apkpatch native library", t)
+            -1
+        } finally {
+            tempFile.delete()
+        }
+        if (result != 0) {
+            outApk.delete()
+            throw IOException("APK patch failed (code $result)")
+        }
+        val expected = expectedSha256Of(update.sha256)
+            ?: throw IOException(context.getString(R.string.ci_update_invalid_apk))
+        val actual = sha256Of(outApk)
+        if (!MessageDigest.isEqual(actual.toByteArray(), expected.toByteArray())) {
+            outApk.delete()
+            throw IOException(context.getString(R.string.ci_update_invalid_apk))
+        }
+        return outApk
+    }
+
+    /** 把补丁还原出来的临时 APK 包装成与完整下载相同的 [DownloadOutcome]。 */
+    fun patchedOutcome(file: File, originalUrl: String, automaticSwitches: Int): DownloadOutcome =
+        DownloadOutcome(file, originalUrl, supportedAbi(), automaticSwitches)
+
+    /** 展开一次下载/清单请求的候选地址：没有可信 sha256 或用户选官方直连时只走直连。 */
+    private suspend fun candidatesFor(
+        originalUrl: String,
+        trusted: Boolean,
+        entries: List<ProxyEntry>,
+    ): List<String> {
+        val mode = ProxyRuntime.prefs.mode()
+        if (!trusted || mode == ProxyMode.OFFICIAL) return listOf(originalUrl)
+        ProxyRuntime.prober.warmRanking(originalUrl)
+        val ranking = withTimeoutOrNull(RANKING_SOFT_WAIT_MS) {
+            runCatching { ProxyRuntime.prober.ranking(originalUrl) }.getOrDefault(emptyList())
+        } ?: emptyList()
+        return GithubProxyRouter.candidates(
+            originalUrl = originalUrl,
+            mode = mode,
+            entries = entries,
+            pinnedId = ProxyRuntime.prefs.pinnedId(),
+            lastGoodId = ProxyRuntime.prefs.lastGoodId(),
+            ranking = ranking,
+        )
+    }
+
+    /** 拉取 `manager-update-manifest.json` 文本（很小，直连失败按代理排序依次尝试）。 */
+    private suspend fun fetchManifestText(manifestUrl: String): String? {
+        val entries = proxyEntriesSuspending()
+        val originalUrl = ProxyUrl.unwrap(manifestUrl, entries) ?: manifestUrl
+        if (!isAllowedReleaseAsset(originalUrl)) return null
+        val candidates = candidatesFor(originalUrl, trusted = true, entries = entries)
+        val client = ksuApp.okhttpClient
+        for (candidate in candidates) {
+            val text = try {
+                val call = client.newCall(Request.Builder().url(candidate).build())
+                call.timeout().timeout(MANIFEST_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                call.execute().use { response ->
+                    if (!response.isSuccessful) return@use null
+                    val body = response.body
+                    if (body.contentLength() > MANIFEST_MAX_BYTES) return@use null
+                    val limit = MANIFEST_MAX_BYTES.toInt()
+                    val out = java.io.ByteArrayOutputStream()
+                    val buffer = ByteArray(8 * 1024)
+                    run {
+                        body.byteStream().use { input ->
+                            while (true) {
+                                val count = input.read(buffer)
+                                if (count < 0) break
+                                if (out.size() + count > limit) return@run null
+                                out.write(buffer, 0, count)
+                            }
+                        }
+                        out.toString("UTF-8")
+                    }
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "Patch manifest fetch failed via candidate", e)
+                null
+            }
+            if (text != null) return text
+        }
+        return null
+    }
+
+    private fun installedBaseApk(): File = File(context.applicationInfo.sourceDir)
+
+    /** 已安装 APK 的 sha256（按路径/大小/修改时间缓存，避免每次更新/恢复都重读 20MB）。 */
+    private fun installedBaseSha256(): String? {
+        val apk = installedBaseApk()
+        if (!apk.isFile) return null
+        val stamp = "${apk.absolutePath}|${apk.length()}|${apk.lastModified()}"
+        cachedBaseSha?.let { cached -> if (cached.first == stamp) return cached.second }
+        val sha = runCatching { sha256Of(apk) }.getOrNull() ?: return null
+        cachedBaseSha = stamp to sha
+        return sha
+    }
+
+    private suspend fun proxyEntriesSuspending(): List<ProxyEntry> =
+        runCatching { ProxyRuntime.list.load() }.getOrDefault(emptyList())
 
     /**
      * 读当前可用的代理列表（失败按「没有代理」处理，只会退回直连，不会放行未校验的代理）。
@@ -522,8 +772,18 @@ class CiManagerUpdater(private val context: Context) {
         private const val RANKING_SOFT_WAIT_MS = 2_000L
 
         private const val MAX_APK_BYTES = 512L * 1024 * 1024
+        /** 增量补丁大小上限（防止清单里的异常大小把缓存撑爆；正常补丁约 5 MB）。 */
+        private const val PATCH_MAX_BYTES = 64L * 1024 * 1024
+        /** 清单 JSON 很小（约 1 KB），给足余量但不允许被灌大文件。 */
+        private const val MANIFEST_MAX_BYTES = 512L * 1024
+        private const val MANIFEST_TIMEOUT_MS = 8_000L
+        /** 打补丁时允许在内存里解压的单个条目上限，超出部分落到临时文件。 */
+        private const val PATCH_UNCOMPRESS_MEMORY = 8L * 1024 * 1024
         private const val PROGRESS_SAMPLE_INTERVAL_MS = 400L
         private val SUPPORTED_ABIS = setOf("arm64-v8a", "armeabi-v7a", "x86_64", "riscv64")
+
+        @Volatile
+        private var cachedBaseSha: Pair<String, String>? = null
 
         /** 管理器更新包的续传/分片根目录。 */
         internal fun managerUpdateCacheDir(context: Context): File =
@@ -573,9 +833,13 @@ class CiManagerUpdater(private val context: Context) {
             deletePendingApk(context)
             try {
                 context.cacheDir.listFiles { file ->
-                    file.isFile && file.name.startsWith("manager-ci-") && file.name.endsWith(".apk")
+                    file.isFile && file.name.startsWith("manager-ci-") &&
+                        (file.name.endsWith(".apk") || file.name.endsWith(".apkpatch"))
                 }?.forEach { it.delete() }
             } catch (_: Exception) {
+            }
+            runCatching {
+                File(managerUpdateCacheDir(context), "apkpatch-temp.bin").delete()
             }
             // 更新包续传分片保留 7 天；只清过期残留，避免每次回首页/重启就把可续传进度删掉。
             runCatching {

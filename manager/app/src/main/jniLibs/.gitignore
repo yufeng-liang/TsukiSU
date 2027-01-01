@@ -8,3 +8,8 @@ libmmrl-kernelsu.so
 libadbroot.so
 # Release builds randomize the daemon and JNI library names.
 *.so
+
+# 增量更新打补丁用的预编译库（ApkDiffPatch v1.8.1 so_static，MIT），需要随仓库提交。
+!arm64-v8a/libapkpatch.so
+!armeabi-v7a/libapkpatch.so
+!x86_64/libapkpatch.so

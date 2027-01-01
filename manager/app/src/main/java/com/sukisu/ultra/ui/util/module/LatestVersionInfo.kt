@@ -1,5 +1,19 @@
 package com.sukisu.ultra.ui.util.module
 
+/**
+ * 在更新检查阶段已经核对命中、可供“发现新版”卡片展示的增量补丁信息。
+ *
+ * [baseApkPath] 记录解析时命中的已安装 APK 路径；真正下载前会再次核对它仍是当前安装包，
+ * 防止应用覆盖安装后拿旧基线补丁继续下载。
+ */
+data class IncrementalPatchInfo(
+    val baseApkPath: String,
+    val baseVersionCode: Long,
+    val patchUrl: String,
+    val patchSha256: String,
+    val patchSizeBytes: Long,
+)
+
 data class LatestVersionInfo(
     val versionCode: Long = 0L,
     val downloadUrl: String = "",
@@ -18,4 +32,13 @@ data class LatestVersionInfo(
     val publishedAt: String = "",
     /** 是否来自 manager-ci 滚动预发布；首页更新卡据此显示「预发布」标记。 */
     val isPrerelease: Boolean = false,
+    /**
+     * 同一 Release 里增量更新清单（`manager-update-manifest.json`）的下载地址；老 Release 没有该资产时留空。
+     *
+     * 发现新版且带清单时，检查阶段会顺便解析清单并核对已安装 APK 哈希，命中后写入
+     * [incrementalPatch] 供卡片展示增量包大小；真正下载时优先复用该结果，失效才重新拉清单。
+     */
+    val patchManifestUrl: String = "",
+    /** 当前安装包可用的增量补丁；没有清单、清单未命中或清单暂不可用时为 null（回退完整包）。 */
+    val incrementalPatch: IncrementalPatchInfo? = null,
 )

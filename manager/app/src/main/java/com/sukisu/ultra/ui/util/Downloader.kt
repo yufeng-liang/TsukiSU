@@ -1,5 +1,6 @@
 package com.sukisu.ultra.ui.util
 
+import android.content.Context
 import android.net.Uri
 import kotlinx.coroutines.withTimeoutOrNull
 import android.util.Log
@@ -21,7 +22,10 @@ import com.sukisu.ultra.data.proxy.ProxyRuntime
 import com.sukisu.ultra.data.proxy.ProxyUrl
 import com.sukisu.ultra.data.registry.DownloadVerificationException
 import com.sukisu.ultra.data.registry.ExpectedFile
+import com.sukisu.ultra.data.repository.CiManagerUpdater
 import com.sukisu.ultra.ksuApp
+import com.sukisu.ultra.ui.screen.home.getManagerVersion
+import com.sukisu.ultra.ui.util.module.IncrementalPatchInfo
 import com.sukisu.ultra.ui.util.module.LatestVersionInfo
 import com.sukisu.ultra.data.repository.SettingsRepositoryImpl
 import okhttp3.Call
@@ -264,7 +268,7 @@ internal fun matchSelfUpdateApk(name: String): Long? {
  * manager-ci 滚动预发布也拉进来和正式版比，取 versionCode 更大的那条。是否提示更新
  * 仍由调用方按「versionCode 大于当前已安装版本」判断，所以低版本号的预发布不会弹卡。
  */
-fun checkNewVersion(includePrerelease: Boolean = false): LatestVersionInfo {
+suspend fun checkNewVersion(includePrerelease: Boolean = false): LatestVersionInfo {
     val stable = checkLatestRelease()
     if (!includePrerelease) return stable
     val prerelease = checkManagerCiRelease()
@@ -306,47 +310,181 @@ private const val UPDATE_CHECK_TIMEOUT_MS = 8_000L
 /** 直连 api.github.com 在国内经常被 RST/丢包，超时更短，尽快切到镜像。 */
 private const val UPDATE_CHECK_DIRECT_TIMEOUT_MS = 4_000L
 
-/** 检查结果缓存时长：首页与设置页可能连着查，没必要每次都打网络。 */
-private const val UPDATE_CHECK_CACHE_MS = 5 * 60 * 1000L
+/** 成功检查结果缓存时长（内存 + 落盘）：避免首页每次刷新、冷启动都打 GitHub。 */
+internal const val UPDATE_CHECK_CACHE_MS = 15 * 60 * 1000L
 
 /** 所有通道都失败后短暂记住失败，避免每次刷新首页都重新等一轮超时。 */
 private const val UPDATE_CHECK_FAILURE_TTL_MS = 2 * 60 * 1000L
 
+/** 落盘缓存文件；与 settings 分开，避免更新缓存混进用户设置备份。 */
+private const val UPDATE_CHECK_PREFS = "manager_update_check_cache"
+private const val UPDATE_CHECK_SCHEMA = 1
+private const val KEY_CACHE_PREFIX = "cache_"
+
 /**
  * 一种检查口径的缓存与通道记忆。正式版与「正式版 + 预发布」必须分开缓存：
- * 否则先开开关查过一次预发布，关掉开关后 5 分钟内还会命中带预发布的结果。
+ * 否则先开开关查过一次预发布，关掉开关后 15 分钟内还会命中带预发布的结果。
  */
-private class UpdateCheckMemo {
+private class UpdateCheckMemo(val channel: String) {
     @Volatile var cache: Pair<Long, LatestVersionInfo>? = null
     @Volatile var failedAt: Long = 0L
     /** 上次成功的检查通道下标，下次优先走它，避免又先撞直连超时。 */
     @Volatile var lastWorkingIndex: Int = -1
+    @Volatile var loadedFromDisk: Boolean = false
 }
 
-private val stableUpdateMemo = UpdateCheckMemo()
-private val prereleaseUpdateMemo = UpdateCheckMemo()
+private val stableUpdateMemo = UpdateCheckMemo("stable")
+private val prereleaseUpdateMemo = UpdateCheckMemo("prerelease")
 
-/** 丢掉两种口径的缓存（例如用户切换了「检测预发布版本」开关），让下一次检查立刻按新口径请求。 */
+/** 检查结果落盘封装；`appVersionCode` 对不上说明应用已覆盖安装，旧缓存连同补丁信息一起作废。 */
+internal data class PersistedUpdateCheck(
+    val checkedAt: Long,
+    val info: LatestVersionInfo,
+    val lastWorkingIndex: Int,
+)
+
+private fun updateCheckPrefs() =
+    ksuApp.getSharedPreferences(UPDATE_CHECK_PREFS, Context.MODE_PRIVATE)
+
+private fun installedManagerVersionCode(): Long =
+    runCatching { getManagerVersion(ksuApp).versionCode }.getOrDefault(0L)
+
+/**
+ * 丢掉两种口径的缓存（例如用户切换了「检测预发布版本」开关），让下一次检查立刻按新口径请求。
+ */
 fun invalidateUpdateCheckCache() {
     listOf(stableUpdateMemo, prereleaseUpdateMemo).forEach { memo ->
         memo.cache = null
         memo.failedAt = 0L
+        memo.loadedFromDisk = true
+        try {
+            updateCheckPrefs().edit().remove(KEY_CACHE_PREFIX + memo.channel).apply()
+        } catch (_: Exception) {
+        }
     }
 }
 
-private fun checkLatestRelease(): LatestVersionInfo =
+private fun UpdateCheckMemo.loadPersistedIfNeeded(now: Long, appVersionCode: Long) {
+    if (loadedFromDisk) return
+    loadedFromDisk = true
+    val raw = runCatching {
+        updateCheckPrefs().getString(KEY_CACHE_PREFIX + channel, null)
+    }.getOrNull() ?: return
+    val persisted = decodeUpdateCheckCache(raw, now, appVersionCode) ?: return
+    cache = persisted.checkedAt to persisted.info
+    lastWorkingIndex = persisted.lastWorkingIndex
+}
+
+private fun UpdateCheckMemo.persist(checkedAt: Long, appVersionCode: Long, info: LatestVersionInfo) {
+    val raw = encodeUpdateCheckCache(
+        checkedAt = checkedAt,
+        appVersionCode = appVersionCode,
+        lastWorkingIndex = lastWorkingIndex,
+        info = info,
+    )
+    try {
+        updateCheckPrefs().edit().putString(KEY_CACHE_PREFIX + channel, raw).apply()
+    } catch (_: Exception) {
+    }
+}
+
+private fun encodeLatestVersionInfo(info: LatestVersionInfo): JSONObject = JSONObject().apply {
+    put("versionCode", info.versionCode)
+    put("downloadUrl", info.downloadUrl)
+    put("changelog", info.changelog)
+    put("sha256", info.sha256)
+    put("assetSizeBytes", info.assetSizeBytes)
+    put("publishedAt", info.publishedAt)
+    put("isPrerelease", info.isPrerelease)
+    put("patchManifestUrl", info.patchManifestUrl)
+    info.incrementalPatch?.let { patch ->
+        put("incrementalPatch", JSONObject().apply {
+            put("baseApkPath", patch.baseApkPath)
+            put("baseVersionCode", patch.baseVersionCode)
+            put("patchUrl", patch.patchUrl)
+            put("patchSha256", patch.patchSha256)
+            put("patchSizeBytes", patch.patchSizeBytes)
+        })
+    }
+}
+
+private fun decodeLatestVersionInfo(obj: JSONObject): LatestVersionInfo? {
+    val versionCode = obj.optLong("versionCode", 0L)
+    val downloadUrl = obj.optString("downloadUrl", "")
+    if (versionCode <= 0L || downloadUrl.isBlank()) return null
+    val patch = obj.optJSONObject("incrementalPatch")?.let { p ->
+        val patchUrl = p.optString("patchUrl", "")
+        val patchSha = p.optString("patchSha256", "")
+        val basePath = p.optString("baseApkPath", "")
+        val patchSize = p.optLong("patchSizeBytes", 0L)
+        if (patchUrl.isNotBlank() && patchSha.length == 64 && basePath.isNotBlank() && patchSize > 0L) {
+            IncrementalPatchInfo(
+                baseApkPath = basePath,
+                baseVersionCode = p.optLong("baseVersionCode", 0L),
+                patchUrl = patchUrl,
+                patchSha256 = patchSha,
+                patchSizeBytes = patchSize,
+            )
+        } else {
+            null
+        }
+    }
+    return LatestVersionInfo(
+        versionCode = versionCode,
+        downloadUrl = downloadUrl,
+        changelog = obj.optString("changelog", ""),
+        sha256 = obj.optString("sha256", ""),
+        assetSizeBytes = obj.optLong("assetSizeBytes", 0L),
+        publishedAt = obj.optString("publishedAt", ""),
+        isPrerelease = obj.optBoolean("isPrerelease", false),
+        patchManifestUrl = obj.optString("patchManifestUrl", ""),
+        incrementalPatch = patch,
+    )
+}
+
+internal fun encodeUpdateCheckCache(
+    checkedAt: Long,
+    appVersionCode: Long,
+    lastWorkingIndex: Int,
+    info: LatestVersionInfo,
+): String = JSONObject()
+    .put("schema", UPDATE_CHECK_SCHEMA)
+    .put("at", checkedAt)
+    .put("appVersionCode", appVersionCode)
+    .put("lastWorkingIndex", lastWorkingIndex)
+    .put("info", encodeLatestVersionInfo(info))
+    .toString()
+
+internal fun decodeUpdateCheckCache(raw: String?, now: Long, appVersionCode: Long): PersistedUpdateCheck? {
+    if (raw.isNullOrBlank()) return null
+    val root = runCatching { JSONObject(raw) }.getOrNull() ?: return null
+    if (root.optInt("schema", 0) != UPDATE_CHECK_SCHEMA) return null
+    if (root.optLong("appVersionCode", -1L) != appVersionCode) return null
+    val checkedAt = root.optLong("at", 0L)
+    if (now - checkedAt !in 0L until UPDATE_CHECK_CACHE_MS) return null
+    val info = root.optJSONObject("info")?.let(::decodeLatestVersionInfo) ?: return null
+    return PersistedUpdateCheck(
+        checkedAt = checkedAt,
+        info = info,
+        lastWorkingIndex = root.optInt("lastWorkingIndex", -1),
+    )
+}
+
+private suspend fun checkLatestRelease(): LatestVersionInfo =
     checkReleaseChannel(stableUpdateMemo, updateCheckUrls(), ::parseLatestRelease)
 
-private fun checkManagerCiRelease(): LatestVersionInfo =
+private suspend fun checkManagerCiRelease(): LatestVersionInfo =
     checkReleaseChannel(prereleaseUpdateMemo, prereleaseCheckUrls(), ::parseManagerCiRelease)
 
-private fun checkReleaseChannel(
+private suspend fun checkReleaseChannel(
     memo: UpdateCheckMemo,
     urls: List<String>,
     parse: (String, Boolean) -> LatestVersionInfo,
 ): LatestVersionInfo {
     if (!isNetworkAvailable(ksuApp)) return LatestVersionInfo()
     val now = System.currentTimeMillis()
+    val appVersionCode = installedManagerVersionCode()
+    memo.loadPersistedIfNeeded(now, appVersionCode)
     memo.cache?.takeIf { now - it.first in 0L until UPDATE_CHECK_CACHE_MS }?.let { return it.second }
     if (now - memo.failedAt in 0L until UPDATE_CHECK_FAILURE_TTL_MS) return LatestVersionInfo()
     val order = if (memo.lastWorkingIndex in urls.indices) {
@@ -355,20 +493,51 @@ private fun checkReleaseChannel(
         urls.indices.toList()
     }
     for (index in order) {
-        val info = fetchRelease(
+        val fetched = fetchRelease(
             url = urls[index],
             viaMirror = index > 0,
             timeoutMs = if (index == 0) UPDATE_CHECK_DIRECT_TIMEOUT_MS else UPDATE_CHECK_TIMEOUT_MS,
             parse = parse,
         ) ?: continue
+        val info = enrichWithIncrementalPatch(fetched, appVersionCode)
         memo.cache = now to info
         memo.failedAt = 0L
         memo.lastWorkingIndex = index
+        memo.persist(now, appVersionCode, info)
         return info
     }
     memo.failedAt = now
     Log.w("UpdateCheck", "release: 直连与镜像都没能取到发布信息（${urls.firstOrNull()}）")
     return LatestVersionInfo()
+}
+
+/**
+ * 发现新版时顺便核对增量清单：仅当目标版本比本机新、且带目标 APK sha256 与清单 URL 时解析。
+ * 清单拉取/解析失败不阻断更新检查，直接保持完整包大小展示与整包下载回退。
+ */
+private suspend fun enrichWithIncrementalPatch(
+    info: LatestVersionInfo,
+    appVersionCode: Long,
+): LatestVersionInfo {
+    if (info.versionCode <= 0L || info.versionCode <= appVersionCode) return info
+    if (info.patchManifestUrl.isBlank() || info.sha256.isBlank()) return info
+    val patch = try {
+        CiManagerUpdater(ksuApp).resolveIncrementalPatch(info)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (e: Exception) {
+        Log.w("UpdateCheck", "incremental patch probe failed", e)
+        null
+    } ?: return info
+    return info.copy(
+        incrementalPatch = IncrementalPatchInfo(
+            baseApkPath = patch.baseApkPath,
+            baseVersionCode = patch.baseVersionCode,
+            patchUrl = patch.patchUrl,
+            patchSha256 = patch.patchSha256,
+            patchSizeBytes = patch.patchSize,
+        )
+    )
 }
 
 /**
@@ -402,27 +571,34 @@ private fun parseLatestRelease(body: String, viaMirror: Boolean): LatestVersionI
     val changelog = json.optString("body")
     val publishedAt = json.optString("published_at").trim()
     val assets = json.getJSONArray("assets")
-    for (i in 0 until assets.length()) {
-        val asset = assets.getJSONObject(i)
-        val versionCode = matchSelfUpdateApk(asset.getString("name")) ?: continue
-        // 管理器 APK 的哈希只能来自这条查询：走代理下载时它就是唯一的校验依据，
-        // 拿不到就留空，下载侧会因此拒绝走代理（宁可直接下，也不能让代理决定装什么）。
-        val digest = sha256DigestOf(asset)
-        if (digest == null) {
-            Log.w("UpdateCheck", "latest: ${asset.getString("name")} 没有 sha256，只能直连下载")
-        }
+    val assetObjects = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+    val apkAsset = assetObjects.firstOrNull { matchSelfUpdateApk(it.optString("name")) != null }
+    val versionCode = apkAsset?.let { matchSelfUpdateApk(it.optString("name")) }
+    if (apkAsset == null || versionCode == null) {
         if (viaMirror) Log.i("UpdateCheck", "latest: 直连不可用，已通过镜像获取")
-        return LatestVersionInfo(
-            versionCode = versionCode,
-            downloadUrl = asset.getString("browser_download_url"),
-            changelog = changelog,
-            sha256 = digest ?: "",
-            assetSizeBytes = asset.optLong("size", 0L),
-            publishedAt = publishedAt,
-        )
+        return LatestVersionInfo()
+    }
+    // 管理器 APK 的哈希只能来自这条查询：走代理下载时它就是唯一的校验依据，
+    // 拿不到就留空，下载侧会因此拒绝走代理（宁可直接下，也不能让代理决定装什么）。
+    val digest = sha256DigestOf(apkAsset)
+    if (digest == null) {
+        Log.w("UpdateCheck", "latest: ${apkAsset.getString("name")} 没有 sha256，只能直连下载")
     }
     if (viaMirror) Log.i("UpdateCheck", "latest: 直连不可用，已通过镜像获取")
-    return LatestVersionInfo()
+    val manifestUrl = assetObjects
+        .firstOrNull { it.optString("name") == MANAGER_UPDATE_MANIFEST_ASSET }
+        ?.optString("browser_download_url")
+        .orEmpty()
+    return LatestVersionInfo(
+        versionCode = versionCode,
+        downloadUrl = apkAsset.getString("browser_download_url"),
+        changelog = changelog,
+        sha256 = digest ?: "",
+        assetSizeBytes = apkAsset.optLong("size", 0L),
+        publishedAt = publishedAt,
+        // 没有目标 APK 的 sha256 时无法校验补丁产物，直接当作没有增量清单。
+        patchManifestUrl = if (digest != null) manifestUrl else "",
+    )
 }
 
 /** manager-ci 预发布里按 ABI 拆分的 APK 资产信息。 */
@@ -461,6 +637,36 @@ internal fun selectManagerCiApk(names: List<String>, supportedAbis: List<String>
     return null
 }
 
+/** manager-ci 选中的发布资产：通用包（新）或旧的按 ABI 拆分包（兼容）。 */
+internal data class ManagerCiSelection(
+    val name: String,
+    val versionCode: Long,
+)
+
+/** 当前 CI / 正式版通用包实际包含的 ABI（见 build-manager.yml 的 repack `-a` 参数）。 */
+private val MANAGER_UNIVERSAL_ABIS = setOf("arm64-v8a", "armeabi-v7a")
+
+/**
+ * 从 manager-ci 的资产名里选本次更新要用的 APK。
+ *
+ * 新流程每次发布单个通用 APK（`TsukiSU_mod_<versionCode>-release.apk`，与正式版同命名），
+ * 由 ARM 两套 ABI 共用，也才能和正式版共用同一套增量补丁流程；旧 Release 仍可能是按 ABI 拆分的
+ * 资产，选不到通用包时回退旧逻辑，保证老客户端/历史资产兼容。
+ *
+ * 通用包只包含 ARM 库：设备 ABI 与之没有交集（如纯 x86_64 / riscv64）时不选它，
+ * 否则会提示更新、下载完整包后又在 [CiManagerUpdater] 校验阶段失败。
+ */
+internal fun selectManagerCiAsset(names: List<String>, supportedAbis: List<String>): ManagerCiSelection? {
+    if (supportedAbis.any { it.lowercase() in MANAGER_UNIVERSAL_ABIS }) {
+        names.forEach { name ->
+            val versionCode = matchSelfUpdateApk(name) ?: return@forEach
+            return ManagerCiSelection(name = name, versionCode = versionCode)
+        }
+    }
+    val split = selectManagerCiApk(names, supportedAbis) ?: return null
+    return ManagerCiSelection(name = split.name, versionCode = split.versionCode)
+}
+
 /** 解析 manager-ci 滚动预发布的 JSON；只认带本机架构 APK 且确实处于预发布状态的 release。 */
 private fun parseManagerCiRelease(body: String, viaMirror: Boolean): LatestVersionInfo {
     val json = JSONObject(body)
@@ -469,7 +675,7 @@ private fun parseManagerCiRelease(body: String, viaMirror: Boolean): LatestVersi
     }
     val assets = json.optJSONArray("assets") ?: return LatestVersionInfo()
     val assetObjects = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
-    val selected = selectManagerCiApk(
+    val selected = selectManagerCiAsset(
         names = assetObjects.map { it.optString("name") },
         supportedAbis = Build.SUPPORTED_ABIS.orEmpty().toList(),
     ) ?: return LatestVersionInfo()
@@ -481,6 +687,10 @@ private fun parseManagerCiRelease(body: String, viaMirror: Boolean): LatestVersi
         Log.w("UpdateCheck", "prerelease: ${asset.getString("name")} 没有 sha256，只能直连下载")
     }
     if (viaMirror) Log.i("UpdateCheck", "prerelease: 直连不可用，已通过镜像获取")
+    val manifestUrl = assetObjects
+        .firstOrNull { it.optString("name") == MANAGER_UPDATE_MANIFEST_ASSET }
+        ?.optString("browser_download_url")
+        .orEmpty()
     return LatestVersionInfo(
         versionCode = selected.versionCode,
         downloadUrl = asset.getString("browser_download_url"),
@@ -489,6 +699,7 @@ private fun parseManagerCiRelease(body: String, viaMirror: Boolean): LatestVersi
         assetSizeBytes = asset.optLong("size", 0L),
         publishedAt = publishedAt,
         isPrerelease = true,
+        patchManifestUrl = if (digest != null) manifestUrl else "",
     )
 }
 

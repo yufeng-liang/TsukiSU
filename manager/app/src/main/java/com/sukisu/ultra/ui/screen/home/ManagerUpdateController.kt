@@ -37,6 +37,9 @@ object ManagerUpdateController {
     private const val KEY_VERSION = "version"
     private const val KEY_URL = "url"
     private const val KEY_SHA = "sha"
+    /** 当前实际在传的文件地址/校验值：可能是完整 APK，也可能是增量补丁（[KEY_URL]/[KEY_SHA] 始终是目标 APK）。 */
+    private const val KEY_TRANSFER_URL = "transfer_url"
+    private const val KEY_TRANSFER_SHA = "transfer_sha"
     private const val KEY_CHANGELOG = "changelog"
     private const val KEY_KEEP_APK = "keep_apk"
     private const val KEY_DOWNLOADED = "downloaded"
@@ -46,6 +49,13 @@ object ManagerUpdateController {
     private const val KEY_STAGE = "stage"
     private const val KEY_ERROR = "error"
     private const val KEY_APK_PATH = "apk_path"
+    private const val KEY_PATCH_MANIFEST = "patch_manifest_url"
+    private const val KEY_IS_INCREMENTAL = "is_incremental"
+    private const val KEY_PATCH_URL = "patch_url"
+    private const val KEY_PATCH_SHA = "patch_sha"
+    private const val KEY_PATCH_BASE_PATH = "patch_base_path"
+    private const val KEY_PATCH_BASE_VERSION = "patch_base_version"
+    private const val KEY_PATCH_SIZE = "patch_size"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val _progress = MutableStateFlow<UpdateProgress?>(null)
@@ -56,6 +66,16 @@ object ManagerUpdateController {
     private var activeInfo: LatestVersionInfo? = null
     private var activeKeepApk: Boolean = true
     private var activeOriginalUrl: String = ""
+    @Volatile
+    private var activeTransferUrl: String = ""
+    @Volatile
+    private var activeTransferSha: String = ""
+    /** 当前下载是否为增量补丁；完整包下载/补丁失败回退时复位。 */
+    @Volatile
+    private var activeIncremental: Boolean = false
+    /** 已解析出的补丁信息：暂停/重启恢复后直接复用，避免重新请求补丁清单。 */
+    @Volatile
+    private var activePatch: CiManagerUpdater.ResolvedPatch? = null
 
     private val prefs get() = ksuApp.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -70,6 +90,10 @@ object ManagerUpdateController {
         activeInfo = info
         activeKeepApk = keepApk
         activeOriginalUrl = info.downloadUrl
+        activeTransferUrl = info.downloadUrl
+        activeTransferSha = info.sha256
+        activeIncremental = false
+        activePatch = null
         clearPersisted()
         val id = ++attempt
         job?.cancel()
@@ -135,11 +159,20 @@ object ManagerUpdateController {
         val url = activeOriginalUrl.ifBlank { info?.downloadUrl.orEmpty() }
         val version = _progress.value?.targetVersionCode ?: info?.versionCode ?: 0L
         val sha = _progress.value?.expectedSha256 ?: info?.sha256.orEmpty()
+        val transferUrl = activeTransferUrl
+        val transferSha = activeTransferSha
         _progress.value = null
         activeInfo = null
+        activeTransferUrl = ""
+        activeTransferSha = ""
+        activeIncremental = false
+        activePatch = null
         clearPersisted()
         CiManagerUpdater.deletePendingApk(ksuApp)
         if (url.isNotBlank()) clearDownloadTask(url, version, sha)
+        if (transferUrl.isNotBlank() && (transferUrl != url || transferSha != sha)) {
+            clearDownloadTask(transferUrl, version, transferSha)
+        }
         cleanupTempApks()
     }
 
@@ -199,14 +232,23 @@ object ManagerUpdateController {
         val url = activeOriginalUrl.ifBlank { info?.downloadUrl.orEmpty() }
         val version = progress?.targetVersionCode ?: info?.versionCode ?: 0L
         val sha = progress?.expectedSha256 ?: info?.sha256.orEmpty()
+        val transferUrl = activeTransferUrl
+        val transferSha = activeTransferSha
         attempt++
         job?.cancel()
         job = null
         _progress.value = null
         activeInfo = null
+        activeTransferUrl = ""
+        activeTransferSha = ""
+        activeIncremental = false
+        activePatch = null
         clearPersisted()
         CiManagerUpdater.deletePendingApk(ksuApp)
         if (url.isNotBlank()) clearDownloadTask(url, version, sha)
+        if (transferUrl.isNotBlank() && (transferUrl != url || transferSha != sha)) {
+            clearDownloadTask(transferUrl, version, transferSha)
+        }
         cleanupTempApks()
     }
 
@@ -216,6 +258,8 @@ object ManagerUpdateController {
         job?.cancel()
         _progress.value = null
         activeInfo = null
+        activeIncremental = false
+        activePatch = null
         clearPersisted()
         CiManagerUpdater.deletePendingApk(ksuApp)
         cleanupTempApks()
@@ -288,6 +332,7 @@ object ManagerUpdateController {
         job = scope.launch {
             val updater = CiManagerUpdater(ksuApp)
             val temp = File(ksuApp.cacheDir, "manager-ci-${System.currentTimeMillis()}-$id.apk")
+            val patchTemp = File(ksuApp.cacheDir, "manager-ci-${System.currentTimeMillis()}-$id.apkpatch")
             try {
                 val outcome = withContext(Dispatchers.IO) {
                     val originalUrl = updater.normalizedOriginalUrl(info)
@@ -296,31 +341,131 @@ object ManagerUpdateController {
                     val threads = if (prefs.segmentedDownloadEnabled()) prefs.segmentThreads() else 1
                     val allowLowSpeedSwitch = ProxyRuntime.prefs.mode() == ProxyMode.AUTO &&
                         prefs.lowSpeedAutoSwitchEnabled()
-                    updater.downloadUpdate(
-                        update = info,
-                        destination = temp,
-                        threads = threads,
-                        allowLowSpeedSwitch = allowLowSpeedSwitch,
-                        onProgress = { downloaded, total, speed ->
-                            updateFor(id) {
-                                it.copy(
-                                    stage = UpdateStage.DOWNLOADING,
-                                    downloadedBytes = downloaded,
-                                    totalBytes = total,
-                                    bytesPerSecond = speed,
+                    val onProgress: (Long, Long, Long) -> Unit = { downloaded, total, speed ->
+                        updateFor(id) {
+                            it.copy(
+                                stage = UpdateStage.DOWNLOADING,
+                                downloadedBytes = downloaded,
+                                totalBytes = total,
+                                bytesPerSecond = speed,
+                            )
+                        }
+                    }
+                    val onChannel: (String, Boolean) -> Unit = { label, automaticSwitch ->
+                        updateFor(id) {
+                            it.copy(
+                                channelLabel = label,
+                                autoSwitched = if (automaticSwitch) it.autoSwitched + 1 else it.autoSwitched,
+                            )
+                        }
+                    }
+
+                    // 第一步：若更新清单里有以「本机已安装 APK」为基线的补丁，先尝试增量更新。
+                    // 暂停恢复时优先复用上次已解析的补丁，避免再拉一次清单；清单不可达也能续传补丁。
+                    // 解析失败/没命中/下载或打补丁失败都静默回退完整 APK 下载，不影响正常升级。
+                    val cachedPatch = activePatch?.takeIf {
+                        it.patchUrl == activeTransferUrl && it.patchSha256 == activeTransferSha
+                    }
+                    // 更新检查阶段已确认本机基线命中补丁时直接复用，省去再次拉清单与重算 APK 哈希。
+                    val prefetchedPatch = runCatching { updater.resolvedPatchFromInfo(info) }.getOrNull()
+                    val patched: CiManagerUpdater.DownloadOutcome? = if (
+                        (info.patchManifestUrl.isNotBlank() || cachedPatch != null || prefetchedPatch != null) &&
+                        info.sha256.isNotBlank()
+                    ) {
+                        val resolved = cachedPatch ?: prefetchedPatch ?: try {
+                            updater.resolveIncrementalPatch(info)
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.w(TAG, "Resolve incremental patch failed", e)
+                            null
+                        }
+                        if (resolved != null) {
+                            try {
+                                activePatch = resolved
+                                activeIncremental = true
+                                activeTransferUrl = resolved.patchUrl
+                                activeTransferSha = resolved.patchSha256
+                                updateFor(id) {
+                                    it.copy(
+                                        stage = UpdateStage.DOWNLOADING,
+                                        bytesPerSecond = 0L,
+                                        isIncremental = true,
+                                    )
+                                }
+                                val patchResult = updater.downloadPatch(
+                                    update = info,
+                                    patch = resolved,
+                                    destination = patchTemp,
+                                    threads = threads,
+                                    allowLowSpeedSwitch = allowLowSpeedSwitch,
+                                    onProgress = onProgress,
+                                    onChannel = onChannel,
+                                    checkActive = {},
                                 )
-                            }
-                        },
-                        onChannel = { label, automaticSwitch ->
-                            updateFor(id) {
-                                it.copy(
-                                    channelLabel = label,
-                                    autoSwitched = if (automaticSwitch) it.autoSwitched + 1 else it.autoSwitched,
+                                updateFor(id) { it.copy(stage = UpdateStage.VERIFYING, bytesPerSecond = 0L) }
+                                updater.applyIncrementalPatch(
+                                    update = info,
+                                    patch = resolved,
+                                    patchFile = patchTemp,
+                                    outApk = temp,
+                                    threadNum = threads.coerceAtMost(2),
                                 )
+                                updater.patchedOutcome(temp, originalUrl, patchResult.automaticSwitches)
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.w(TAG, "Incremental patch failed, falling back to full APK download", e)
+                                temp.delete()
+                                patchTemp.delete()
+                                try {
+                                    SegmentedDownload.clearTask(
+                                        CiManagerUpdater.managerUpdateCacheDir(ksuApp),
+                                        CiManagerUpdater.updateTaskKey(
+                                            resolved.patchUrl,
+                                            info.versionCode,
+                                            resolved.patchSha256,
+                                        ),
+                                    )
+                                } catch (_: Exception) {
+                                }
+                                activePatch = null
+                                activeIncremental = false
+                                activeTransferUrl = originalUrl
+                                activeTransferSha = info.sha256
+                                updateFor(id) {
+                                    it.copy(
+                                        stage = UpdateStage.DOWNLOADING,
+                                        isIncremental = false,
+                                        downloadedBytes = 0L,
+                                        totalBytes = 0L,
+                                        bytesPerSecond = 0L,
+                                        error = null,
+                                        channelLabel = "",
+                                        autoSwitched = 0,
+                                    )
+                                }
+                                null
                             }
-                        },
-                        checkActive = {},
-                    )
+                        } else null
+                    } else null
+
+                    patched ?: run {
+                        activePatch = null
+                        activeIncremental = false
+                        activeTransferUrl = originalUrl
+                        activeTransferSha = info.sha256
+                        updateFor(id) { it.copy(isIncremental = false) }
+                        updater.downloadUpdate(
+                            update = info,
+                            destination = temp,
+                            threads = threads,
+                            allowLowSpeedSwitch = allowLowSpeedSwitch,
+                            onProgress = onProgress,
+                            onChannel = onChannel,
+                            checkActive = {},
+                        )
+                    }
                 }
                 if (id != attempt) return@launch
                 updateFor(id) { it.copy(stage = UpdateStage.VERIFYING, bytesPerSecond = 0L) }
@@ -349,6 +494,7 @@ object ManagerUpdateController {
                 handleFailure(id, e)
             } finally {
                 temp.delete()
+                patchTemp.delete()
             }
         }
     }
@@ -372,6 +518,8 @@ object ManagerUpdateController {
                 attempt++
                 _progress.value = null
                 activeInfo = null
+                activeIncremental = false
+                activePatch = null
                 clearPersisted()
                 CiManagerUpdater.deletePendingApk(ksuApp)
                 Toast.makeText(ksuApp, R.string.ci_update_install_success, Toast.LENGTH_LONG).show()
@@ -432,12 +580,22 @@ object ManagerUpdateController {
 
     private fun persistState(progress: UpdateProgress) {
         val info = activeInfo ?: return
+        val patch = activePatch
         prefs.edit()
             .putString(KEY_STAGE, progress.stage.name)
             .putLong(KEY_VERSION, info.versionCode)
             .putString(KEY_URL, activeOriginalUrl.ifBlank { info.downloadUrl })
             // 注：KEY_URL 可能尚未经过归一化（例如刚点开始就暂停）；恢复任务 key 时会重新归一化。
             .putString(KEY_SHA, info.sha256)
+            .putString(KEY_TRANSFER_URL, activeTransferUrl.ifBlank { activeOriginalUrl.ifBlank { info.downloadUrl } })
+            .putString(KEY_TRANSFER_SHA, activeTransferSha.ifBlank { info.sha256 })
+            .putString(KEY_PATCH_MANIFEST, info.patchManifestUrl)
+            .putBoolean(KEY_IS_INCREMENTAL, activeIncremental)
+            .putString(KEY_PATCH_URL, patch?.patchUrl.orEmpty())
+            .putString(KEY_PATCH_SHA, patch?.patchSha256.orEmpty())
+            .putString(KEY_PATCH_BASE_PATH, patch?.baseApkPath.orEmpty())
+            .putLong(KEY_PATCH_BASE_VERSION, patch?.baseVersionCode ?: 0L)
+            .putLong(KEY_PATCH_SIZE, patch?.patchSize ?: 0L)
             .putString(KEY_CHANGELOG, info.changelog)
             .putBoolean(KEY_KEEP_APK, activeKeepApk)
             .putLong(KEY_DOWNLOADED, progress.downloadedBytes)
@@ -462,12 +620,36 @@ object ManagerUpdateController {
             downloadUrl = url,
             changelog = prefs.getString(KEY_CHANGELOG, "").orEmpty(),
             sha256 = prefs.getString(KEY_SHA, "").orEmpty(),
+            patchManifestUrl = prefs.getString(KEY_PATCH_MANIFEST, "").orEmpty(),
         )
         activeInfo = info
         activeKeepApk = prefs.getBoolean(KEY_KEEP_APK, true)
         // KEY_URL 可能仍是带代理前缀的地址；下载任务 key 的计算和清理会在 IO 上重新归一化。
         activeOriginalUrl = url
+        activeTransferUrl = prefs.getString(KEY_TRANSFER_URL, null)?.takeIf { it.isNotBlank() } ?: url
+        activeTransferSha = prefs.getString(KEY_TRANSFER_SHA, null)?.takeIf { it.isNotBlank() } ?: info.sha256
+        activeIncremental = prefs.getBoolean(KEY_IS_INCREMENTAL, false)
+        activePatch = restorePersistedPatch()
         return info
+    }
+
+    /** 恢复暂停时正在使用的补丁解析结果；基线路径已变化（如覆盖安装）时放弃，重新解析或回退整包。 */
+    private fun restorePersistedPatch(): CiManagerUpdater.ResolvedPatch? {
+        if (!activeIncremental) return null
+        val patchUrl = prefs.getString(KEY_PATCH_URL, null)?.takeIf { it.isNotBlank() } ?: return null
+        val patchSha = prefs.getString(KEY_PATCH_SHA, null)?.takeIf { it.isNotBlank() } ?: return null
+        if (patchUrl != activeTransferUrl || patchSha != activeTransferSha) return null
+        val basePath = prefs.getString(KEY_PATCH_BASE_PATH, null)?.takeIf { it.isNotBlank() } ?: return null
+        if (File(basePath).absolutePath != File(ksuApp.applicationInfo.sourceDir).absolutePath) return null
+        val patchSize = prefs.getLong(KEY_PATCH_SIZE, 0L)
+        if (patchSize <= 0L) return null
+        return CiManagerUpdater.ResolvedPatch(
+            baseApkPath = basePath,
+            baseVersionCode = prefs.getLong(KEY_PATCH_BASE_VERSION, 0L),
+            patchUrl = patchUrl,
+            patchSha256 = patchSha,
+            patchSize = patchSize,
+        )
     }
 
     /**
@@ -488,16 +670,34 @@ object ManagerUpdateController {
         return when (stage) {
             UpdateStage.PAUSED -> {
                 // 任务 key 始终按归一化后的原始地址计算；KEY_URL 可能是带代理前缀的地址，
-                // 这里已在 IO 协程中，可以安全读取代理配置后还原。
+                // 这里已在 IO 协程中，可以安全读取代理配置后还原。暂停的可能是一次增量补丁下载，
+                // 所以优先使用实际传输地址/哈希（KEY_TRANSFER_*），没有时回退目标 APK 的地址/哈希。
+                val transferRaw = prefs.getString(KEY_TRANSFER_URL, null)?.takeIf { it.isNotBlank() }
+                    ?: info.downloadUrl
+                val transferSha = prefs.getString(KEY_TRANSFER_SHA, null)?.takeIf { it.isNotBlank() }
+                    ?: info.sha256
                 val original = runCatching {
                     CiManagerUpdater(ksuApp).normalizedOriginalUrl(info)
                 }.getOrDefault(info.downloadUrl)
                 activeOriginalUrl = original
-                val key = CiManagerUpdater.updateTaskKey(original, info.versionCode, info.sha256)
+                val originalTransfer = if (transferRaw == info.downloadUrl) {
+                    original
+                } else {
+                    runCatching {
+                        CiManagerUpdater(ksuApp).normalizedOriginalUrl(
+                            LatestVersionInfo(downloadUrl = transferRaw)
+                        )
+                    }.getOrDefault(transferRaw)
+                }
+                activeTransferUrl = originalTransfer
+                activeTransferSha = transferSha
+                val key = CiManagerUpdater.updateTaskKey(originalTransfer, info.versionCode, transferSha)
                 val task = SegmentedDownload.taskInfo(CiManagerUpdater.managerUpdateCacheDir(ksuApp), key)
                 if (task == null) {
                     clearPersisted()
                     activeInfo = null
+                    activeIncremental = false
+                    activePatch = null
                     false
                 } else {
                     val savedDownloaded = prefs.getLong(KEY_DOWNLOADED, task.downloadedBytes)
@@ -507,6 +707,7 @@ object ManagerUpdateController {
                     _progress.value = UpdateProgress(
                         isCi = false,
                         stage = UpdateStage.PAUSED,
+                        isIncremental = activeIncremental,
                         downloadedBytes = downloaded,
                         totalBytes = total,
                         bytesPerSecond = 0L,
@@ -537,6 +738,7 @@ object ManagerUpdateController {
                 _progress.value = UpdateProgress(
                     isCi = false,
                     stage = restoredStage,
+                    isIncremental = activeIncremental,
                     downloadedBytes = prefs.getLong(KEY_DOWNLOADED, 0L),
                     totalBytes = prefs.getLong(KEY_TOTAL, 0L),
                     bytesPerSecond = 0L,
@@ -554,6 +756,8 @@ object ManagerUpdateController {
             else -> {
                 clearPersisted()
                 activeInfo = null
+                activeIncremental = false
+                activePatch = null
                 false
             }
         }
@@ -577,7 +781,8 @@ object ManagerUpdateController {
     private fun cleanupTempApks() {
         runCatching {
             ksuApp.cacheDir.listFiles { file ->
-                file.isFile && file.name.startsWith("manager-ci-") && file.name.endsWith(".apk")
+                file.isFile && file.name.startsWith("manager-ci-") &&
+                    (file.name.endsWith(".apk") || file.name.endsWith(".apkpatch"))
             }?.forEach { it.delete() }
         }
     }

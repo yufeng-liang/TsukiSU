@@ -27,10 +27,15 @@ internal val UpdateCardTopAlignedLineHeight = LineHeightStyle(
     trim = LineHeightStyle.Trim.None,
 )
 
-/** 「发现新版」卡片第二行：安装包大小 + 发布日期；缺失的部分自动省略。 */
+/** 「发现新版」卡片第二行：可增量时优先显示增量包大小，否则显示完整包大小；再接发布日期。 */
 internal fun Context.updateFoundDetailText(info: LatestVersionInfo): String {
     val parts = ArrayList<String>(2)
-    if (info.assetSizeBytes > 0L) parts += formatBytes(info.assetSizeBytes)
+    val patchSize = info.incrementalPatch?.patchSizeBytes?.takeIf { it > 0L }
+    if (patchSize != null) {
+        parts += getString(R.string.update_card_incremental_size, formatBytes(patchSize))
+    } else if (info.assetSizeBytes > 0L) {
+        parts += formatBytes(info.assetSizeBytes)
+    }
     formatReleaseDate(info.publishedAt)?.let { parts += it }
     return parts.joinToString(" · ")
 }
@@ -48,19 +53,35 @@ fun Context.updateProgressTitleText(progress: UpdateProgress): String = when (pr
     UpdateStage.DOWNLOADING, UpdateStage.PAUSED -> {
         val version = progress.targetVersionCode
         val hasVersion = version > 0L
+        val incremental = progress.isIncremental
         when {
+            progress.stage == UpdateStage.PAUSED && incremental && hasVersion ->
+                getString(R.string.update_progress_paused_patch, version)
+
+            progress.stage == UpdateStage.PAUSED && incremental ->
+                getString(R.string.update_progress_paused_patch_unknown)
+
             progress.stage == UpdateStage.PAUSED && hasVersion ->
                 getString(R.string.update_progress_paused, version)
 
             progress.stage == UpdateStage.PAUSED ->
                 getString(R.string.update_progress_paused_unknown)
 
+            incremental && hasVersion ->
+                getString(R.string.update_progress_downloading_manager_patch, version)
+
+            incremental -> getString(R.string.update_progress_downloading_manager_patch_unknown)
+
             hasVersion -> getString(R.string.update_progress_downloading_manager, version)
             else -> getString(R.string.update_progress_downloading_manager_unknown)
         }
     }
 
-    UpdateStage.VERIFYING -> getString(R.string.update_progress_verifying)
+    UpdateStage.VERIFYING -> if (progress.isIncremental) {
+        getString(R.string.update_progress_verifying_patch)
+    } else {
+        getString(R.string.update_progress_verifying)
+    }
     UpdateStage.INSTALLING -> getString(R.string.update_progress_installing)
     UpdateStage.COMPLETED -> getString(R.string.update_progress_completed)
     UpdateStage.AWAITING_USER -> getString(R.string.update_progress_awaiting_user)
@@ -105,10 +126,15 @@ fun Context.updateProgressDetailText(progress: UpdateProgress): String? = when (
 fun Context.updateProgressChannelText(progress: UpdateProgress): String? {
     val label = progress.channelLabel.takeIf { it.isNotBlank() } ?: return null
     if (progress.stage != UpdateStage.DOWNLOADING && progress.stage != UpdateStage.PAUSED) return null
-    return if (progress.autoSwitched > 0) {
-        getString(R.string.update_progress_channel_switched, label, progress.autoSwitched)
-    } else {
-        getString(R.string.update_progress_channel, label)
+    return when {
+        progress.isIncremental && progress.autoSwitched > 0 ->
+            getString(R.string.update_progress_channel_patch_switched, label, progress.autoSwitched)
+
+        progress.isIncremental -> getString(R.string.update_progress_channel_patch, label)
+        progress.autoSwitched > 0 ->
+            getString(R.string.update_progress_channel_switched, label, progress.autoSwitched)
+
+        else -> getString(R.string.update_progress_channel, label)
     }
 }
 

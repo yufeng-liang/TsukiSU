@@ -2102,6 +2102,7 @@
     <string name="update_progress_downloading_release">正在下载正式版更新</string>
     <string name="update_progress_downloading_ci">正在下载 CI 更新</string>
     <string name="update_progress_verifying">下载完成，正在校验更新包…</string>
+    <string name="update_progress_verifying_patch">正在应用增量补丁并校验更新包…</string>
     <string name="update_progress_installing">校验通过，正在安装…</string>
     <string name="update_progress_completed">下载完成，管理器即将自动重启以完成更新</string>
     <string name="update_progress_awaiting_user">下载完成，请在系统安装器中确认安装</string>
@@ -2111,13 +2112,20 @@
 
     <string name="update_progress_downloading_manager">正在下载管理器（%1$d）更新</string>
     <string name="update_progress_downloading_manager_unknown">正在下载管理器更新</string>
+    <string name="update_progress_downloading_manager_patch">正在下载增量补丁（%1$d）</string>
+    <string name="update_progress_downloading_manager_patch_unknown">正在下载增量补丁</string>
     <string name="update_progress_paused">更新下载已暂停（%1$d）</string>
     <string name="update_progress_paused_unknown">更新下载已暂停</string>
+    <string name="update_progress_paused_patch">增量更新已暂停（%1$d）</string>
+    <string name="update_progress_paused_patch_unknown">增量更新已暂停</string>
     <string name="update_progress_paused_detail">%1$s / %2$s · 已暂停</string>
     <string name="update_progress_channel">线路：%1$s</string>
     <string name="update_progress_channel_switched">线路：%1$s · 已自动切换 %2$d 次</string>
+    <string name="update_progress_channel_patch">增量补丁 · 线路：%1$s</string>
+    <string name="update_progress_channel_patch_switched">增量补丁 · 线路：%1$s · 已自动切换 %2$d 次</string>
     <string name="update_progress_empty_changelog">暂无更新日志</string>
     <string name="update_card_found_version">发现管理器新版（%1$d）</string>
+    <string name="update_card_incremental_size">增量包 %1$s</string>
     <string name="update_card_prerelease_badge">预发布</string>
     <string name="update_card_view_changelog">点击查看</string>
     <string name="update_action_pause">暂停</string>

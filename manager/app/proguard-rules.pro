@@ -35,3 +35,6 @@
 
 # AiFeatureBridge 仍按类名创建实现；保留无参构造，避免 R8 改名后查不到。
 -keep class com.sukisu.ultra.ai.AiFeatureProviderImpl { *; }
+
+# ApkDiffPatch JNI：native 符号按 Java_com_github_sisong_ApkPatch_patch 绑定，类和方法名不能混淆。
+-keep class com.github.sisong.ApkPatch { *; }
