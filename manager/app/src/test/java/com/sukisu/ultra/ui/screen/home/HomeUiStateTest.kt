@@ -27,6 +27,7 @@ class HomeUiStateTest {
         isLkmBundled: Boolean = true,
         requiresNewKernel: Boolean = false,
         requiresNewManager: Boolean = false,
+        isLateLoadMode: Boolean = false,
         bundledLkmRev: String = "",
         kernelLkmRev: String = "",
     ) = HomeUiState(
@@ -42,7 +43,7 @@ class HomeUiStateTest {
         requiresNewManager = requiresNewManager,
         isRootAvailable = true,
         isSafeMode = false,
-        isLateLoadMode = false,
+        isLateLoadMode = isLateLoadMode,
         checkUpdateEnabled = true,
         latestVersionInfo = LatestVersionInfo(),
         currentManagerVersionCode = managerVersionCode,
@@ -99,6 +100,25 @@ class HomeUiStateTest {
     @Test
     fun `requires new kernel suppresses lkm update banner`() {
         assertFalse(state(ksuVersion = 41106, requiresNewKernel = true).showLkmUpdate)
+    }
+
+    @Test
+    fun `requires new kernel banner supports one click when bundled lkm`() {
+        assertTrue(state(ksuVersion = 41106, requiresNewKernel = true).canOneClickKernelUpdate)
+    }
+
+    @Test
+    fun `requires new kernel banner falls back to install page for non bundled lkm`() {
+        val s = state(ksuVersion = 41106, requiresNewKernel = true, isLkmBundled = false)
+        assertTrue(s.canInstallKernelUpdate)
+        assertFalse(s.canOneClickKernelUpdate)
+    }
+
+    @Test
+    fun `late load mode disables one click kernel update`() {
+        val s = state(ksuVersion = 41106, requiresNewKernel = true, isLateLoadMode = true)
+        assertFalse(s.canInstallKernelUpdate)
+        assertFalse(s.canOneClickKernelUpdate)
     }
 
     /**

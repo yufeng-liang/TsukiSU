@@ -34,6 +34,8 @@ enum class UpdateStage {
 data class UpdateProgress(
     val isCi: Boolean,
     val stage: UpdateStage,
+    /** 当前传输的是增量补丁（最终会还原出完整 APK），用于区分「增量补丁」与「完整包」文案。 */
+    val isIncremental: Boolean = false,
     val downloadedBytes: Long = 0L,
     val totalBytes: Long = 0L,
     val bytesPerSecond: Long = 0L,
@@ -186,6 +188,11 @@ data class HomeUiState(
     // Jailbreak mode runs on locked bootloaders, so flashing a boot image would brick the device.
     val canInstallKernelUpdate: Boolean
         get() = lkmMode == true && !isLateLoadMode
+
+    // 「需要更新内核」横幅的一键直刷：仅在安装页可走「直接安装」默认参数刷内置 LKM 时启用；
+    // 非内置 LKM 仍回退到安装页手动选择。
+    val canOneClickKernelUpdate: Boolean
+        get() = canInstallKernelUpdate && isLkmBundled
 
     val showCustomLkmBadge: Boolean
         get() = lkmMode == true && !isLkmBundled

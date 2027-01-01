@@ -74,6 +74,7 @@ enum class CustomTextKey(
     HOME_WARN_PR_BUILD("home.warn_pr_build", R.string.home_pr_build_warning, R.string.home_pr_build_warning, CustomTextGroup.HOME),
     HOME_WARN_PR_KERNEL("home.warn_pr_kernel", R.string.home_pr_kernel_warning, R.string.home_pr_kernel_warning, CustomTextGroup.HOME),
     HOME_WARN_REQUIRE_KERNEL("home.warn_require_kernel", R.string.require_kernel_version, R.string.require_kernel_version, CustomTextGroup.HOME),
+    HOME_WARN_REQUIRE_KERNEL_ONE_CLICK("home.warn_require_kernel_one_click", R.string.require_kernel_version_one_click, R.string.require_kernel_version_one_click, CustomTextGroup.HOME),
     HOME_WARN_REQUIRE_KERNEL_GKI("home.warn_require_kernel_gki", R.string.require_kernel_version_gki, R.string.require_kernel_version_gki, CustomTextGroup.HOME),
     HOME_WARN_REQUIRE_MANAGER("home.warn_require_manager", R.string.require_manager_version, R.string.require_manager_version, CustomTextGroup.HOME),
     HOME_WARN_LKM_UPDATE("home.warn_lkm_update", R.string.home_lkm_update_available, R.string.home_lkm_update_available, CustomTextGroup.HOME),

@@ -218,10 +218,17 @@ fun HomePagerMiuix(
                         item(key = "warnRequireKernel") {
                             WarningCard(
                                 customText(
-                                    if (state.canInstallKernelUpdate) CustomTextKey.HOME_WARN_REQUIRE_KERNEL
-                                    else CustomTextKey.HOME_WARN_REQUIRE_KERNEL_GKI
+                                    when {
+                                        state.canOneClickKernelUpdate -> CustomTextKey.HOME_WARN_REQUIRE_KERNEL_ONE_CLICK
+                                        state.canInstallKernelUpdate -> CustomTextKey.HOME_WARN_REQUIRE_KERNEL
+                                        else -> CustomTextKey.HOME_WARN_REQUIRE_KERNEL_GKI
+                                    }
                                 ),
-                                onClick = if (state.canInstallKernelUpdate) actions.onInstallClick else null
+                                onClick = when {
+                                    state.canOneClickKernelUpdate -> actions.onLkmUpdateClick
+                                    state.canInstallKernelUpdate -> actions.onInstallClick
+                                    else -> null
+                                }
                             )
                         }
                     }

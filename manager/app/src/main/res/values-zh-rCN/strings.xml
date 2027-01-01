@@ -237,6 +237,7 @@
     <string name="failed_to_update_app_profile">为 %s 更新 App Profile 失败！</string>
     <string name="require_manager_version">需要更新管理器</string>
     <string name="require_kernel_version">需要更新内核，点击此处安装</string>
+    <string name="require_kernel_version_one_click">需要更新内核，点击一键更新</string>
     <string name="require_kernel_version_gki">需要更新内核</string>
     <string name="settings_umount_modules_default">默认卸载模块</string>
     <string name="settings_umount_modules_default_summary">App Profile 中「卸载模块」的全局默认值，如果启用，会将未自定义 Profile 的应用移除所有模块针对系统的修改</string>

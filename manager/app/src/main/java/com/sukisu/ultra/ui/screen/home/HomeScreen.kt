@@ -136,7 +136,7 @@ fun HomePager(
     }
 
     val mainPagerState = LocalMainPagerState.current
-    // 点「内嵌 LKM 有可用更新」横幅：直接按安装页「直接安装」默认参数开刷；
+    // 点「内嵌 LKM 有可用更新」或「需要更新内核」横幅：直接按安装页「直接安装」默认参数开刷；
     // 条件不满足（安全模式、越狱模式、无 root、KMI/分区未知等）则提示原因并回退安装页。
     var lkmQuickUpdateInProgress by remember { mutableStateOf(false) }
     val onLkmUpdateClick: () -> Unit = {

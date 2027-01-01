@@ -93,6 +93,7 @@
     <string name="failed_to_update_app_profile">無法更新「%s」App Profile</string>
     <string name="require_manager_version">需要更新管理工具</string>
     <string name="require_kernel_version">需要更新核心，點選開始安裝</string>
+    <string name="require_kernel_version_one_click">需要更新核心，點選一鍵更新</string>
     <string name="require_kernel_version_gki">需要更新核心</string>
     <string name="settings_umount_modules_default">預設解除掛載模組功能</string>
     <string name="settings_umount_modules_default_summary">將 App Profile 的全域預設行為設作「解除掛載模組功能」。啟用後，將向未指派 Profile 的應用程式移除模組功能。</string>

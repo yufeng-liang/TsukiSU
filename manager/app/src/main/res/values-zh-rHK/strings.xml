@@ -130,6 +130,7 @@
     <string name="failed_to_update_app_profile">無法為 %s 更新 App Profile</string>
     <string name="require_manager_version">需要更新管理器</string>
     <string name="require_kernel_version">需要更新核心，按一下安裝</string>
+    <string name="require_kernel_version_one_click">需要更新核心，按一下一鍵更新</string>
     <string name="require_kernel_version_gki">需要更新核心</string>
     <string name="settings_umount_modules_default">預設卸載模組</string>
     <string name="settings_umount_modules_default_summary">控制 App Profile「卸載模組」的預設值，對未設定的 App 移除模組修改</string>

@@ -251,6 +251,7 @@
     <string name="failed_to_update_app_profile">Failed to update App Profile for %s</string>
     <string name="require_manager_version">Manager update required</string>
     <string name="require_kernel_version">Kernel update required. Tap to install.</string>
+    <string name="require_kernel_version_one_click">Kernel update required. Tap to update in one step.</string>
     <string name="require_kernel_version_gki">Kernel update required</string>
     <string name="settings_umount_modules_default">Umount modules by default</string>
     <string name="settings_umount_modules_default_summary">The global default value for \"Umount modules\" in App Profile. If enabled, it will remove all module modifications to the system for apps that don\'t have a profile set.</string>
