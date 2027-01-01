@@ -999,6 +999,13 @@ object AiFeatureCatalog : AiFeatureService {
                 target = ManagerAiTarget.Push(Route.FastbootRescue),
             ),
             entry(
+                id = "safe_mode_rescue",
+                title = "Safe mode (unbrick)",
+                summary = "Explains how to trigger volume-key safe mode: press Volume Down three times early in boot to skip module scripts and disable all modules. " +
+                    "The page is explanatory only; the assistant cannot press hardware keys.",
+                target = ManagerAiTarget.Push(Route.SafeModeRescue),
+            ),
+            entry(
                 id = "settings_profile_templates",
                 title = "Profile templates",
                 summary = "Create, edit and reuse app profile templates.",

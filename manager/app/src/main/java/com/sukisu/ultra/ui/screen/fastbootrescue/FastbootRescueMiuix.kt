@@ -35,6 +35,7 @@ import com.sukisu.ultra.ui.component.miuix.AppCard
 import com.sukisu.ultra.ui.component.miuix.AppScaffold
 import com.sukisu.ultra.ui.component.miuix.MiuixBackButton
 import com.sukisu.ultra.ui.component.miuix.TopAppBar
+import com.sukisu.ultra.ui.screen.rescue.rememberRescueIllustrationPalette
 import com.sukisu.ultra.ui.theme.LocalBackgroundImagePath
 import com.sukisu.ultra.ui.theme.LocalEnableBlur
 import com.sukisu.ultra.ui.theme.miuixSuccessColor
@@ -150,32 +151,37 @@ internal fun FastbootRescueMiuix(onBack: () -> Unit) {
                                         },
                                         contentDescription = null,
                                         tint = if (allSupported) successColor else colorScheme.error,
-                                        modifier = Modifier.size(22.dp),
+                                        modifier = Modifier.size(26.dp),
                                     )
                                     Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = stringResource(
-                                            if (allSupported) {
-                                                R.string.fastboot_rescue_env_supported
-                                            } else {
-                                                R.string.fastboot_rescue_env_unsupported
-                                            },
-                                        ),
-                                        style = MiuixTheme.textStyles.title4,
-                                        color = colorScheme.onSurface,
-                                    )
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        Text(
+                                            text = stringResource(
+                                                if (allSupported) {
+                                                    R.string.fastboot_rescue_env_supported
+                                                } else {
+                                                    R.string.fastboot_rescue_env_unsupported
+                                                },
+                                            ),
+                                            style = MiuixTheme.textStyles.title4,
+                                            color = colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = stringResource(
+                                                if (allSupported) {
+                                                    R.string.fastboot_rescue_env_supported_hint
+                                                } else {
+                                                    R.string.fastboot_rescue_env_unsupported_hint
+                                                },
+                                            ),
+                                            style = MiuixTheme.textStyles.body2,
+                                            color = colorScheme.onSurfaceContainerVariant,
+                                        )
+                                    }
                                 }
-                                Text(
-                                    text = stringResource(
-                                        if (allSupported) {
-                                            R.string.fastboot_rescue_env_supported_hint
-                                        } else {
-                                            R.string.fastboot_rescue_env_unsupported_hint
-                                        },
-                                    ),
-                                    style = MiuixTheme.textStyles.body2,
-                                    color = colorScheme.onSurfaceContainerVariant,
-                                )
                                 RescueCheckRow(
                                     label = stringResource(R.string.fastboot_rescue_check_dynamic_partitions),
                                     ok = support.dynamicPartitions,
@@ -248,11 +254,19 @@ internal fun FastbootRescueMiuix(onBack: () -> Unit) {
                             .padding(bottom = 12.dp),
                         insideMargin = PaddingValues(16.dp),
                     ) {
-                        Text(
-                            text = stringResource(R.string.fastboot_rescue_use_body),
-                            style = MiuixTheme.textStyles.body2,
-                            color = colorScheme.onSurface,
-                        )
+                        Column(
+                            verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp),
+                        ) {
+                            stringResource(R.string.fastboot_rescue_use_body)
+                                .split("\n\n")
+                                .forEach { paragraph ->
+                                    Text(
+                                        text = paragraph,
+                                        style = MiuixTheme.textStyles.body2,
+                                        color = colorScheme.onSurface,
+                                    )
+                                }
+                        }
                     }
                 }
 
@@ -286,7 +300,7 @@ internal fun FastbootRescueMiuix(onBack: () -> Unit) {
                                     Text(
                                         text = note,
                                         style = MiuixTheme.textStyles.body2,
-                                        color = colorScheme.onSurfaceContainerVariant,
+                                        color = colorScheme.onSurface,
                                     )
                                 }
                             }

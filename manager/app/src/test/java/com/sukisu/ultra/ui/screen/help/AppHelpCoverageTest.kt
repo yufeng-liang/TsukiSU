@@ -58,6 +58,7 @@ class AppHelpCoverageTest {
         "backup" to "backup",                      // 独立路由 Backup
         "about" to "about",                        // 独立路由 About
         "fastboot_rescue" to "fastboot_rescue",    // 独立路由 FastbootRescue
+        "safe_mode_rescue" to "safe_mode_rescue",  // 独立路由 SafeModeRescue
         "check_update" to "about",                  // 关于页里的检查更新开关，由关于页条目覆盖
         "module_check_update" to "about",           // 关于页里的检查模块更新开关，由关于页条目覆盖
     )
@@ -167,6 +168,7 @@ class AppHelpCoverageTest {
         "settings_diagnostics" to "maintenance_overview",
         "app_help" to "app_help",
         "fastboot_rescue" to "fastboot_rescue",
+        "safe_mode_rescue" to "safe_mode_rescue",
         "settings_profile_templates" to "profile_templates",
         "settings_extensions" to "extensions_overview",
         "settings_tools" to "tools",
@@ -476,7 +478,7 @@ class AppHelpCoverageTest {
         expected.forEach { id ->
             assertNotNull("缺少关键帮助条目 $id", ids.firstOrNull { it == id })
         }
-        assertEquals("帮助条目数应与真实资产一致（HelpToolGroupTest 同口径 73 条）", 73, ids.size)
+        assertEquals("帮助条目数应与真实资产一致（HelpToolGroupTest 同口径 74 条）", 74, ids.size)
     }
 
     // 8. 文案枚举与源码对账：内置图标清单、主题图片槽位、内核隐藏权限、MCP 网络策略

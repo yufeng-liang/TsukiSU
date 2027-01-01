@@ -1990,8 +1990,8 @@
     ]
    },
    "body": {
-    "zh": "诊断与帮助页（设置 → 诊断与帮助）按顺序列出排查与自维护入口：① GitHub 下载加速（不需要 Root 也能配置）；② 应用使用帮助；③ fastbootd 救援模式；④ 发送日志；⑤ WebView 调试（仅当前应用为管理器身份时显示）；⑥ 卸载（仅 LKM 模式显示，late-load 模式下置灰）。关于与更新位于设置一级页。设置页顶部的搜索可按关键词直接定位设置项；排查问题时可先从本页进入对应工具。",
-    "en": "The Diagnostics & help page (Settings → Diagnostics & help) lists troubleshooting and self-maintenance entries in this order: 1. GitHub download acceleration (configurable without root); 2. App help; 3. fastbootd rescue mode; 4. Send logs; 5. WebView debugging (manager identity only); 6. Uninstall (LKM mode only; disabled in late-load mode). About and updates are on the main Settings page. The search box at the top of Settings finds entries by keyword; start here when troubleshooting."
+    "zh": "诊断与帮助页（设置 → 诊断与帮助）按顺序列出排查与自维护入口：① GitHub 下载加速（不需要 Root 也能配置）；② 应用使用帮助；③ 安全模式（救砖）；④ fastbootd 救援模式；⑤ 发送日志；⑥ WebView 调试（仅当前应用为管理器身份时显示）；⑦ 卸载（仅 LKM 模式显示，late-load 模式下置灰）。关于与更新位于设置一级页。设置页顶部的搜索可按关键词直接定位设置项；排查问题时可先从本页进入对应工具。",
+    "en": "The Diagnostics & help page (Settings → Diagnostics & help) lists troubleshooting and self-maintenance entries in this order: 1. GitHub download acceleration (configurable without root); 2. App help; 3. Safe mode (unbrick); 4. fastbootd rescue mode; 5. Send logs; 6. WebView debugging (manager identity only); 7. Uninstall (LKM mode only; disabled in late-load mode). About and updates are on the main Settings page. The search box at the top of Settings finds entries by keyword; start here when troubleshooting."
    },
    "path": {
     "zh": "设置 → 诊断与帮助",
@@ -1999,6 +1999,7 @@
    },
    "target": "route:Maintenance",
    "related": [
+    "safe_mode_rescue",
     "fastboot_rescue",
     "send_log",
     "about",
@@ -2033,8 +2034,8 @@
     ]
    },
    "body": {
-    "zh": "设置 → 诊断与帮助 → fastbootd 救援模式里有图文说明，并会自动检测当前环境（动态分区、内核、ksud）是否支持。触发方法：开机后、进入桌面前，连按音量上键 3 次，设备会自动重启进入 fastbootd。适合系统或模块导致无法开机时，连接电脑刷写或修复分区。进入桌面后按键无效。",
-    "en": "Settings → Diagnostics & help → fastbootd rescue mode shows an illustrated guide and automatically checks whether this device supports it (dynamic partitions, kernel, and ksud). To trigger it, press Volume Up three times right after powering on, before the home screen appears; the device then restarts into fastbootd. Use it when a system or module change prevents booting, connect to a computer to flash or repair partitions. The keys do nothing once Android has started."
+    "zh": "设置 → 诊断与帮助 → fastbootd 救援模式里有图文说明，并会自动检测当前环境（动态分区、内核、ksud）是否支持。触发方法：开机早期（出现开机动画前）连按音量上键 3 次，设备会自动重启进入 fastbootd。适合需要连接电脑用 fastboot 刷写或修复分区时；如果只是模块导致无法开机，优先用安全模式（音量减键 3 次，不用电脑，进入系统并禁用全部模块）。fastbootd 救援会重启进入 fastbootd 而不是 Android，也不会禁用模块。进入桌面后按键无效。",
+    "en": "Settings → Diagnostics & help → fastbootd rescue mode shows an illustrated guide and automatically checks whether this device supports it (dynamic partitions, kernel, and ksud). To trigger it, press Volume Up three times early in boot (before the boot animation appears); the device then restarts into fastbootd. Use it when you need to connect a computer and use fastboot to flash or repair partitions; if a module alone is preventing boot, use Safe mode first (Volume Down 3 times — no computer needed, boots into Android with all modules disabled). fastbootd rescue restarts into fastbootd rather than Android and does not disable modules. The keys do nothing once Android has started."
    },
    "path": {
     "zh": "设置 → 诊断与帮助 → fastbootd 救援模式",
@@ -2043,7 +2044,51 @@
    "target": "route:FastbootRescue",
    "related": [
     "maintenance_overview",
+    "safe_mode_rescue",
     "soft_reboot",
+    "app_help"
+   ]
+  },
+  {
+   "id": "safe_mode_rescue",
+   "category": "maintenance",
+   "title": {
+    "zh": "安全模式（救砖）",
+    "en": "Safe mode (unbrick)"
+   },
+   "aliases": {
+    "zh": [
+     "安全模式",
+     "救砖",
+     "自动救砖",
+     "音量减键",
+     "音量下键",
+     "禁用模块",
+     "skip modules"
+    ],
+    "en": [
+     "safe mode",
+     "safe_mode",
+     "unbrick",
+     "volume down",
+     "disable modules",
+     "skip modules",
+     "bootloop"
+    ]
+   },
+   "body": {
+    "zh": "设置 → 诊断与帮助 → 安全模式（救砖）里有图文说明，并会自动检测当前环境：当前状态（本次开机是否已处于安全模式）、运行模式（越狱/late-load 下无效）、内核与 ksud 是否支持。触发方法：开机早期（出现开机动画前）连按音量减键 3 次，ksud 会跳过模块脚本并进入安全模式，同时自动禁用全部模块（给每个模块写入禁用标记）。禁用会一直保持，重启后模块仍然禁用，需要到模块页手动重新启用：先移除可疑模块，再按需启用其余模块。适合刷入模块后无法开机、卡开机动画或反复重启时，不用电脑先救回系统。进入桌面后按键无效；音量上键连按 3 次是 fastbootd 救援模式，别按错。",
+    "en": "Settings → Diagnostics & help → Safe mode (unbrick) shows an illustrated guide and automatically checks the current environment: current status (whether this boot is already in safe mode), runtime mode (ignored in Jailbreak/late-load), kernel and ksud support. To trigger it, press Volume Down three times early in boot (before the boot animation appears); ksud skips module scripts, enters safe mode and automatically disables all modules by writing disable flags. Disabling persists: modules stay disabled after reboot until you re-enable them manually on the Modules page — remove the suspect module first, then re-enable the rest as needed. Use it when flashing a module leaves the device unable to boot, stuck on the boot animation or rebooting repeatedly, so you can recover without a computer. The keys do nothing once Android has started; pressing Volume Up three times triggers fastbootd rescue mode instead."
+   },
+   "path": {
+    "zh": "设置 → 诊断与帮助 → 安全模式（救砖）",
+    "en": "Settings → Diagnostics & help → Safe mode (unbrick)"
+   },
+   "target": "route:SafeModeRescue",
+   "related": [
+    "maintenance_overview",
+    "fastboot_rescue",
+    "faq_bootloop",
     "app_help"
    ]
   },
@@ -2559,17 +2604,18 @@
     ]
    },
    "body": {
-    "zh": "开机完成前连续按音量减键 3 次可请求安全模式：ksud 会跳过模块脚本，并给所有模块写入禁用标记；进入系统后请到模块页移除可疑模块或重新启用。注意：late-load（开机完成后才加载内核模块）场景下，音量键安全模式会被内核直接忽略。若仍无法开机，可用备份恢复或刷回原厂引导镜像；也可在开机完成前连续按音量上键 3 次请求 fastbootd 救援，但它还要求设备支持动态分区、内核提供救援符号/处理函数且 ksud 救援分支可用，可先到 设置 → 诊断与帮助 → fastbootd 救援模式 查看检测结果。",
-    "en": "Before boot completes, press Volume Down 3 times repeatedly to request safe mode: ksud skips module scripts and writes disable flags for all modules; after booting, remove the suspect module or re-enable modules on the Modules page. In late-load mode (the kernel module is loaded after boot), the kernel ignores volume-key safe mode. If the device still cannot boot, restore a backup or reflash the stock boot image. You can also press Volume Up 3 times before boot completes to request fastbootd rescue, but it requires dynamic partitions, kernel rescue symbols/handlers, and a matching ksud rescue path; check detection under Settings → Diagnostics & help → fastbootd rescue mode first."
+    "zh": "开机早期（出现开机动画前）连续按音量减键 3 次可请求安全模式：ksud 会跳过模块脚本，并给所有模块写入禁用标记；禁用会一直保持，重启后模块仍然禁用，需要到模块页移除可疑模块并手动重新启用其余模块。可在 设置 → 诊断与帮助 → 安全模式（救砖） 查看图文步骤与环境检测结果。注意：late-load（开机完成后才加载内核模块）场景下，音量键安全模式会被内核直接忽略。若仍无法开机，可用备份恢复或刷回原厂引导镜像；也可在开机早期连续按音量上键 3 次请求 fastbootd 救援，但它还要求设备支持动态分区、内核提供救援符号/处理函数且 ksud 救援分支可用，可先到 设置 → 诊断与帮助 → fastbootd 救援模式 查看检测结果。",
+    "en": "Early in boot (before the boot animation appears), press Volume Down 3 times repeatedly to request safe mode: ksud skips module scripts and writes disable flags for all modules; the disabled state persists across reboots until you remove the suspect module and manually re-enable the rest on the Modules page. See Settings → Diagnostics & help → Safe mode (unbrick) for illustrated steps and environment checks. In late-load mode (the kernel module is loaded after boot), the kernel ignores volume-key safe mode. If the device still cannot boot, restore a backup or reflash the stock boot image. You can also press Volume Up 3 times early in boot to request fastbootd rescue, but it requires dynamic partitions, kernel rescue symbols/handlers, and a matching ksud rescue path; check detection under Settings → Diagnostics & help → fastbootd rescue mode first."
    },
    "path": {
-    "zh": "模块页；设置 → 诊断与帮助 → fastbootd 救援模式",
-    "en": "Modules page; Settings → Diagnostics & help → fastbootd rescue mode"
+    "zh": "模块页；设置 → 诊断与帮助 → 安全模式（救砖）；设置 → 诊断与帮助 → fastbootd 救援模式",
+    "en": "Modules page; Settings → Diagnostics & help → Safe mode (unbrick); Settings → Diagnostics & help → fastbootd rescue mode"
    },
    "target": "page:module",
    "related": [
     "modules",
-    "backup"
+    "backup",
+    "safe_mode_rescue"
    ]
   },
   {

@@ -389,6 +389,19 @@ object SettingsSearchIndex {
             aliases = listOf("fastboot", "fastbootd", "救援", "救援模式", "音量键", "音量上键", "救砖", "rescue"),
             titleEn = "fastbootd rescue mode",
         ),
+        SettingsSearchEntry(
+            id = "safe_mode_rescue",
+            titleRes = R.string.safe_mode_rescue_title,
+            groupRes = R.string.settings_group_maintenance,
+            page = SettingsPage.MAINTENANCE,
+            anchor = SettingsSection.SAFE_MODE_RESCUE,
+            summaryRes = R.string.safe_mode_rescue_summary,
+            aliases = listOf(
+                "安全模式", "自动救砖", "救砖", "音量减键", "音量下键", "禁用模块",
+                "safe mode", "safe_mode", "unbrick", "volume down", "disable modules", "bootloop",
+            ),
+            titleEn = "Safe mode (unbrick)",
+        ),
         // ── 关于 ────────────────────────────────────────────────────────────────
         SettingsSearchEntry(
             id = "check_update",

@@ -321,6 +321,8 @@ data class SettingsScreenActions(
     val onOpenAppHelp: () -> Unit = {},
     /** 诊断与帮助页「fastbootd 救援说明」入口。 */
     val onOpenFastbootRescue: () -> Unit = {},
+    /** 诊断与帮助页「安全模式（救砖）」入口。 */
+    val onOpenSafeModeRescue: () -> Unit = {},
     /** 一级页「模块与扩展」分组的入口。 */
     val onOpenModuleSettings: () -> Unit = {},
     /** 一级页「Root 与安全」分组的入口。 */

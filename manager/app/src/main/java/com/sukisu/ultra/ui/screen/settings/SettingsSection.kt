@@ -68,6 +68,7 @@ object SettingsSection {
     const val GITHUB_PROXY = "github_proxy"
     const val HELP = "help"
     const val FASTBOOT_RESCUE = "fastboot_rescue"
+    const val SAFE_MODE_RESCUE = "safe_mode_rescue"
     const val BACKUP = "backup"
     const val SEND_LOG = "send_log"
     const val WEB_DEBUGGING = "web_debugging"
@@ -88,7 +89,7 @@ object SettingsSection {
         SU_COMPAT, KERNEL_UMOUNT, SELINUX_HIDE, AVC_SPOOF, MOUNT_HIDE, SULOG,
         ADB_ROOT, SHELL_SU_ADB_ONLY, SOFT_REBOOT,
         ZYGISK_NEXT, PACKAGE_RENAME, AUTO_JAILBREAK,
-        GITHUB_PROXY, HELP, FASTBOOT_RESCUE, BACKUP, SEND_LOG, WEB_DEBUGGING, UNINSTALL, ABOUT,
+        GITHUB_PROXY, HELP, FASTBOOT_RESCUE, SAFE_MODE_RESCUE, BACKUP, SEND_LOG, WEB_DEBUGGING, UNINSTALL, ABOUT,
         AUTO_DELETE_UPDATE_APK, CHECK_UPDATE, MODULE_CHECK_UPDATE,
     )
 
@@ -112,7 +113,7 @@ object SettingsSection {
         AVC_SPOOF, MOUNT_HIDE, SULOG, ADB_ROOT, SHELL_SU_ADB_ONLY, SOFT_REBOOT,
         ZYGISK_NEXT, PACKAGE_RENAME, AUTO_JAILBREAK,
         -> SettingsPage.ROOT_SECURITY
-        GITHUB_PROXY, HELP, FASTBOOT_RESCUE, SEND_LOG, WEB_DEBUGGING, UNINSTALL,
+        GITHUB_PROXY, HELP, FASTBOOT_RESCUE, SAFE_MODE_RESCUE, SEND_LOG, WEB_DEBUGGING, UNINSTALL,
         -> SettingsPage.MAINTENANCE
         else -> SettingsPage.APPEARANCE
     }
@@ -141,6 +142,7 @@ object SettingsSection {
         GITHUB_PROXY, SEND_LOG -> GITHUB_PROXY
         HELP -> HELP
         FASTBOOT_RESCUE -> FASTBOOT_RESCUE
+        SAFE_MODE_RESCUE -> SAFE_MODE_RESCUE
         UNINSTALL -> UNINSTALL
         else -> APPEARANCE
     }

@@ -127,6 +127,7 @@ import com.sukisu.ultra.ui.navigation3.rememberNavigator
 import com.sukisu.ultra.ui.screen.about.AboutScreen
 import com.sukisu.ultra.ui.screen.donate.DonateScreen
 import com.sukisu.ultra.ui.screen.fastbootrescue.FastbootRescueScreen
+import com.sukisu.ultra.ui.screen.safemoderescue.SafeModeRescueScreen
 import com.sukisu.ultra.ui.screen.install.InstallGuideScreen
 import com.sukisu.ultra.ai.AiTopBarMode
 import com.sukisu.ultra.ai.AiFloatingBarBackground
@@ -895,6 +896,9 @@ class MainActivity : ComponentActivity() {
                                 entry<Route.Maintenance>(swipeDismiss = swipeDismiss) { MaintenanceScreen(navigator) }
                                 entry<Route.FastbootRescue>(swipeDismiss = swipeDismiss) {
                                     FastbootRescueScreen(onBack = { navigator.pop() })
+                                }
+                                entry<Route.SafeModeRescue>(swipeDismiss = swipeDismiss) {
+                                    SafeModeRescueScreen(onBack = { navigator.pop() })
                                 }
                                 entry<Route.AppHelp>(swipeDismiss = swipeDismiss) { key ->
                                     CompositionLocalProvider(

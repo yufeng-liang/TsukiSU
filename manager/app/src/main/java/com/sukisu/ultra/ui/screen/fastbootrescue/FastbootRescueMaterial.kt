@@ -39,6 +39,7 @@ import com.sukisu.ultra.ui.component.material.ExpressiveScaffold
 import com.sukisu.ultra.ui.component.material.TonalCard
 import com.sukisu.ultra.ui.component.material.TopBarBackButton
 import com.sukisu.ultra.ui.component.material.expressiveTopAppBarColors
+import com.sukisu.ultra.ui.screen.rescue.rememberRescueIllustrationPalette
 import com.sukisu.ultra.ui.util.stableSafeDrawing
 
 /** fastbootd 救援说明页（Material 3 皮肤）。 */
@@ -122,32 +123,37 @@ internal fun FastbootRescueMaterial(onBack: () -> Unit) {
                                 },
                                 contentDescription = null,
                                 tint = if (allSupported) colorScheme.primary else colorScheme.error,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(26.dp),
                             )
                             Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = stringResource(
-                                    if (allSupported) {
-                                        R.string.fastboot_rescue_env_supported
-                                    } else {
-                                        R.string.fastboot_rescue_env_unsupported
-                                    },
-                                ),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = colorScheme.onSurface,
-                            )
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (allSupported) {
+                                            R.string.fastboot_rescue_env_supported
+                                        } else {
+                                            R.string.fastboot_rescue_env_unsupported
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (allSupported) {
+                                            R.string.fastboot_rescue_env_supported_hint
+                                        } else {
+                                            R.string.fastboot_rescue_env_unsupported_hint
+                                        },
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
-                        Text(
-                            text = stringResource(
-                                if (allSupported) {
-                                    R.string.fastboot_rescue_env_supported_hint
-                                } else {
-                                    R.string.fastboot_rescue_env_unsupported_hint
-                                },
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colorScheme.onSurfaceVariant,
-                        )
                         RescueCheckRow(
                             label = stringResource(R.string.fastboot_rescue_check_dynamic_partitions),
                             ok = support.dynamicPartitions,
@@ -213,12 +219,20 @@ internal fun FastbootRescueMaterial(onBack: () -> Unit) {
                     .padding(horizontal = 16.dp)
                     .padding(bottom = 13.dp),
                             ) {
-                Text(
-                    text = stringResource(R.string.fastboot_rescue_use_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colorScheme.onSurface,
+                Column(
                     modifier = Modifier.padding(20.dp),
-                )
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    stringResource(R.string.fastboot_rescue_use_body)
+                        .split("\n\n")
+                        .forEach { paragraph ->
+                            Text(
+                                text = paragraph,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = colorScheme.onSurface,
+                            )
+                        }
+                }
             }
 
             RescueSectionTitle(stringResource(R.string.fastboot_rescue_section_notes_title))
@@ -249,7 +263,7 @@ internal fun FastbootRescueMaterial(onBack: () -> Unit) {
                             Text(
                                 text = note,
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = colorScheme.onSurfaceVariant,
+                                color = colorScheme.onSurface,
                             )
                         }
                     }

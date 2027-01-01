@@ -45,6 +45,7 @@ fun resolveHelpRoute(name: String): Route? = when (name) {
     "RootSecurity" -> Route.RootSecurity
     "Maintenance" -> Route.Maintenance
     "FastbootRescue" -> Route.FastbootRescue
+    "SafeModeRescue" -> Route.SafeModeRescue
     "AppHelp" -> Route.AppHelp()
     "SettingsSearch" -> Route.SettingsSearch
     else -> null

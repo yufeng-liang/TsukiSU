@@ -18,10 +18,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Sos
+import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.filled.DeveloperMode
-import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.HelpOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material3.Icon
@@ -144,7 +145,7 @@ internal fun MaintenanceMaterial(
                             },
                             leadingContent = {
                                 IconTile(
-                                    Icons.Filled.Download,
+                                    Icons.Filled.Speed,
                                     stringResource(R.string.settings_proxy_title),
                                 )
                             },
@@ -177,6 +178,39 @@ internal fun MaintenanceMaterial(
                             supportingContent = { Text(stringResource(R.string.app_help_summary)) },
                             leadingContent = {
                                 IconTile(Icons.Filled.HelpOutline, stringResource(R.string.app_help_title))
+                            },
+                            trailingContent = {
+                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)
+                            },
+                        )
+                    }
+                },
+            )
+
+            // 安全模式（救砖）
+            SegmentedColumn(
+                modifier = CardPadding,
+                content = listOf {
+                    AnchorHighlight(
+                        anchor = SettingsSection.SAFE_MODE_RESCUE,
+                        highlightAnchor = highlightAnchor,
+                        onHighlightConsumed = onHighlightConsumed,
+                    ) { highlighted ->
+                        SegmentedListItem(
+                            onClick = actions.onOpenSafeModeRescue,
+                            colors = rowColors(highlighted),
+                            headlineContent = {
+                                Text(
+                                    text = stringResource(R.string.safe_mode_rescue_title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                )
+                            },
+                            supportingContent = { Text(stringResource(R.string.safe_mode_rescue_summary)) },
+                            leadingContent = {
+                                IconTile(
+                                    Icons.Rounded.VerifiedUser,
+                                    stringResource(R.string.safe_mode_rescue_title),
+                                )
                             },
                             trailingContent = {
                                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null)

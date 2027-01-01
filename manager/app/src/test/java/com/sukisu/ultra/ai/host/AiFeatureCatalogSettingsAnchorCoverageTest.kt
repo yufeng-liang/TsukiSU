@@ -38,6 +38,7 @@ class AiFeatureCatalogSettingsAnchorCoverageTest {
         // —— 由独立路由条目覆盖，不需要分节锚点 ——
         "help" to "由 app_help 条目 Push(AppHelp) 覆盖",
         "fastboot_rescue" to "由 fastboot_rescue 条目 Push(FastbootRescue) 覆盖",
+        "safe_mode_rescue" to "由 safe_mode_rescue 条目 Push(SafeModeRescue) 覆盖",
         "profile_templates" to "由 settings_profile_templates 条目 Push(AppProfileTemplate) 覆盖",
         "extensions" to "由 settings_extensions 条目 Push(Extensions) 覆盖",
         "tools" to "由 settings_tools 条目 Push(Tool) 覆盖",

@@ -329,7 +329,7 @@
     <string name="settings_proxy_info_title">ダウンロード高速化について</string>
     <string name="settings_proxy_summary">自動モードは直接接続と各プロキシをまとめて速度測定し、最速の経路を使います。システムプロキシや VPN が有効なときは直接接続を優先します。ここでの測定は参考値で、自動モードはダウンロード時に再測定します。</string>
     <string name="settings_proxy_intro">この高速化は、このアプリ内で GitHub からモジュールや更新をダウンロードするときだけに影響します。システムプロキシは変更せず、他のアプリにも影響しません。README やリリースノートなどのメタデータ取得はこのスイッチの対象外で、直接接続に失敗するとミラーを使う場合があります。</string>
-    <string name="settings_proxy_entry_summary">直接接続とすべてのプロキシを速度測定し、GitHub のダウンロードを最速の経路で行います。</string>
+    <string name="settings_proxy_entry_summary">速度を測定して、GitHub のダウンロードが最速の経路を使うようにします。</string>
     <string name="settings_proxy_mode_official">公式直接接続</string>
     <string name="settings_proxy_mode_auto">自動（最速）</string>
     <string name="settings_proxy_mode_pinned">プロキシを指定</string>
@@ -738,7 +738,7 @@
     <string name="profile_none">なし</string>
     <string name="profile_umount_modules_custom_hint">変更するには、アプリプロファイルを「カスタム」に設定してください。</string>
     <string name="settings_group_maintenance">診断とヘルプ</string>
-    <string name="settings_group_maintenance_summary">GitHub 高速化、アプリのヘルプ、ログ、WebView デバッグ、アンインストール</string>
+    <string name="settings_group_maintenance_summary">GitHub 高速化、アプリのヘルプ、セーフモード/レスキューモード、ログ、WebView デバッグ、アンインストール</string>
     <string name="update_progress_downloading_manager">マネージャーの更新をダウンロード中（%1$d）</string>
     <string name="update_progress_downloading_manager_unknown">マネージャーの更新をダウンロード中</string>
     <string name="update_progress_paused">更新のダウンロードを一時停止しました（%1$d）</string>

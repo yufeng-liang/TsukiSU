@@ -78,6 +78,7 @@ fun rememberSettingsScreenActions(navigator: Navigator): SettingsScreenActions {
         onOpenProxySettings = { navigator.push(Route.ProxySettings) },
         onOpenAppHelp = { navigator.push(Route.AppHelp()) },
         onOpenFastbootRescue = { navigator.push(Route.FastbootRescue) },
+        onOpenSafeModeRescue = { navigator.push(Route.SafeModeRescue) },
         onOpenModuleSettings = { navigator.push(Route.ModuleSettings) },
         onOpenRootSecurity = { navigator.push(Route.RootSecurity) },
         onOpenMaintenance = { navigator.push(Route.Maintenance) },

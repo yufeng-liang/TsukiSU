@@ -1916,12 +1916,12 @@
 
     <!-- Configurações: grupo de diagnóstico/ajuda -->
     <string name="settings_group_maintenance">Diagnóstico e ajuda</string>
-    <string name="settings_group_maintenance_summary">Aceleração do GitHub, ajuda do app, logs, depuração do WebView e desinstalação</string>
+    <string name="settings_group_maintenance_summary">Aceleração do GitHub, ajuda do app, modos seguro/resgate, logs, depuração do WebView e desinstalação</string>
     <string name="settings_proxy_title">Aceleração de download do GitHub</string>
     <string name="settings_proxy_info_title">Sobre a aceleração de download</string>
     <string name="settings_proxy_summary">O modo automático mede a velocidade da conexão direta e de todos os proxies e usa o mais rápido. Com proxy do sistema ou VPN ativo, a conexão direta é preferida. A medição aqui é apenas uma referência; o modo automático mede novamente ao baixar.</string>
     <string name="settings_proxy_intro">Esta aceleração afeta apenas as solicitações de download de módulos/atualizações do GitHub dentro deste app. Ela não altera o proxy do sistema nem afeta outros apps; envios de módulos e login de conta usam seus próprios endpoints e não são acelerados aqui. Solicitações de metadados, como README e notas de versão, não são controladas por esta opção e ainda podem usar espelhos quando a conexão direta falha.</string>
-    <string name="settings_proxy_entry_summary">Mede a velocidade da conexão direta e de todos os proxies e usa o mais rápido para downloads do GitHub.</string>
+    <string name="settings_proxy_entry_summary">Testa a velocidade para que os downloads do GitHub usem a rota mais rápida.</string>
     <string name="settings_proxy_mode_official">Direta oficial</string>
     <string name="settings_proxy_mode_auto">Automático (mais rápido)</string>
     <string name="settings_proxy_mode_pinned">Proxy fixo</string>

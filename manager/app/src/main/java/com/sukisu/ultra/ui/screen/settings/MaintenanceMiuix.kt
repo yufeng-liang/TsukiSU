@@ -119,6 +119,17 @@ internal fun MaintenanceMiuix(
             },
         )
         miuixSettingsGroup(
+            SettingsSection.SAFE_MODE_RESCUE to {
+                val title = stringResource(R.string.safe_mode_rescue_title)
+                ArrowPreference(
+                    title = title,
+                    summary = stringResource(R.string.safe_mode_rescue_summary),
+                    startAction = { MiuixSettingsRowIcon(rememberSymbolPainter(MiuixIcons.Symbol.SecurityCheckFill), title) },
+                    onClick = actions.onOpenSafeModeRescue,
+                )
+            },
+        )
+        miuixSettingsGroup(
             SettingsSection.FASTBOOT_RESCUE to {
                 val title = stringResource(R.string.fastboot_rescue_title)
                 ArrowPreference(

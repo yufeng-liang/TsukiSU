@@ -346,7 +346,7 @@
     <string name="settings_proxy_info_title">다운로드 가속 정보</string>
     <string name="settings_proxy_summary">자동 모드는 직접 연결과 각 프록시를 함께 속도 측정해 가장 빠른 경로를 사용합니다. 시스템 프록시나 VPN이 켜져 있으면 직접 연결을 우선합니다. 여기 측정값은 참고용이며 자동 모드는 다운로드할 때 다시 측정합니다.</string>
     <string name="settings_proxy_intro">이 가속은 이 앱 안에서 GitHub로부터 모듈/업데이트를 다운로드할 때만 적용됩니다. 시스템 프록시를 바꾸지 않으며 다른 앱에도 영향을 주지 않습니다. README, 릴리스 노트 같은 메타데이터 요청은 이 스위치의 적용을 받지 않으며 직접 연결이 실패하면 미러를 사용할 수 있습니다.</string>
-    <string name="settings_proxy_entry_summary">직접 연결과 모든 프록시를 속도 측정해 GitHub 다운로드에 가장 빠른 경로를 사용합니다.</string>
+    <string name="settings_proxy_entry_summary">속도를 측정해 GitHub 다운로드가 가장 빠른 경로를 사용하도록 합니다.</string>
     <string name="settings_proxy_mode_official">공식 직접 연결</string>
     <string name="settings_proxy_mode_auto">자동(가장 빠름)</string>
     <string name="settings_proxy_mode_pinned">프록시 지정</string>
@@ -583,7 +583,7 @@
     <string name="profile_none">없음</string>
     <string name="profile_umount_modules_custom_hint">변경하려면 앱 프로필을 「사용자 지정」으로 설정하세요.</string>
     <string name="settings_group_maintenance">진단 및 도움말</string>
-    <string name="settings_group_maintenance_summary">GitHub 가속, 앱 도움말, 로그, WebView 디버깅 및 제거</string>
+    <string name="settings_group_maintenance_summary">GitHub 가속, 앱 도움말, 안전/복구 모드, 로그, WebView 디버깅 및 제거</string>
     <string name="settings_zygisk_next">Zygisk Next</string>
     <string name="settings_zygisk_next_summary">권장 Zygisk 제공자 모듈: 다운로드 후 설치하고 재부팅하면 활성화됩니다</string>
     <string name="zygisk_next_action_download">다운로드</string>
