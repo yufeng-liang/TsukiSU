@@ -201,6 +201,9 @@ internal val AiComposerEstimatedHeight = 120.dp
 /** 输入框上方待发附件区最大高度：附件多或小窗时内部滚动，避免把快捷条/输入框顶出可视区。 */
 internal val AiPendingAttachmentsMaxHeight = 200.dp
 
+/** 聊天输入栏单行高度基准：输入框胶囊、加号圆环与发送按钮圆圈共用同一高度，视觉上下对齐。 */
+internal val AiComposerFieldHeight = 44.dp
+
 /**
  * 预判 AI 输入框正文在“单行形态”的可用宽度下能否放进一行。
  *

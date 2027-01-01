@@ -131,6 +131,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
@@ -285,9 +286,46 @@ fun AiChatMiuix(
 ) {
     // 冷启动直接落在会话末尾：先组合顶部再 scrollToItem 会先渲染一屏旧消息，
     // 长会话进入时既闪一下又白做一次布局。这里按首帧的 item 结构算好末项下标。
-    val timeline = remember(state.messages, state.contextSummary) {
-        buildAiChatTimeline(state.messages, state.contextSummary)
+    val timeline = remember(state.messages, state.contextSummary, state.contextSummaryTurns) {
+        buildAiChatTimeline(state.messages, state.contextSummary, state.contextSummaryTurns)
     }
+    // 当前模型上下文窗口提前算在页面顶层：圆环、加号上下文页、自动压缩设置与 composer 都要用。
+    val activeModel = remember(state.config) { AiSettings.activeModel(state.config) }
+    val contextProvider = remember(state.config) { AiSettings.activeProvider(state.config) }
+    val providerId = contextProvider?.id.orEmpty()
+    val modelsDevProviderKey = contextProvider?.modelsDevProviderKey.orEmpty()
+    var contextWindow by remember(activeModel?.id, providerId, modelsDevProviderKey) {
+        mutableIntStateOf(activeModel?.contextWindow?.takeIf { it > 0 } ?: 0)
+    }
+    LaunchedEffect(activeModel?.id, providerId, modelsDevProviderKey) {
+        if (contextWindow <= 0 && activeModel != null) {
+            contextWindow = ModelCatalog.enrich(
+                listOf(activeModel),
+                providerId,
+                modelsDevProviderKey,
+            )
+                .firstOrNull()?.contextWindow ?: 0
+        }
+    }
+    LaunchedEffect(contextWindow) {
+        actions.onUpdateContextWindow(contextWindow)
+    }
+    val contextCompressionSettings = remember(state.config) { state.config.contextCompressionSettings() }
+    val totalTurns = remember(state.messages, state.contextSummaryTurns) {
+        countPersistedTurns(state.messages)
+    }
+    val contextSheetState = AiContextSheetState(
+        usage = state.contextUsage,
+        contextWindow = contextWindow,
+        totalTurns = totalTurns,
+        summary = state.contextSummary,
+        summaryTurns = state.contextSummaryTurns,
+        autoCompressEnabled = contextCompressionSettings.enabled,
+        autoCompressThreshold = contextCompressionSettings.threshold,
+        isCompressing = state.isCompressing,
+        isSending = state.isSending,
+        historyEnabled = state.config.keepHistory,
+    )
     val initialItemIndex = remember(
         state.activeSessionId,
         state.config.isConfigured,
@@ -313,6 +351,8 @@ fun AiChatMiuix(
     var wasSending by remember(state.activeSessionId) { mutableStateOf(false) }
     var showPlusSheet by remember { mutableStateOf(false) }
     var plusPage by remember { mutableStateOf(AiPlusSheetPage.MAIN) }
+    var showCompressDialog by remember { mutableStateOf(false) }
+    var showEditSummaryDialog by remember { mutableStateOf(false) }
     val enabledMcpIds = state.mcpServers.map { it.id }.toSet()
     val selectedMcpIds = effectiveSessionMcpIds(state.sessionMcpServerIds, enabledMcpIds)
     LaunchedEffect(state.isSending) {
@@ -365,6 +405,20 @@ fun AiChatMiuix(
             closeSessions()
         },
     )
+    val clearContextSummaryDialog = rememberAiConfirmDialog(
+        AiUiMode.Miuix,
+        onConfirm = { actions.onClearContextSummary() },
+    )
+    val clearContextTitle = stringResource(R.string.ai_context_clear_title)
+    val clearContextMessage = stringResource(R.string.ai_context_clear_message)
+    val clearContextConfirm = stringResource(R.string.ai_context_clear_confirm)
+    val clearContextSummary = {
+        clearContextSummaryDialog.showConfirm(
+            title = clearContextTitle,
+            content = clearContextMessage,
+            confirm = clearContextConfirm,
+        )
+    }
     // 「发送后滚动」两种模式共用一套滚动状态机（AiChatScrollAnchor.kt），Material 与 miuix 都只接这一份。
     // 切模式时重建实例：置顶留下的状态不会漏进「跟随回复」。
     val scrollAnchor = remember(state.config.chatScrollMode) {
@@ -503,25 +557,6 @@ fun AiChatMiuix(
                         ?.id
                 }
             }
-            // 这两个查询本身是内存计算，但流式期间整页每 50ms 重组一次，
-            // 每次都会重新 buildList / firstOrNull；按配置缓存住，配置不变就不重算。
-            val activeModel = remember(state.config) { AiSettings.activeModel(state.config) }
-            val contextProvider = remember(state.config) { AiSettings.activeProvider(state.config) }
-            val providerId = contextProvider?.id.orEmpty()
-            val modelsDevProviderKey = contextProvider?.modelsDevProviderKey.orEmpty()
-            var contextWindow by remember(activeModel?.id, providerId, modelsDevProviderKey) {
-                mutableIntStateOf(activeModel?.contextWindow?.takeIf { it > 0 } ?: 0)
-            }
-            LaunchedEffect(activeModel?.id, providerId, modelsDevProviderKey) {
-                if (contextWindow <= 0 && activeModel != null) {
-                    contextWindow = ModelCatalog.enrich(
-                        listOf(activeModel),
-                        providerId,
-                        modelsDevProviderKey,
-                    )
-                        .firstOrNull()?.contextWindow ?: 0
-                }
-            }
             // 发送后继续跟随到底：以前这里会把本轮提问强行顶到屏幕上方并关掉跟随，
             // 导致回复越长越看不见、右下角「回到底部」常驻。现在只在用户自己拖动时暂停跟随。
 
@@ -616,7 +651,18 @@ fun AiChatMiuix(
                             }
                         }
                         is AiTimelineEntry.Summary -> {
-                            AiContextSummaryCardMiuix(entry.text)
+                            AiContextSummaryCardMiuix(
+                                text = entry.text,
+                                coveredTurns = entry.coveredTurns,
+                                totalTurns = totalTurns,
+                                canRecompress = state.config.keepHistory &&
+                                    totalTurns > entry.coveredTurns &&
+                                    !state.isSending && !state.isCompressing,
+                                canMutate = !state.isSending && !state.isCompressing,
+                                onEdit = { showEditSummaryDialog = true },
+                                onRecompress = { showCompressDialog = true },
+                                onClear = clearContextSummary,
+                            )
                         }
                         is AiTimelineEntry.Turn -> {
                             val turn = rememberAiTurnView(entry.messages)
@@ -747,6 +793,9 @@ fun AiChatMiuix(
                     AiComposerMiuix(
                         value = state.input,
                         isSending = state.isSending,
+                        isCompressing = state.isCompressing,
+                        contextUsage = state.contextUsage,
+                        contextWindow = contextWindow,
                         error = state.error,
                         pendingImages = state.pendingImages,
                         queuedMessages = state.queuedMessages,
@@ -1134,6 +1183,25 @@ fun AiChatMiuix(
                 onAddMcp = actions.onAddMcpServer,
                 imageInputSupport = imageInputSupport,
                 imageInputChecking = imageInputChecking,
+                modelSelected = activeModel != null,
+                contextState = contextSheetState,
+                onRequestCompress = {
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                    showCompressDialog = true
+                },
+                onCancelCompress = actions.onStop,
+                onSetAutoCompress = actions.onSetAutoCompress,
+                onEditSummary = {
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                    showEditSummaryDialog = true
+                },
+                onClearSummary = {
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                    clearContextSummary()
+                },
                 onDismiss = {
                     showPlusSheet = false
                     plusPage = AiPlusSheetPage.MAIN
@@ -1142,6 +1210,26 @@ fun AiChatMiuix(
         }
         }
     }
+
+    // 两个弹窗常驻组合树，用 visible 驱动 show，关闭时才能播完 MIUIX 玻璃弹窗退场动画。
+    AiContextCompressDialogMiuix(
+        visible = showCompressDialog,
+        state = contextSheetState,
+        onDismiss = { showCompressDialog = false },
+        onConfirm = { additionalPrompt, keepRecentTurns ->
+            showCompressDialog = false
+            actions.onCompressContext(additionalPrompt, keepRecentTurns)
+        },
+    )
+    AiContextEditSummaryDialogMiuix(
+        visible = showEditSummaryDialog,
+        initialText = state.contextSummary,
+        onDismiss = { showEditSummaryDialog = false },
+        onSave = { text ->
+            showEditSummaryDialog = false
+            actions.onUpdateContextSummary(text)
+        },
+    )
 
     run {
         // 会话少的时候 sheet 也别缩成薄薄一条：内容列最低给到半屏
@@ -2398,6 +2486,9 @@ private fun AiComposerMiuix(
     onOpenSettings: (AiSettingsTarget) -> Unit,
     value: String,
     isSending: Boolean,
+    isCompressing: Boolean = false,
+    contextUsage: AiContextUsage? = null,
+    contextWindow: Int = 0,
     error: String?,
     pendingImages: List<AiImage>,
     pendingFiles: List<AiFileAttachment>,
@@ -2432,7 +2523,7 @@ private fun AiComposerMiuix(
     val focusManager = LocalFocusManager.current
     // 生成中：停止键始终保留，不会被发送键顶替；输入框有内容时，停止（红）与发送（入队）并列。
     val hasInput = value.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()
-    val showStop = isSending
+    val showStop = isSending || isCompressing
     val showSend = !isSending || hasInput
     Column(
         modifier = Modifier
@@ -2470,6 +2561,30 @@ private fun AiComposerMiuix(
                 onEdit = onEditQueued,
                 onDelete = onDeleteQueued,
             )
+        }
+        if (isCompressing) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    size = 14.dp,
+                    colors = ProgressIndicatorDefaults.progressIndicatorColors(
+                        foregroundColor = colorScheme.onSurfaceVariantSummary,
+                        backgroundColor = Color.Transparent,
+                    ),
+                    strokeWidth = 2.dp,
+                )
+                Text(
+                    text = stringResource(R.string.ai_context_compressing),
+                    style = MiuixTheme.textStyles.footnote1,
+                    color = colorScheme.onSurfaceVariantSummary,
+                )
+            }
         }
         if (pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()) {
             Column(
@@ -2526,19 +2641,62 @@ private fun AiComposerMiuix(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 IconButton(onClick = onPlusClick) {
-                    val addAttachmentDescription = stringResource(R.string.ai_add_attachment)
-                    Text(
-                        text = "+",
-                        style = MiuixTheme.textStyles.title1,
-                        color = colorScheme.primary,
-                        modifier = Modifier.semantics {
-                            contentDescription = addAttachmentDescription
-                        },
+                    val plusPercent = if (contextUsage != null && contextWindow > 0) {
+                        aiContextPercent(contextUsage.totalTokens, contextWindow)
+                    } else {
+                        null
+                    }
+                    val plusRingColor = aiContextLevelColorMiuix(
+                        level = aiContextLevel(plusPercent),
+                        primary = colorScheme.primary,
+                        error = colorScheme.error,
+                        track = colorScheme.onSurfaceVariantSummary,
                     )
+                    val plusFraction = if (plusPercent != null) {
+                        (contextUsage!!.totalTokens.toFloat() / contextWindow).coerceIn(0f, 1f)
+                    } else {
+                        0f
+                    }
+                    val addAttachmentDescription = stringResource(R.string.ai_add_attachment)
+                    val plusDescription = if (plusPercent != null) {
+                        stringResource(R.string.ai_context_plus_desc, plusPercent)
+                    } else {
+                        addAttachmentDescription
+                    }
+                    Box(
+                        modifier = Modifier
+                            // 圆环直径与输入框胶囊高度保持一致（44dp）。
+                            .size(AiComposerFieldHeight)
+                            .clearAndSetSemantics { contentDescription = plusDescription },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AiContextRing(
+                            fraction = plusFraction,
+                            color = if (plusPercent == null) {
+                                colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
+                            } else {
+                                plusRingColor
+                            },
+                            trackColor = colorScheme.onSurface.copy(alpha = 0.10f),
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                        Icon(
+                            // Miuix 符号图标是可变字重：wght 轴在默认字重基础上 +20%，笔画略微加粗。
+                            painter = rememberSymbolPainter(
+                                MiuixIcons.Symbol.Add,
+                                weight = MiuixIcons.Symbol.Add.defaultWeight * 1.2f,
+                            ),
+                            contentDescription = null,
+                            tint = colorScheme.primary,
+                            modifier = Modifier.size(28.dp),
+                        )
+                    }
                 }
                 Box(
                     modifier = Modifier
                         .weight(1f)
+                        .heightIn(min = AiComposerFieldHeight)
                         .squircleSurface(
                             color = lerp(
                                 colorScheme.surfaceContainerHigh,
@@ -2556,6 +2714,7 @@ private fun AiComposerMiuix(
                             },
                             cornerRadius = 22.dp,
                         ),
+                    contentAlignment = Alignment.CenterStart,
                 ) {
                     BoxWithConstraints(
                         modifier = Modifier.fillMaxWidth().padding(end = 6.dp),
@@ -2664,7 +2823,12 @@ private fun AiComposerMiuix(
                         Icon(
                             imageVector = Icons.AutoMirrored.Rounded.Send,
                             contentDescription = stringResource(R.string.ai_send),
-                            tint = colorScheme.primary,
+                            // 明确绘制禁用色：Miuix IconButton 不会自动给自定义 tint 变灰。
+                            tint = if (hasInput) {
+                                colorScheme.primary
+                            } else {
+                                colorScheme.onSurfaceVariantSummary.copy(alpha = 0.38f)
+                            },
                         )
                     }
                 }
@@ -2973,7 +3137,16 @@ internal fun AiRiskDialogMiuix(
 
 /** 会话顶部的早期对话摘要卡片：默认折叠 4 行，点击展开/收起；摘要只读，不进入消息列表。 */
 @Composable
-private fun AiContextSummaryCardMiuix(text: String) {
+private fun AiContextSummaryCardMiuix(
+    text: String,
+    coveredTurns: Int,
+    totalTurns: Int,
+    canRecompress: Boolean,
+    canMutate: Boolean,
+    onEdit: () -> Unit,
+    onRecompress: () -> Unit,
+    onClear: () -> Unit,
+) {
     var expanded by remember(text) { mutableStateOf(false) }
     // 复用项目统一卡片封装：自带玻璃描边、动态背景适配与 MIUIX 官方按压反馈；
     // 列表本身已有左右 16dp 内容边距，这里不再叠加外层 padding。
@@ -3011,6 +3184,18 @@ private fun AiContextSummaryCardMiuix(text: String) {
             )
         }
         Text(
+            text = stringResource(
+                R.string.ai_context_checkpoint_meta,
+                coveredTurns,
+                totalTurns,
+                text.length,
+                formatCompactTokens(estimateTextTokens(text)),
+            ),
+            modifier = Modifier.padding(top = 2.dp),
+            style = MiuixTheme.textStyles.footnote2,
+            color = colorScheme.onSurfaceVariantSummary,
+        )
+        Text(
             text = text,
             modifier = Modifier.padding(top = 4.dp),
             style = MiuixTheme.textStyles.footnote1,
@@ -3018,5 +3203,33 @@ private fun AiContextSummaryCardMiuix(text: String) {
             maxLines = if (expanded) Int.MAX_VALUE else 4,
             overflow = TextOverflow.Ellipsis,
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            TextButton(
+                text = stringResource(R.string.ai_context_summary_edit),
+                onClick = onEdit,
+                enabled = canMutate,
+                modifier = Modifier.weight(1f),
+                insideMargin = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+            )
+            TextButton(
+                text = stringResource(R.string.ai_context_summary_recompress),
+                onClick = onRecompress,
+                enabled = canRecompress,
+                modifier = Modifier.weight(1f),
+                insideMargin = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                colors = ButtonDefaults.textButtonColorsPrimary(),
+            )
+            TextButton(
+                text = stringResource(R.string.ai_context_summary_clear),
+                onClick = onClear,
+                enabled = canMutate,
+                modifier = Modifier.weight(1f),
+                insideMargin = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                colors = com.sukisu.ultra.ui.component.miuix.destructiveTextButtonColorsMiuix(),
+            )
+        }
     }
 }

@@ -207,6 +207,10 @@ internal fun AiChatMessage.isPersistedTurn(): Boolean {
  * 映射成 [AiTurn] + 附件组（与 persistHistory 落盘口径一致）。抽成纯函数便于
  * 单测直接验证保存-重载闭环；消息顺序、条数上限与附件快照按序号对齐的规则保持不变。
  */
+/** 当前消息列表按落盘口径一共有多少「轮次」，用于上下文检查点的「已覆盖 / 总共」展示。 */
+internal fun countPersistedTurns(messages: List<AiChatMessage>): Int =
+    messages.count { it.isPersistedTurn() }.coerceAtMost(AiSessionStore.MAX_TURNS_PER_SESSION)
+
 internal fun buildPersistedHistory(
     messages: List<AiChatMessage>,
 ): List<Pair<AiTurn, AiAttachmentGroup>> =
@@ -305,6 +309,14 @@ data class AiChatUiState(
      * 只用于在时间线顶部画摘要卡片，真正生效的校验在 buildInitialMessages 里按会话重新做。
      */
     val contextSummary: String = "",
+    /** 摘要覆盖了会话前多少条轮次；用于检查点卡片与上下文页展示覆盖范围。 */
+    val contextSummaryTurns: Int = 0,
+    /** 最近一条回复对应的上下文占用快照（输入 + 输出 token）；为空表示暂无数据或刚压缩完。 */
+    val contextUsage: AiContextUsage? = null,
+    /** 当前模型上下文窗口大小（token）；0 表示未知（未上报）。 */
+    val contextWindow: Int = 0,
+    /** 正在执行上下文压缩任务（手动或自动）；期间发送入队、停止按钮可取消。 */
+    val isCompressing: Boolean = false,
     val input: String = "",
     val isSending: Boolean = false,
     /**
@@ -565,6 +577,12 @@ class AiChatViewModel : ViewModel() {
     }
 
     private var chatJob: Job? = null
+    private var compressionJob: Job? = null
+    private var compressionToken = 0
+    /** 最近一次历史落盘任务：手动压缩前先等它结束，避免读到上一轮回复落盘前的旧会话。 */
+    private var lastPersistJob: Job? = null
+    /** 最近一次摘要编辑/清除的落盘任务：压缩前先等它结束，避免覆盖刚改好的摘要或把它读成旧值。 */
+    private var contextMetaJob: Job? = null
     private val draftStore by lazy { AiDraftStoreHolder.get(aiContext.filesDir) }
     private var draftPersistJob: Job? = null
     /** 每次启动/停止生成递增；旧协程的 finally 不得覆盖新任务的状态。 */
@@ -690,6 +708,8 @@ class AiChatViewModel : ViewModel() {
         viewModelScope.launch(Dispatchers.IO) {
             val session = AiSessionStore.ensureActive()
             val restored = restoredMessages(session.turns, AiSessionStore.loadAttachmentGroups(session.id))
+            val summary = AiContextCompression.effectiveSummary(session)
+            val restoredUsage = contextUsageForLoadedSession(restored, summary.coveredTurns)
             val sessions = AiSessionStore.visible(session.id)
             val draft = draftStore.load(session.id)
             _uiState.update { state ->
@@ -708,7 +728,8 @@ class AiChatViewModel : ViewModel() {
                             activeSessionId = session.id,
                             sessionMcpServerIds = session.mcpServerIds,
                             flashCleanedIds = cleanedIdsOf(session.turns),
-                            contextSummary = AiContextCompression.effectiveSummary(session).text,
+                            contextSummary = summary.text,
+                            contextSummaryTurns = summary.coveredTurns,
                             isRestoring = false,
                         )
                     } else {
@@ -720,7 +741,9 @@ class AiChatViewModel : ViewModel() {
                             sessionTitle = session.title,
                             sessionMcpServerIds = session.mcpServerIds,
                             flashCleanedIds = cleanedIdsOf(session.turns),
-                            contextSummary = AiContextCompression.effectiveSummary(session).text,
+                            contextSummary = summary.text,
+                            contextSummaryTurns = summary.coveredTurns,
+                            contextUsage = restoredUsage,
                             input = fields.text,
                             pendingImages = fields.images,
                             pendingFiles = fields.files,
@@ -824,6 +847,15 @@ class AiChatViewModel : ViewModel() {
         )
     }
 
+    /**
+     * 载入会话时恢复上下文占用：如果最近一条助手回复已经落在摘要覆盖范围内，
+     * 说明它是压缩前的旧回复，下一次请求不再发送同样的上下文，圆环按设计显示为灰色空环。
+     */
+    private fun contextUsageForLoadedSession(
+        messages: List<AiChatMessage>,
+        coveredTurns: Int,
+    ): AiContextUsage? = contextUsageAfterCovered(messages, coveredTurns)
+
     /** 新建会话：当前已经是空白会话时不重复创建，避免一直点一直多出空白会话。 */
     fun newSession() {
         if (_uiState.value.messages.isEmpty()) return
@@ -871,6 +903,8 @@ class AiChatViewModel : ViewModel() {
                 activeSessionId = created.id,
                 sessions = AiSessionStore.visible(created.id),
                 contextSummary = "",
+                contextSummaryTurns = 0,
+                contextUsage = null,
                 // 队列只属于当前会话，新建会话必须清空，避免串消息。
                 queuedMessages = emptyList(),
                 queuePaused = false,
@@ -948,13 +982,18 @@ class AiChatViewModel : ViewModel() {
             val groups = AiSessionStore.loadAttachmentGroups(id)
             val draft = draftStore.load(id)
             val fields = draftFields(draft)
+            val restored = restoredMessages(target.turns, groups)
+            val summary = AiContextCompression.effectiveSummary(target)
+            val restoredUsage = contextUsageForLoadedSession(restored, summary.coveredTurns)
             _uiState.update {
                 it.copy(
-                    messages = restoredMessages(target.turns, groups),
+                    messages = restored,
                     sessionTitle = target.title,
                     activeSessionId = id,
                     sessions = AiSessionStore.visible(id),
-                    contextSummary = AiContextCompression.effectiveSummary(target).text,
+                    contextSummary = summary.text,
+                    contextSummaryTurns = summary.coveredTurns,
+                    contextUsage = restoredUsage,
                     queuedMessages = emptyList(),
                     queuePaused = false,
                     sessionMcpServerIds = target.mcpServerIds,
@@ -1020,13 +1059,18 @@ class AiChatViewModel : ViewModel() {
             val groups = AiSessionStore.loadAttachmentGroups(fallback.id)
             val draft = draftStore.load(fallback.id)
             val fields = draftFields(draft)
+            val restored = restoredMessages(fallback.turns, groups)
+            val summary = AiContextCompression.effectiveSummary(fallback)
+            val restoredUsage = contextUsageForLoadedSession(restored, summary.coveredTurns)
             _uiState.update {
                 it.copy(
-                    messages = restoredMessages(fallback.turns, groups),
+                    messages = restored,
                     sessionTitle = fallback.title,
                     activeSessionId = fallback.id,
                     sessions = AiSessionStore.visible(fallback.id),
-                    contextSummary = AiContextCompression.effectiveSummary(fallback).text,
+                    contextSummary = summary.text,
+                    contextSummaryTurns = summary.coveredTurns,
+                    contextUsage = restoredUsage,
                     queuedMessages = emptyList(),
                     queuePaused = false,
                     sessionMcpServerIds = fallback.mcpServerIds,
@@ -1207,6 +1251,8 @@ class AiChatViewModel : ViewModel() {
             val (basic, draft) = loaded
             val (session, restored, sessions) = basic
             val fields = draftFields(draft)
+            val summary = if (config.keepHistory) AiContextCompression.effectiveSummary(session) else AiContextCompression.EffectiveSummary()
+            val restoredUsage = if (config.keepHistory) contextUsageForLoadedSession(restored, summary.coveredTurns) else null
             _uiState.update { state ->
                 // 重载期间用户已经敲字 / 加附件 / 打开编辑时保留现场，不让恢复出来的草稿覆盖。
                 val userInteracted = state.input.isNotBlank() ||
@@ -1219,7 +1265,9 @@ class AiChatViewModel : ViewModel() {
                     activeSessionId = session.id,
                     sessionTitle = if (config.keepHistory) session.title else "",
                     sessionMcpServerIds = session.mcpServerIds,
-                    contextSummary = if (config.keepHistory) AiContextCompression.effectiveSummary(session).text else "",
+                    contextSummary = summary.text,
+                    contextSummaryTurns = summary.coveredTurns,
+                    contextUsage = restoredUsage,
                     flashCleanedIds = if (config.keepHistory) cleanedIdsOf(session.turns) else emptySet(),
                     input = if (userInteracted) state.input else fields.text,
                     pendingImages = if (userInteracted) state.pendingImages else fields.images,
@@ -1291,6 +1339,11 @@ class AiChatViewModel : ViewModel() {
         _uiState.update {
             it.copy(
                 config = config,
+                contextWindow = if (modelChanged) {
+                    AiSettings.activeModel(config)?.contextWindow?.takeIf { window -> window > 0 } ?: 0
+                } else {
+                    it.contextWindow
+                },
                 pendingImages = if (modelChanged) emptyList() else it.pendingImages,
                 error = if (modelChanged && it.pendingImages.isNotEmpty()) {
                     aiContext.getString(R.string.ai_pending_images_cleared)
@@ -1300,6 +1353,103 @@ class AiChatViewModel : ViewModel() {
             )
         }
         maybeGrantPendingCapability(config)
+    }
+
+    /** 聊天页解析出当前模型的上下文窗口后回传，供自动压缩与上下文页共用。 */
+    fun updateContextWindow(window: Int) {
+        val normalized = window.coerceAtLeast(0)
+        if (_uiState.value.contextWindow == normalized) return
+        _uiState.update { it.copy(contextWindow = normalized) }
+    }
+
+    /** 修改自动上下文压缩开关 / 阈值；写入专家 JSON 兼容字段并立即生效。 */
+    fun updateAutoCompressSettings(enabled: Boolean, threshold: Float) {
+        val config = _uiState.value.config
+        val next = config.withContextCompressionSettings(
+            AiContextCompressionSettings(enabled = enabled, threshold = threshold)
+        )
+        if (next == config) return
+        clearContextCompressionSkip()
+        updateConfig(next)
+    }
+
+    /**
+     * 手动压缩上下文：把当前摘要和接下来的 [keepRecentTurns] 之外的历史合并成新摘要。
+     * [additionalPrompt] 是给压缩模型的附加说明（可空）。
+     */
+    fun compressContextManually(additionalPrompt: String = "", keepRecentTurns: Int = 0) {
+        val state = _uiState.value
+        if (state.isSending || state.isCompressing || state.isRestoring) return
+        val sessionId = state.activeSessionId
+        val config = state.config
+        if (sessionId.isBlank() || !config.keepHistory) return
+        val generation = historyGeneration
+        startCompressionTask(
+            config = config,
+            sessionId = sessionId,
+            generation = generation,
+            additionalPrompt = additionalPrompt,
+            keepRecentTurns = keepRecentTurns.coerceAtLeast(0),
+            auto = false,
+            awaitJob = lastPersistJob,
+        )
+    }
+
+    /** 编辑摘要正文（保留覆盖轮次与指纹）；空白内容直接忽略，由弹窗侧禁用保存。 */
+    fun updateContextSummary(text: String) {
+        val state = _uiState.value
+        if (state.isSending || state.isCompressing || state.isRestoring) return
+        if (state.contextSummary.isBlank()) return
+        val sanitized = AiContextCompression.sanitizeSummary(text)
+        if (sanitized.isBlank()) return
+        val sessionId = state.activeSessionId
+        if (sessionId.isBlank()) return
+        clearContextCompressionSkip()
+        _uiState.update { it.copy(contextSummary = sanitized) }
+        contextMetaJob = viewModelScope.launch(Dispatchers.IO) {
+            AiSessionStore.updateSession(sessionId) { session ->
+                if (session.contextSummary.isBlank() || session.contextSummaryTurns <= 0) {
+                    null
+                } else {
+                    session.copy(
+                        contextSummary = sanitized,
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                }
+            }
+        }
+    }
+
+    /** 清除摘要检查点：只清摘要字段，不删除原始消息；旧历史重新参与发送预算。 */
+    fun clearContextSummary() {
+        val state = _uiState.value
+        if (state.isSending || state.isCompressing || state.isRestoring) return
+        val sessionId = state.activeSessionId
+        if (sessionId.isBlank()) return
+        clearContextCompressionSkip()
+        _uiState.update {
+            it.copy(
+                contextSummary = "",
+                contextSummaryTurns = 0,
+            )
+        }
+        contextMetaJob = viewModelScope.launch(Dispatchers.IO) {
+            AiSessionStore.updateSession(sessionId) { session ->
+                if (session.contextSummary.isEmpty() &&
+                    session.contextSummaryTurns == 0 &&
+                    session.contextSummaryFingerprint.isEmpty()
+                ) {
+                    null
+                } else {
+                    session.copy(
+                        contextSummary = "",
+                        contextSummaryTurns = 0,
+                        contextSummaryFingerprint = "",
+                        updatedAt = System.currentTimeMillis(),
+                    )
+                }
+            }
+        }
     }
 
     /**
@@ -1593,7 +1743,7 @@ class AiChatViewModel : ViewModel() {
      */
     fun retryLastError() {
         val state = _uiState.value
-        if (state.isSending || state.isRestoring) return
+        if (state.isSending || state.isCompressing || state.isRestoring) return
         val payload = state.lastFailedRequest ?: return
         val lastUserIndex = state.messages.indexOfLast { it.role == AiMessageRole.USER }
         val kept = if (lastUserIndex >= 0) state.messages.take(lastUserIndex) else
@@ -2033,6 +2183,8 @@ class AiChatViewModel : ViewModel() {
                 messages = emptyList(),
                 sessionTitle = "",
                 contextSummary = "",
+                contextSummaryTurns = 0,
+                contextUsage = null,
                 input = "",
                 pendingImages = emptyList(),
                 pendingFiles = emptyList(),
@@ -2137,9 +2289,15 @@ class AiChatViewModel : ViewModel() {
 
     fun stop() {
         val wasSending = _uiState.value.isSending
+        val wasCompressing = _uiState.value.isCompressing
         if (chatJob != null) {
             stopEpoch++
             sendToken++
+        }
+        if (wasCompressing) {
+            compressionToken++
+            compressionJob?.cancel()
+            compressionJob = null
         }
         chatJob?.cancel()
         chatJob = null
@@ -2158,6 +2316,7 @@ class AiChatViewModel : ViewModel() {
         _uiState.update { state ->
             state.copy(
                 isSending = false,
+                isCompressing = false,
                 suggestionsLoading = false,
                 pendingApproval = null,
                 pendingQuestion = null,
@@ -2166,7 +2325,7 @@ class AiChatViewModel : ViewModel() {
                 lastFailedRequest = null,
                 // 用户停止生成时队列还有内容：保留队列并暂停，等用户手动继续。
                 queuePaused = when {
-                    wasSending && state.queuedMessages.isNotEmpty() -> true
+                    (wasSending || wasCompressing) && state.queuedMessages.isNotEmpty() -> true
                     state.queuedMessages.isEmpty() -> false
                     else -> state.queuePaused
                 },
@@ -2363,7 +2522,7 @@ class AiChatViewModel : ViewModel() {
         val files = state.pendingFiles
         if (text.isEmpty() && images.isEmpty() && files.isEmpty()) return
         // 生成中再点发送 = 把当前输入排进队列，不打断当前生成。
-        if (state.isSending) {
+        if (state.isSending || state.isCompressing) {
             enqueue()
             return
         }
@@ -2440,13 +2599,13 @@ class AiChatViewModel : ViewModel() {
         val state = _uiState.value
         if (state.queuedMessages.isEmpty()) return
         _uiState.update { it.copy(queuePaused = false) }
-        if (!state.isSending) sendNextQueued()
+        if (!state.isSending && !state.isCompressing) sendNextQueued()
     }
 
     /** 取队首自动开始下一轮；启动失败（配置缺失等）时暂停并保留该条。 */
     private fun sendNextQueued() {
         val state = _uiState.value
-        if (state.isSending || state.queuePaused) return
+        if (state.isSending || state.isCompressing || state.queuePaused) return
         val next = state.queuedMessages.firstOrNull() ?: return
         if (startSend(next.text, next.images, next.files, clearComposer = false)) {
             _uiState.update { it.copy(queuedMessages = it.queuedMessages.filterNot { message -> message.id == next.id }) }
@@ -2457,7 +2616,7 @@ class AiChatViewModel : ViewModel() {
 
     /** Re-runs the last user turn, dropping the assistant answer it produced. */
     fun regenerate() {
-        if (_uiState.value.isSending || _uiState.value.isRestoring) return
+        if (_uiState.value.isSending || _uiState.value.isCompressing || _uiState.value.isRestoring) return
         val messages = _uiState.value.messages
         val lastUserIndex = messages.indexOfLast { it.role == AiMessageRole.USER }
         if (lastUserIndex < 0) return
@@ -2516,7 +2675,7 @@ class AiChatViewModel : ViewModel() {
 
     /** Replaces one user message and re-runs everything after it. */
     fun editAndResend(messageId: String, newText: String) {
-        if (_uiState.value.isSending || _uiState.value.isRestoring) return
+        if (_uiState.value.isSending || _uiState.value.isCompressing || _uiState.value.isRestoring) return
         val messages = _uiState.value.messages
         val index = messages.indexOfFirst { it.id == messageId && it.role == AiMessageRole.USER }
         if (index < 0) return
@@ -2574,6 +2733,7 @@ class AiChatViewModel : ViewModel() {
         appendUserMessage: Boolean = true,
         clearComposer: Boolean = true,
     ): Boolean {
+        if (_uiState.value.isSending || _uiState.value.isCompressing) return false
         val config = AiSettings.load()
         if (!config.enabled) {
             _uiState.update { it.copy(error = aiContext.getString(R.string.ai_error_disabled).orEmpty()) }
@@ -2892,12 +3052,14 @@ class AiChatViewModel : ViewModel() {
 
             if (completion.toolCalls.isEmpty()) {
                 if (generation != historyGeneration) return
-                persistHistory(generation)
+                val persistJob = persistHistory(generation)
                 // 回答结束后后台换一批；不显示转圈，避免和主回复的结束状态打架。
                 refreshSuggestions(showSpinner = false)
                 // 标题刷新独立协程执行，不阻塞 isSending 复位与主回复收尾。
                 // 每轮都根据最新对话更新，让标题始终概括当前会话内容。
                 maybeRefreshSessionTitle(config)
+                // 回复结束后按模型上下文窗口占比判断是否需要自动压缩；压缩任务与下一轮共用任务槽。
+                maybeAutoCompressAfterReply(generation, persistJob)
                 return
             }
             if (!config.toolCalling) {
@@ -3189,7 +3351,8 @@ class AiChatViewModel : ViewModel() {
             val effective = AiContextCompression.effectiveSummary(session)
             var summary = effective.text
             var covered = effective.coveredTurns
-            if (session != null && sessionId.isNotBlank() && advanced.autoCompressContext) {
+            val contextSettings = config.contextCompressionSettings()
+            if (session != null && sessionId.isNotBlank() && contextSettings.enabled) {
                 val plan = AiHistoryWindow.plan(
                     turns.drop(covered),
                     advanced.maxHistoryTurns,
@@ -3223,7 +3386,13 @@ class AiChatViewModel : ViewModel() {
                                 clearContextCompressionSkip()
                                 summary = compressed
                                 covered = newCovered
-                                _uiState.update { it.copy(contextSummary = compressed) }
+                                _uiState.update {
+                                    it.copy(
+                                        contextSummary = compressed,
+                                        contextSummaryTurns = newCovered,
+                                        contextUsage = null,
+                                    )
+                                }
                             }
                         } else {
                             contextCompressionSkippedKey = skipKey
@@ -3257,6 +3426,7 @@ class AiChatViewModel : ViewModel() {
         config: AiConfig,
         previousSummary: String,
         batch: List<AiTurn>,
+        additionalPrompt: String = "",
     ): String? {
         val transcript = AiContextCompression.transcript(batch)
         if (transcript.isBlank()) return null
@@ -3268,7 +3438,7 @@ class AiChatViewModel : ViewModel() {
                     config = requestConfig,
                     messages = listOf(
                         AiApiMessage("system", AiContextCompression.SYSTEM_PROMPT),
-                        AiApiMessage("user", AiContextCompression.userPrompt(previousSummary, transcript)),
+                        AiApiMessage("user", AiContextCompression.userPrompt(previousSummary, transcript, additionalPrompt)),
                     ),
                     tools = emptyList(),
                     useTools = false,
@@ -3294,6 +3464,181 @@ class AiChatViewModel : ViewModel() {
                 retryable = false,
             )
             null
+        }
+    }
+
+    /** 当前可用于自动压缩判断的上下文窗口：优先配置里的模型值，其次聊天页异步补全回传的值。 */
+    private fun effectiveContextWindow(config: AiConfig): Int {
+        val fromConfig = AiSettings.activeModel(config)?.contextWindow ?: 0
+        val fromUi = _uiState.value.contextWindow
+        return maxOf(fromConfig, fromUi)
+    }
+
+    /**
+     * 回复正常结束后检查是否需要自动压缩：上一次回复的输入 + 输出 token 占模型窗口比例
+     * 达到阈值时，后台压缩当前摘要范围之外的全部轮次（保留最近 0 轮）。
+     * 同一条回复只在这里触发一次，不会因为压缩失败反复重试。
+     */
+    private fun maybeAutoCompressAfterReply(generation: Int, persistJob: Job?) {
+        if (generation != historyGeneration) return
+        val state = _uiState.value
+        if (state.isCompressing || state.activeSessionId.isBlank() || !state.config.keepHistory) return
+        // 用当前配置而不是本轮发送开始时的快照：回复过程中用户可能刚改了自动压缩开关、阈值或模型。
+        val currentConfig = state.config
+        val settings = currentConfig.contextCompressionSettings()
+        if (!settings.enabled) return
+        val usage = latestContextUsage(state.messages) ?: return
+        val window = effectiveContextWindow(currentConfig)
+        if (window <= 0) return
+        if (usage.totalTokens.toDouble() / window.toDouble() < settings.threshold.toDouble()) return
+        startCompressionTask(
+            config = currentConfig,
+            sessionId = state.activeSessionId,
+            generation = generation,
+            additionalPrompt = "",
+            keepRecentTurns = 0,
+            auto = true,
+            awaitJob = persistJob,
+        )
+    }
+
+    /**
+     * 启动一个上下文压缩任务（手动或自动）。
+     *
+     * 任务放在 activity 级 ViewModel 的 viewModelScope 里，离开聊天页不会中断；
+     * 与生成共用同一个任务槽：压缩期间 isCompressing=true，新消息进入队列等待，
+     * 输入区停止按钮调用 [stop] 会取消这里的协程。
+     */
+    private fun startCompressionTask(
+        config: AiConfig,
+        sessionId: String,
+        generation: Int,
+        additionalPrompt: String,
+        keepRecentTurns: Int,
+        auto: Boolean,
+        awaitJob: Job?,
+    ) {
+        val epoch = ++compressionToken
+        val awaitMetaJob = contextMetaJob
+        clearContextCompressionSkip()
+        _uiState.update { it.copy(isCompressing = true) }
+        compressionJob = viewModelScope.launch {
+            AiChatActivity.begin()
+            try {
+                awaitJob?.join()
+                awaitMetaJob?.join()
+                runCompressionTask(
+                    config = config,
+                    sessionId = sessionId,
+                    generation = generation,
+                    additionalPrompt = additionalPrompt,
+                    keepRecentTurns = keepRecentTurns,
+                    auto = auto,
+                    epoch = epoch,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Log.w("AiChat", "context compression task failed: ${error.javaClass.simpleName}: ${error.message}")
+            } finally {
+                AiChatActivity.end()
+                if (epoch == compressionToken) {
+                    compressionJob = null
+                    _uiState.update { it.copy(isCompressing = false) }
+                    if (!_uiState.value.queuePaused) sendNextQueued()
+                }
+            }
+        }
+    }
+
+    private suspend fun runCompressionTask(
+        config: AiConfig,
+        sessionId: String,
+        generation: Int,
+        additionalPrompt: String,
+        keepRecentTurns: Int,
+        auto: Boolean,
+        epoch: Int,
+    ) {
+        val session = withContext(Dispatchers.IO) { AiSessionStore.loadAsync(sessionId) } ?: return
+        val effective = AiContextCompression.effectiveSummary(session)
+        val turns = session.turns
+        val startCovered = effective.coveredTurns.coerceIn(0, turns.size)
+        val available = turns.size - startCovered
+        val keep = keepRecentTurns.coerceIn(0, available)
+        val compressCount = available - keep
+        if (compressCount <= 0) {
+            if (!auto) {
+                showToast(aiContext.getString(R.string.ai_context_compress_nothing))
+            }
+            return
+        }
+        val targetEnd = startCovered + compressCount
+        var currentSummary = effective.text
+        var covered = startCovered
+        var compressedAny = false
+        var failed = false
+        while (covered < targetEnd) {
+            if (epoch != compressionToken ||
+                generation != historyGeneration ||
+                _uiState.value.activeSessionId != sessionId
+            ) {
+                return
+            }
+            val batch = AiContextCompression.nextBatch(turns, covered, targetEnd - covered)
+            if (batch.isEmpty()) break
+            val compressed = compressContext(config, currentSummary, batch, additionalPrompt)
+            if (compressed == null) {
+                failed = true
+                break
+            }
+            if (epoch != compressionToken ||
+                generation != historyGeneration ||
+                _uiState.value.activeSessionId != sessionId
+            ) {
+                return
+            }
+            val newCovered = covered + batch.size
+            val fingerprint = AiContextCompression.fingerprint(turns, newCovered)
+            val persisted = withContext(Dispatchers.IO) {
+                AiSessionStore.updateSession(sessionId) { current ->
+                    if (current.turns.size < newCovered ||
+                        AiContextCompression.fingerprint(current.turns, newCovered) != fingerprint
+                    ) {
+                        null
+                    } else {
+                        current.copy(
+                            contextSummary = compressed,
+                            contextSummaryTurns = newCovered,
+                            contextSummaryFingerprint = fingerprint,
+                            updatedAt = System.currentTimeMillis(),
+                        )
+                    }
+                }
+            }
+            if (persisted == null) {
+                failed = true
+                break
+            }
+            clearContextCompressionSkip()
+            currentSummary = compressed
+            covered = newCovered
+            compressedAny = true
+            _uiState.update {
+                if (it.activeSessionId == sessionId) {
+                    it.copy(
+                        contextSummary = compressed,
+                        contextSummaryTurns = newCovered,
+                        contextUsage = null,
+                    )
+                } else {
+                    it
+                }
+            }
+        }
+        if (!compressedAny && !failed && !auto && epoch == compressionToken) {
+            // 选中的范围全是空白轮次等无法压缩的情况，给用户一个明确反馈。
+            showToast(aiContext.getString(R.string.ai_context_compress_nothing))
         }
     }
 
@@ -3477,29 +3822,33 @@ class AiChatViewModel : ViewModel() {
         startedAt: Long,
         finishedAt: Long,
     ) {
+        val contextUsage = roundUsage?.toContextUsage() ?: usage?.toContextUsage()
         _uiState.update { state ->
-            state.copy(messages = state.messages.map { message ->
-                if (message.id == id) {
-                    message.copy(
-                        parts = applyReasoningMetaToParts(
-                            parts = message.parts,
+            state.copy(
+                messages = state.messages.map { message ->
+                    if (message.id == id) {
+                        message.copy(
+                            parts = applyReasoningMetaToParts(
+                                parts = message.parts,
+                                reasoningMs = reasoningMs,
+                                startedAt = startedAt,
+                                finishedAt = finishedAt,
+                            ),
                             reasoningMs = reasoningMs,
+                            generationMs = generationMs,
+                            firstTokenMs = firstTokenMs,
+                            usage = usage,
+                            roundUsage = roundUsage,
+                            turnStreamMs = turnStreamMs,
                             startedAt = startedAt,
                             finishedAt = finishedAt,
-                        ),
-                        reasoningMs = reasoningMs,
-                        generationMs = generationMs,
-                        firstTokenMs = firstTokenMs,
-                        usage = usage,
-                        roundUsage = roundUsage,
-                        turnStreamMs = turnStreamMs,
-                        startedAt = startedAt,
-                        finishedAt = finishedAt,
-                    )
-                } else {
-                    message
-                }
-            })
+                        )
+                    } else {
+                        message
+                    }
+                },
+                contextUsage = contextUsage ?: state.contextUsage,
+            )
         }
     }
 
@@ -3834,7 +4183,11 @@ class AiChatViewModel : ViewModel() {
     private fun invalidateContextSummary(sessionId: String = _uiState.value.activeSessionId) {
         if (sessionId.isBlank()) return
         _uiState.update { state ->
-            if (state.activeSessionId == sessionId) state.copy(contextSummary = "") else state
+            if (state.activeSessionId == sessionId) {
+                state.copy(contextSummary = "", contextSummaryTurns = 0, contextUsage = null)
+            } else {
+                state
+            }
         }
         viewModelScope.launch(Dispatchers.IO) {
             AiSessionStore.updateSession(sessionId) { session ->
@@ -3854,12 +4207,12 @@ class AiChatViewModel : ViewModel() {
         }
     }
 
-    private fun persistHistory(generation: Int = historyGeneration) {
-        if (generation != historyGeneration) return
+    private fun persistHistory(generation: Int = historyGeneration): Job? {
+        if (generation != historyGeneration) return null
         val config = _uiState.value.config
         if (!config.keepHistory) {
             AiSettings.clearHistory()
-            return
+            return null
         }
         // 快照当前消息列表；长列表的 filter/map 变换、会话读取与编码一起下沉到 IO，
         // 避免主线程每轮收尾都跑一遍长列表遍历（见审查 P2-7）。
@@ -3867,7 +4220,7 @@ class AiChatViewModel : ViewModel() {
         val activeId = _uiState.value.activeSessionId
         val sessionTitle = _uiState.value.sessionTitle
         val storeGeneration = AiSessionStore.writeGeneration()
-        viewModelScope.launch(Dispatchers.IO) {
+        val job = viewModelScope.launch(Dispatchers.IO) {
             // 落盘保留完整会话（最多 500 条，见 AiSessionStore.MAX_TURNS_PER_SESSION）：
             // 以前这里按 maxHistoryTurns（默认 40）裁，模型上下文窗口把用户看得见的历史也一起裁没了，
             // 重进会话/恢复备份后翻不到更早的对话。发给模型时的轮数/字符预算由 AiHistoryWindow 单独负责。
@@ -3917,6 +4270,8 @@ class AiChatViewModel : ViewModel() {
                 }
             }
         }
+        lastPersistJob = job
+        return job
     }
 
     /**

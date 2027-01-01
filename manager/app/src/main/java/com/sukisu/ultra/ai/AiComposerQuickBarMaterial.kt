@@ -93,7 +93,7 @@ internal fun AiComposerQuickBarMaterial(
             Text(
                 text = modelLabel.ifBlank { stringResource(R.string.ai_model_not_selected) },
                 style = MaterialTheme.typography.labelMedium,
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 color = MaterialTheme.colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

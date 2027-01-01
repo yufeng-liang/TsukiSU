@@ -31,6 +31,74 @@ internal fun aiCacheHitPercent(cachedTokens: Int, inputTokens: Int): Int {
 }
 
 /**
+ * 上下文占用快照：以上一次回复实际返回的输入 token + 输出 token 表示。
+ *
+ * 注意不能用整轮累计的 outputTokens（多轮工具调用会累加），优先使用最后一次请求的
+ * [AiUsage.roundUsage]，没有时再退回合并后的 usage。
+ */
+data class AiContextUsage(
+    val promptTokens: Int,
+    val outputTokens: Int,
+    val parts: AiContextParts? = null,
+) {
+    val totalTokens: Int get() = promptTokens + outputTokens
+}
+
+/** 把一次请求的 usage 转成上下文占用快照；没有有效输入 token 时返回 null。 */
+internal fun AiUsage.toContextUsage(): AiContextUsage? {
+    val prompt = contextInputTokens.takeIf { it > 0 } ?: inputTokens.takeIf { it > 0 } ?: return null
+    return AiContextUsage(
+        promptTokens = prompt,
+        outputTokens = outputTokens.coerceAtLeast(0),
+        parts = contextParts,
+    )
+}
+
+/** 会话最近一条带有效用量的助手消息对应的上下文占用；没有数据返回 null。 */
+internal fun latestContextUsage(messages: List<AiChatMessage>): AiContextUsage? {
+    if (messages.isEmpty()) return null
+    for (i in messages.lastIndex downTo 0) {
+        val message = messages[i]
+        if (message.role != AiMessageRole.ASSISTANT) continue
+        val usage = message.roundUsage?.toContextUsage()
+            ?: message.usage?.toContextUsage()
+        if (usage != null) return usage
+    }
+    return null
+}
+
+/**
+ * 载入会话时恢复上下文占用：摘要覆盖的前 [coveredTurns] 个可落盘轮次属于压缩前的旧上下文，
+ * 即使其中最后一条回复带有 usage，也不代表当前发送窗口的占用；只在剩余轮次里找最近一次有效用量。
+ */
+internal fun contextUsageAfterCovered(
+    messages: List<AiChatMessage>,
+    coveredTurns: Int,
+): AiContextUsage? {
+    if (coveredTurns <= 0) return latestContextUsage(messages)
+    var remaining = coveredTurns
+    val suffix = ArrayList<AiChatMessage>(messages.size)
+    for (message in messages) {
+        if (remaining > 0 && message.isPersistedTurn()) {
+            remaining--
+            continue
+        }
+        suffix += message
+    }
+    return latestContextUsage(suffix)
+}
+
+/** 粗略估算一段文本的 token 数（与上下文构成估算同一口径：CJK 约 1 字 1 token，ASCII 约 4 字符 1 token）。 */
+internal fun estimateTextTokens(text: String): Int {
+    if (text.isEmpty()) return 0
+    var units = 0L
+    for (ch in text) {
+        units += if (ch.code >= 0x2E80) 4L else 1L
+    }
+    return ((units + 3L) / 4L).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+}
+
+/**
  * 上下文构成估算（系统提示 / 工具定义 / 历史对话 / 工具结果 / 当前请求）。
  *
  * API 只返回 prompt 总 token，不会给分段明细，所以先按文本长度估算各段相对权重，

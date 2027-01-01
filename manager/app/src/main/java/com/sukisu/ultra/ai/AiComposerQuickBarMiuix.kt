@@ -98,7 +98,7 @@ internal fun AiComposerQuickBarMiuix(
             Text(
                 text = modelLabel.ifBlank { stringResource(R.string.ai_model_not_selected) },
                 style = MiuixTheme.textStyles.body2,
-                fontSize = 16.sp,
+                fontSize = 14.sp,
                 color = colorScheme.primary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

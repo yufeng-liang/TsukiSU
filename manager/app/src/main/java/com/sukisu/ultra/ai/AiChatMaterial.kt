@@ -136,6 +136,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.window.Dialog
@@ -186,9 +187,46 @@ fun AiChatMaterial(
 ) {
     // 冷启动直接落在会话末尾：先组合顶部再 scrollToItem 会先渲染一屏旧消息，
     // 长会话进入时既闪一下又白做一次布局。这里按首帧的 item 结构算好末项下标。
-    val timeline = remember(state.messages, state.contextSummary) {
-        buildAiChatTimeline(state.messages, state.contextSummary)
+    val timeline = remember(state.messages, state.contextSummary, state.contextSummaryTurns) {
+        buildAiChatTimeline(state.messages, state.contextSummary, state.contextSummaryTurns)
     }
+    // 当前模型上下文窗口提前算在页面顶层：圆环、加号上下文页、自动压缩设置与 composer 都要用。
+    val activeModel = remember(state.config) { AiSettings.activeModel(state.config) }
+    val contextProvider = remember(state.config) { AiSettings.activeProvider(state.config) }
+    val providerId = contextProvider?.id.orEmpty()
+    val modelsDevProviderKey = contextProvider?.modelsDevProviderKey.orEmpty()
+    var contextWindow by remember(activeModel?.id, providerId, modelsDevProviderKey) {
+        mutableIntStateOf(activeModel?.contextWindow?.takeIf { it > 0 } ?: 0)
+    }
+    LaunchedEffect(activeModel?.id, providerId, modelsDevProviderKey) {
+        if (contextWindow <= 0 && activeModel != null) {
+            contextWindow = ModelCatalog.enrich(
+                listOf(activeModel),
+                providerId,
+                modelsDevProviderKey,
+            )
+                .firstOrNull()?.contextWindow ?: 0
+        }
+    }
+    LaunchedEffect(contextWindow) {
+        actions.onUpdateContextWindow(contextWindow)
+    }
+    val contextCompressionSettings = remember(state.config) { state.config.contextCompressionSettings() }
+    val totalTurns = remember(state.messages, state.contextSummaryTurns) {
+        countPersistedTurns(state.messages)
+    }
+    val contextSheetState = AiContextSheetState(
+        usage = state.contextUsage,
+        contextWindow = contextWindow,
+        totalTurns = totalTurns,
+        summary = state.contextSummary,
+        summaryTurns = state.contextSummaryTurns,
+        autoCompressEnabled = contextCompressionSettings.enabled,
+        autoCompressThreshold = contextCompressionSettings.threshold,
+        isCompressing = state.isCompressing,
+        isSending = state.isSending,
+        historyEnabled = state.config.keepHistory,
+    )
     val initialItemIndex = remember(
         state.activeSessionId,
         state.config.isConfigured,
@@ -214,6 +252,8 @@ fun AiChatMaterial(
     var wasSending by remember(state.activeSessionId) { mutableStateOf(false) }
     var showPlusSheet by remember { mutableStateOf(false) }
     var plusPage by remember { mutableStateOf(AiPlusSheetPage.MAIN) }
+    var showCompressDialog by remember { mutableStateOf(false) }
+    var showEditSummaryDialog by remember { mutableStateOf(false) }
     val enabledMcpIds = state.mcpServers.map { it.id }.toSet()
     val selectedMcpIds = effectiveSessionMcpIds(state.sessionMcpServerIds, enabledMcpIds)
     LaunchedEffect(state.isSending) {
@@ -247,6 +287,20 @@ fun AiChatMaterial(
             closeSessions()
         },
     )
+    val clearContextSummaryDialog = rememberAiConfirmDialog(
+        AiUiMode.Material,
+        onConfirm = { actions.onClearContextSummary() },
+    )
+    val clearContextTitle = stringResource(R.string.ai_context_clear_title)
+    val clearContextMessage = stringResource(R.string.ai_context_clear_message)
+    val clearContextConfirm = stringResource(R.string.ai_context_clear_confirm)
+    val clearContextSummary = {
+        clearContextSummaryDialog.showConfirm(
+            title = clearContextTitle,
+            content = clearContextMessage,
+            confirm = clearContextConfirm,
+        )
+    }
     // AI 页是独立路由，必须自己接 NavigationEvent；旧 activity BackHandler
     // 在当前壳层不会收到事件，页面级返回会整个失效。
     // 但根页面不能一直拦截：没有问答卡、没有 + 面板时关掉它，让宿主的
@@ -381,25 +435,6 @@ fun AiChatMaterial(
                                     ?.id
                             }
                         }
-                        // 这两个查询本身是内存计算，但流式期间整页每 50ms 重组一次，
-                        // 每次都会重新 buildList / firstOrNull；按配置缓存住，配置不变就不重算。
-                        val activeModel = remember(state.config) { AiSettings.activeModel(state.config) }
-                        val contextProvider = remember(state.config) { AiSettings.activeProvider(state.config) }
-                        val providerId = contextProvider?.id.orEmpty()
-                        val modelsDevProviderKey = contextProvider?.modelsDevProviderKey.orEmpty()
-                        var contextWindow by remember(activeModel?.id, providerId, modelsDevProviderKey) {
-                            mutableIntStateOf(activeModel?.contextWindow?.takeIf { it > 0 } ?: 0)
-                        }
-                        LaunchedEffect(activeModel?.id, providerId, modelsDevProviderKey) {
-                            if (contextWindow <= 0 && activeModel != null) {
-                                contextWindow = ModelCatalog.enrich(
-                                    listOf(activeModel),
-                                    providerId,
-                                    modelsDevProviderKey,
-                                )
-                                    .firstOrNull()?.contextWindow ?: 0
-                            }
-                        }
                         CompositionLocalProvider(LocalAiChatTailPinner provides pinTailOnStreamTick) {
                         LazyColumn(
                             state = listState,
@@ -487,7 +522,18 @@ fun AiChatMaterial(
                                         }
                                     }
                                     is AiTimelineEntry.Summary -> {
-                                        AiContextSummaryCardMaterial(entry.text)
+                                        AiContextSummaryCardMaterial(
+                                            text = entry.text,
+                                            coveredTurns = entry.coveredTurns,
+                                            totalTurns = totalTurns,
+                                            canRecompress = state.config.keepHistory &&
+                                                totalTurns > entry.coveredTurns &&
+                                                !state.isSending && !state.isCompressing,
+                                            canMutate = !state.isSending && !state.isCompressing,
+                                            onEdit = { showEditSummaryDialog = true },
+                                            onRecompress = { showCompressDialog = true },
+                                            onClear = clearContextSummary,
+                                        )
                                     }
                                     is AiTimelineEntry.Turn -> {
                                         val turn = rememberAiTurnView(entry.messages)
@@ -619,6 +665,9 @@ fun AiChatMaterial(
                         AiComposerMaterial(
                             value = state.input,
                             isSending = state.isSending,
+                            isCompressing = state.isCompressing,
+                            contextUsage = state.contextUsage,
+                            contextWindow = contextWindow,
                             error = state.error,
                             onValueChange = actions.onInputChange,
                             onSend = actions.onSend,
@@ -870,8 +919,48 @@ fun AiChatMaterial(
                 },
                 imageInputSupport = imageInputSupport,
                 imageInputChecking = imageInputChecking,
+                modelSelected = activeModel != null,
+                contextState = contextSheetState,
+                onRequestCompress = {
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                    showCompressDialog = true
+                },
+                onCancelCompress = actions.onStop,
+                onSetAutoCompress = actions.onSetAutoCompress,
+                onEditSummary = {
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                    showEditSummaryDialog = true
+                },
+                onClearSummary = {
+                    showPlusSheet = false
+                    plusPage = AiPlusSheetPage.MAIN
+                    clearContextSummary()
+                },
             )
         }
+    }
+
+    if (showCompressDialog) {
+        AiContextCompressDialogMaterial(
+            state = contextSheetState,
+            onDismiss = { showCompressDialog = false },
+            onConfirm = { additionalPrompt, keepRecentTurns ->
+                showCompressDialog = false
+                actions.onCompressContext(additionalPrompt, keepRecentTurns)
+            },
+        )
+    }
+    if (showEditSummaryDialog) {
+        AiContextEditSummaryDialogMaterial(
+            initialText = state.contextSummary,
+            onDismiss = { showEditSummaryDialog = false },
+            onSave = { text ->
+                showEditSummaryDialog = false
+                actions.onUpdateContextSummary(text)
+            },
+        )
     }
 
     if (showSessions) {
@@ -1321,10 +1410,10 @@ private fun AiSetupCardMaterial(
     enabled: Boolean,
     onOpenSettings: () -> Unit,
 ) {
-    // 卡片底色对齐诊断与帮助页的白色 surfaceBright，文字用 onSurfaceVariant，动作按钮用主色 primary。
+    // 卡片用带色调的 surfaceContainerHigh 与页面底色拉开层次，避免提示条和背景融为一体。
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceBright,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
         contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
     ) {
         // 单行紧凑卡片：提示文字占满剩余宽度，尾部跟「打开设置」，整体约 56dp 高。
@@ -2062,6 +2151,9 @@ private fun AiComposerMaterial(
     onOpenSettings: (AiSettingsTarget) -> Unit,
     value: String,
     isSending: Boolean,
+    isCompressing: Boolean = false,
+    contextUsage: AiContextUsage? = null,
+    contextWindow: Int = 0,
     error: String?,
     pendingImages: List<AiImage>,
     pendingFiles: List<AiFileAttachment>,
@@ -2094,7 +2186,7 @@ private fun AiComposerMaterial(
     val focusManager = LocalFocusManager.current
     // 生成中：停止键始终保留，不会被发送键顶替；输入框有内容时，停止（红）与发送（入队）并列。
     val hasInput = value.isNotBlank() || pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()
-    val showStop = isSending
+    val showStop = isSending || isCompressing
     val showSend = !isSending || hasInput
     Column(
         modifier = Modifier
@@ -2133,6 +2225,25 @@ private fun AiComposerMaterial(
                 onEdit = onEditQueued,
                 onDelete = onDeleteQueued,
             )
+        }
+        if (isCompressing) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                )
+                Text(
+                    text = stringResource(R.string.ai_context_compressing),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
         if (pendingImages.isNotEmpty() || pendingFiles.isNotEmpty()) {
             Column(
@@ -2180,24 +2291,64 @@ private fun AiComposerMaterial(
                     .padding(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                    IconButton(
-                        onClick = onPlusClick,
+                    Box(
+                        modifier = Modifier
+                            .size(48.dp)
+                            .clip(CircleShape)
+                            .clickable(role = Role.Button, onClick = onPlusClick),
+                        contentAlignment = Alignment.Center,
                     ) {
                         // 加号用 headlineMedium(28sp) 撑起来：22sp 时在 48dp 按钮里显得又小又飘，
                         // 28sp 刚好填住按钮视觉重心，但没有大到抢输入框的注意力。
+                        // 外圈常驻上下文用量圆环：按占用比例着色，无用量数据时显示灰色空环。
+                        val plusPercent = if (contextUsage != null && contextWindow > 0) {
+                            aiContextPercent(contextUsage.totalTokens, contextWindow)
+                        } else {
+                            null
+                        }
+                        val plusLevel = aiContextLevel(plusPercent)
+                        val plusRingColor = aiContextLevelColorMaterial(plusLevel)
+                        val plusFraction = if (plusPercent != null) {
+                            (contextUsage!!.totalTokens.toFloat() / contextWindow).coerceIn(0f, 1f)
+                        } else {
+                            0f
+                        }
                         val addAttachmentDescription = stringResource(R.string.ai_add_attachment)
-                        Text(
-                            text = "+",
-                            style = MaterialTheme.typography.headlineMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.semantics {
-                                contentDescription = addAttachmentDescription
-                            },
-                        )
+                        val plusDescription = if (plusPercent != null) {
+                            stringResource(R.string.ai_context_plus_desc, plusPercent)
+                        } else {
+                            addAttachmentDescription
+                        }
+                        // 圆环直径与输入框胶囊高度保持一致（44dp）；外层 48dp 仅作为触摸热区。
+                        Box(
+                            modifier = Modifier
+                                .size(AiComposerFieldHeight)
+                                .clearAndSetSemantics { contentDescription = plusDescription },
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AiContextRing(
+                                fraction = plusFraction,
+                                color = if (plusPercent == null) {
+                                    MaterialTheme.colorScheme.outlineVariant
+                                } else {
+                                    plusRingColor
+                                },
+                                trackColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f),
+                                strokeWidth = 2.dp,
+                                modifier = Modifier.matchParentSize(),
+                            )
+                            Icon(
+                                painter = painterResource(R.drawable.ai_ic_plus_bold),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(28.dp),
+                            )
+                        }
                     }
                     BoxWithConstraints(
                         modifier = Modifier
                             .weight(1f)
+                            .heightIn(min = AiComposerFieldHeight)
                             .clip(RoundedCornerShape(22.dp))
                             .background(
                                 // 暗色主题下不能把底色向白色混太多，否则会变成浅灰底配白字，正文难读。
@@ -2217,6 +2368,7 @@ private fun AiComposerMaterial(
                                 },
                                 shape = RoundedCornerShape(22.dp),
                             ),
+                        contentAlignment = Alignment.CenterStart,
                     ) {
                         val inputTextStyle = MaterialTheme.typography.bodyLarge.copy(
                             color = MaterialTheme.colorScheme.onSurface,
@@ -2294,7 +2446,8 @@ private fun AiComposerMaterial(
                     if (showStop) {
                         FilledIconButton(
                             onClick = onStop,
-                            modifier = Modifier.padding(6.dp).size(48.dp),
+                            // 与输入框高度一致，只保留左右间距，避免上下 padding 把整体撑高。
+                            modifier = Modifier.padding(horizontal = 6.dp).size(AiComposerFieldHeight),
                             colors = IconButtonDefaults.filledIconButtonColors(
                                 containerColor = MaterialTheme.colorScheme.error,
                                 contentColor = MaterialTheme.colorScheme.onError,
@@ -2315,7 +2468,7 @@ private fun AiComposerMaterial(
                                 onSend()
                             },
                             enabled = hasInput,
-                            modifier = Modifier.padding(6.dp).size(48.dp),
+                            modifier = Modifier.padding(horizontal = 6.dp).size(AiComposerFieldHeight),
                             colors = IconButtonDefaults.filledIconButtonColors(),
                         ) {
                             Icon(
@@ -2659,9 +2812,18 @@ internal fun AiRiskDialogMaterial(
     )
 }
 
-/** 会话顶部的早期对话摘要卡片：默认折叠 4 行，点击展开/收起；摘要只读，不进入消息列表。 */
+/** 会话顶部的上下文检查点（早期对话摘要）：展示覆盖轮次/字数/估算 token，可展开、编辑、重新压缩、清除。 */
 @Composable
-private fun AiContextSummaryCardMaterial(text: String) {
+private fun AiContextSummaryCardMaterial(
+    text: String,
+    coveredTurns: Int,
+    totalTurns: Int,
+    canRecompress: Boolean,
+    canMutate: Boolean,
+    onEdit: () -> Unit,
+    onRecompress: () -> Unit,
+    onClear: () -> Unit,
+) {
     var expanded by remember(text) { mutableStateOf(false) }
     // 对齐同页「参考引用」卡片：surfaceBright 圆角卡片 + 右侧开合箭头 + 高度平滑过渡；
     // 列表本身已有左右 16dp 内容边距，这里不再叠加外层 padding。
@@ -2697,6 +2859,18 @@ private fun AiContextSummaryCardMaterial(text: String) {
                 )
             }
             Text(
+                text = stringResource(
+                    R.string.ai_context_checkpoint_meta,
+                    coveredTurns,
+                    totalTurns,
+                    text.length,
+                    formatCompactTokens(estimateTextTokens(text)),
+                ),
+                modifier = Modifier.padding(top = 2.dp),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
                 text = text,
                 modifier = Modifier.padding(top = 4.dp),
                 style = MaterialTheme.typography.bodySmall,
@@ -2704,6 +2878,51 @@ private fun AiContextSummaryCardMaterial(text: String) {
                 maxLines = if (expanded) Int.MAX_VALUE else 4,
                 overflow = TextOverflow.Ellipsis,
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
+                TextButton(
+                    onClick = onEdit,
+                    enabled = canMutate,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_context_summary_edit),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(
+                    onClick = onRecompress,
+                    enabled = canRecompress,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f),
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_context_summary_recompress),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(
+                    onClick = onClear,
+                    enabled = canMutate,
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                    modifier = Modifier.weight(1f),
+                    colors = destructiveTextButtonColors(),
+                ) {
+                    Text(
+                        text = stringResource(R.string.ai_context_summary_clear),
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
         }
     }
 }

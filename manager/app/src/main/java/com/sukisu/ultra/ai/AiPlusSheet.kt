@@ -64,11 +64,11 @@ import top.yukonga.miuix.kmp.glass.GlassCardDefaults
 import top.yukonga.miuix.kmp.theme.MiuixTheme
 import top.yukonga.miuix.kmp.utils.PressFeedbackType
 
-enum class AiPlusSheetPage { MAIN, MCP, ADD_MCP, ADD_MCP_IMPORT, ADD_MCP_FORM }
+enum class AiPlusSheetPage { MAIN, MCP, CONTEXT, ADD_MCP, ADD_MCP_IMPORT, ADD_MCP_FORM }
 
 private fun AiPlusSheetPage.depth(): Int = when (this) {
     AiPlusSheetPage.MAIN -> 0
-    AiPlusSheetPage.MCP -> 1
+    AiPlusSheetPage.MCP, AiPlusSheetPage.CONTEXT -> 1
     AiPlusSheetPage.ADD_MCP -> 2
     AiPlusSheetPage.ADD_MCP_IMPORT, AiPlusSheetPage.ADD_MCP_FORM -> 3
 }
@@ -77,6 +77,7 @@ private fun AiPlusSheetPage.depth(): Int = when (this) {
 internal fun AiPlusSheetPage.titleRes(): Int = when (this) {
     AiPlusSheetPage.MAIN -> R.string.ai_plus_sheet_title
     AiPlusSheetPage.MCP -> R.string.ai_plus_mcp_title
+    AiPlusSheetPage.CONTEXT -> R.string.ai_plus_context
     AiPlusSheetPage.ADD_MCP -> R.string.ai_mcp_add
     AiPlusSheetPage.ADD_MCP_IMPORT -> R.string.ai_mcp_import_title
     AiPlusSheetPage.ADD_MCP_FORM -> R.string.ai_mcp_add_form
@@ -86,7 +87,7 @@ internal fun AiPlusSheetPage.titleRes(): Int = when (this) {
 internal fun AiPlusSheetPage.previousPage(): AiPlusSheetPage? = when (this) {
     AiPlusSheetPage.ADD_MCP_IMPORT, AiPlusSheetPage.ADD_MCP_FORM -> AiPlusSheetPage.ADD_MCP
     AiPlusSheetPage.ADD_MCP -> AiPlusSheetPage.MCP
-    AiPlusSheetPage.MCP -> AiPlusSheetPage.MAIN
+    AiPlusSheetPage.MCP, AiPlusSheetPage.CONTEXT -> AiPlusSheetPage.MAIN
     AiPlusSheetPage.MAIN -> null
 }
 
@@ -123,6 +124,13 @@ fun AiPlusSheetMaterialContent(
     onDismiss: () -> Unit,
     imageInputSupport: AiImageInputSupport = AiImageInputSupport.Unknown,
     imageInputChecking: Boolean = false,
+    modelSelected: Boolean = true,
+    contextState: AiContextSheetState = AiContextSheetState(),
+    onRequestCompress: () -> Unit = {},
+    onCancelCompress: () -> Unit = {},
+    onSetAutoCompress: (Boolean, Float) -> Unit = { _, _ -> },
+    onEditSummary: () -> Unit = {},
+    onClearSummary: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     MaterialSheetBackHandler(
@@ -154,7 +162,7 @@ fun AiPlusSheetMaterialContent(
                         imageInputChecking -> stringResource(R.string.ai_plus_image_checking)
                         imageInputSupport == AiImageInputSupport.Unsupported ->
                             stringResource(R.string.ai_plus_image_unsupported)
-                        imageInputSupport == AiImageInputSupport.Unknown ->
+                        imageInputSupport == AiImageInputSupport.Unknown && modelSelected ->
                             stringResource(R.string.ai_plus_image_unknown)
                         else -> null
                     }
@@ -189,9 +197,26 @@ fun AiPlusSheetMaterialContent(
                             text = imageStatusText,
                             style = MaterialTheme.typography.bodySmall,
                             color = imageStatusColor,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                     MaterialDivider()
+                    val contextPercent = contextState.percent
+                    val contextLevel = aiContextLevel(contextPercent)
+                    val contextRingColor = aiContextLevelColorMaterial(contextLevel)
+                    val contextSummaryText = when {
+                        contextState.usage != null && contextState.contextWindow > 0 -> stringResource(
+                            R.string.ai_plus_context_summary_percent,
+                            contextPercent ?: 0,
+                            formatCompactTokens(contextState.usage.totalTokens),
+                            formatCompactTokens(contextState.contextWindow),
+                        )
+                        contextState.usage != null -> stringResource(
+                            R.string.ai_plus_context_summary_tokens,
+                            formatCompactTokens(contextState.usage.totalTokens),
+                        )
+                        else -> stringResource(R.string.ai_plus_context_summary_unknown)
+                    }
                     Surface(
                         onClick = { onPageChange(AiPlusSheetPage.MCP) },
                         shape = RoundedCornerShape(18.dp),
@@ -213,7 +238,7 @@ fun AiPlusSheetMaterialContent(
                                 MaterialIcon(
                                     painter = painterResource(R.drawable.ai_ic_plus_mcp),
                                     contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(28.dp),
                                     tint = MaterialTheme.colorScheme.onSecondaryContainer,
                                 )
                             }
@@ -222,6 +247,57 @@ fun AiPlusSheetMaterialContent(
                                 MaterialText(text = stringResource(R.string.ai_plus_mcp), style = MaterialTheme.typography.bodyLarge)
                                 MaterialText(
                                     text = stringResource(R.string.ai_plus_mcp_count, selectedIds.size),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                    Surface(
+                        onClick = { onPageChange(AiPlusSheetPage.CONTEXT) },
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceBright,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                modifier = Modifier.size(36.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AiContextRing(
+                                    fraction = contextState.fraction,
+                                    color = if (contextPercent == null) {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    } else {
+                                        contextRingColor
+                                    },
+                                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    strokeWidth = 3.dp,
+                                    modifier = Modifier.matchParentSize(),
+                                )
+                                MaterialText(
+                                    text = contextPercent?.let {
+                                        stringResource(R.string.ai_context_percent, it)
+                                    } ?: "—",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (contextPercent == null) {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                MaterialText(
+                                    text = stringResource(R.string.ai_plus_context),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                MaterialText(
+                                    text = contextSummaryText,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -242,7 +318,7 @@ fun AiPlusSheetMaterialContent(
                     onSave = onAddMcp,
                     onDone = { onPageChange(AiPlusSheetPage.MCP) },
                 )
-            } else {
+            } else if (currentPage == AiPlusSheetPage.MCP) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // MCP 列表顶部放「添加 MCP」：直接在当前 sheet 内进添加向导，不用跳设置页。
                     Surface(
@@ -296,6 +372,15 @@ fun AiPlusSheetMaterialContent(
                         }
                     }
                 }
+            } else {
+                AiContextPageMaterial(
+                    state = contextState,
+                    onRequestCompress = onRequestCompress,
+                    onCancelCompress = onCancelCompress,
+                    onSetAutoCompress = onSetAutoCompress,
+                    onEditSummary = onEditSummary,
+                    onClearSummary = onClearSummary,
+                )
             }
         }
     }
@@ -376,6 +461,13 @@ fun AiPlusSheetMiuixContent(
     onDismiss: () -> Unit,
     imageInputSupport: AiImageInputSupport = AiImageInputSupport.Unknown,
     imageInputChecking: Boolean = false,
+    modelSelected: Boolean = true,
+    contextState: AiContextSheetState = AiContextSheetState(),
+    onRequestCompress: () -> Unit = {},
+    onCancelCompress: () -> Unit = {},
+    onSetAutoCompress: (Boolean, Float) -> Unit = { _, _ -> },
+    onEditSummary: () -> Unit = {},
+    onClearSummary: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     // 弹层在独立窗口里，主页时父级聊天页收不到返回事件，必须由内容层负责关闭。
@@ -406,7 +498,7 @@ fun AiPlusSheetMiuixContent(
                         imageInputChecking -> stringResource(R.string.ai_plus_image_checking)
                         imageInputSupport == AiImageInputSupport.Unsupported ->
                             stringResource(R.string.ai_plus_image_unsupported)
-                        imageInputSupport == AiImageInputSupport.Unknown ->
+                        imageInputSupport == AiImageInputSupport.Unknown && modelSelected ->
                             stringResource(R.string.ai_plus_image_unknown)
                         else -> null
                     }
@@ -439,10 +531,33 @@ fun AiPlusSheetMiuixContent(
                     if (imageStatusText != null) {
                         MiuixText(
                             text = imageStatusText,
+                            style = MiuixTheme.textStyles.footnote1,
                             color = imageStatusColor,
+                            modifier = Modifier.padding(horizontal = 4.dp),
                         )
                     }
                     MiuixDivider()
+                    val contextPercent = contextState.percent
+                    val contextLevel = aiContextLevel(contextPercent)
+                    val contextRingColor = aiContextLevelColorMiuix(
+                        level = contextLevel,
+                        primary = MiuixTheme.colorScheme.primary,
+                        error = MiuixTheme.colorScheme.error,
+                        track = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                    )
+                    val contextSummaryText = when {
+                        contextState.usage != null && contextState.contextWindow > 0 -> stringResource(
+                            R.string.ai_plus_context_summary_percent,
+                            contextPercent ?: 0,
+                            formatCompactTokens(contextState.usage.totalTokens),
+                            formatCompactTokens(contextState.contextWindow),
+                        )
+                        contextState.usage != null -> stringResource(
+                            R.string.ai_plus_context_summary_tokens,
+                            formatCompactTokens(contextState.usage.totalTokens),
+                        )
+                        else -> stringResource(R.string.ai_plus_context_summary_unknown)
+                    }
                     AiPlusCard(
                         modifier = Modifier.fillMaxWidth(),
                         insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
@@ -452,17 +567,78 @@ fun AiPlusSheetMiuixContent(
                         onClick = { onPageChange(AiPlusSheetPage.MCP) },
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            MiuixIcon(
-                                painter = painterResource(R.drawable.ai_ic_plus_mcp),
-                                contentDescription = null,
-                                modifier = Modifier.size(24.dp),
-                                tint = MiuixTheme.colorScheme.primary,
-                            )
+                            // 与上下文入口的 36dp 圆环图标槽对齐：图标居中、右侧 12dp 间距，
+                            // 标题沿用默认正文样式，副标题统一 footnote1。
+                            Box(
+                                modifier = Modifier.size(36.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                MiuixIcon(
+                                    painter = painterResource(R.drawable.ai_ic_plus_mcp),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(32.dp),
+                                    tint = MiuixTheme.colorScheme.primary,
+                                )
+                            }
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
-                                MiuixText(text = stringResource(R.string.ai_plus_mcp), color = MiuixTheme.colorScheme.onSurface)
+                                MiuixText(
+                                    text = stringResource(R.string.ai_plus_mcp),
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
                                 MiuixText(
                                     text = stringResource(R.string.ai_plus_mcp_count, selectedIds.size),
+                                    style = MiuixTheme.textStyles.footnote1,
+                                    color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
+                                )
+                            }
+                        }
+                    }
+                    AiPlusCard(
+                        modifier = Modifier.fillMaxWidth(),
+                        insideMargin = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                        colors = CardDefaults.defaultColors(color = MiuixTheme.colorScheme.surface),
+                        pressFeedbackType = PressFeedbackType.Sink,
+                        showIndication = true,
+                        onClick = { onPageChange(AiPlusSheetPage.CONTEXT) },
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(
+                                modifier = Modifier.size(36.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                AiContextRing(
+                                    fraction = contextState.fraction,
+                                    color = if (contextPercent == null) {
+                                        MiuixTheme.colorScheme.onSurfaceVariantSummary.copy(alpha = 0.35f)
+                                    } else {
+                                        contextRingColor
+                                    },
+                                    trackColor = MiuixTheme.colorScheme.surfaceContainerHighest,
+                                    strokeWidth = 3.dp,
+                                    modifier = Modifier.matchParentSize(),
+                                )
+                                MiuixText(
+                                    text = contextPercent?.let {
+                                        stringResource(R.string.ai_context_percent, it)
+                                    } ?: "—",
+                                    style = MiuixTheme.textStyles.footnote2,
+                                    color = if (contextPercent == null) {
+                                        MiuixTheme.colorScheme.onSurfaceVariantSummary
+                                    } else {
+                                        MiuixTheme.colorScheme.onSurface
+                                    },
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                MiuixText(
+                                    text = stringResource(R.string.ai_plus_context),
+                                    color = MiuixTheme.colorScheme.onSurface,
+                                )
+                                MiuixText(
+                                    text = contextSummaryText,
+                                    style = MiuixTheme.textStyles.footnote1,
                                     color = MiuixTheme.colorScheme.onSurfaceVariantSummary,
                                 )
                             }
@@ -482,7 +658,7 @@ fun AiPlusSheetMiuixContent(
                     onSave = onAddMcp,
                     onDone = { onPageChange(AiPlusSheetPage.MCP) },
                 )
-            } else {
+            } else if (currentPage == AiPlusSheetPage.MCP) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     // MCP 列表顶部放「添加 MCP」：直接在当前 sheet 内进添加向导，不用跳设置页。
                     AiPlusCard(
@@ -524,6 +700,15 @@ fun AiPlusSheetMiuixContent(
                         }
                     }
                 }
+            } else {
+                AiContextPageMiuix(
+                    state = contextState,
+                    onRequestCompress = onRequestCompress,
+                    onCancelCompress = onCancelCompress,
+                    onSetAutoCompress = onSetAutoCompress,
+                    onEditSummary = onEditSummary,
+                    onClearSummary = onClearSummary,
+                )
             }
         }
     }

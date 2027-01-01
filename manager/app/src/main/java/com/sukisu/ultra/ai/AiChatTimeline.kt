@@ -28,9 +28,12 @@ internal sealed interface AiTimelineEntry {
         override val key: String = "turn-" + messages.first().id
     }
 
-    /** 会话顶部展示的早期对话压缩摘要卡片；只读，不参与消息持久化与发送。 */
+    /** 会话顶部展示的上下文检查点（早期对话压缩摘要）；只读，不参与消息持久化与发送。 */
     @Immutable
-    data class Summary(val text: String) : AiTimelineEntry {
+    data class Summary(
+        val text: String,
+        val coveredTurns: Int = 0,
+    ) : AiTimelineEntry {
         override val key: String = "context-summary"
     }
 }
@@ -38,10 +41,11 @@ internal sealed interface AiTimelineEntry {
 internal fun buildAiChatTimeline(
     messages: List<AiChatMessage>,
     contextSummary: String = "",
+    contextSummaryTurns: Int = 0,
 ): List<AiTimelineEntry> {
     val entries = buildAiTimeline(messages)
     if (contextSummary.isBlank()) return entries
-    return listOf(AiTimelineEntry.Summary(contextSummary)) + entries
+    return listOf(AiTimelineEntry.Summary(contextSummary, contextSummaryTurns)) + entries
 }
 
 internal fun buildAiTimeline(messages: List<AiChatMessage>): List<AiTimelineEntry> {

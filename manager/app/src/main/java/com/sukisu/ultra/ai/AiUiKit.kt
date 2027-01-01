@@ -842,6 +842,9 @@ internal object AiUsageColors {
     /** 工具结果：琥珀橙（白底 3.19:1 / 深底 5.34:1） */
     val ToolResults = Color(0xFFD97706)
 
+    /** 上下文占用「偏高」提示：与工具结果共用同一档琥珀橙，白底/深底对非文字元素均 ≥ 3:1。 */
+    val Warning = ToolResults
+
     /** 当前请求：玫红（白底 3.53:1 / 深底 4.82:1） */
     val User = Color(0xFFEC4899)
 

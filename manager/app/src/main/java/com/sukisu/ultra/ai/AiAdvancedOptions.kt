@@ -6,7 +6,74 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.floatOrNull
+import kotlin.math.roundToInt
+
+/** 自动上下文压缩设置：独立于专家模式是否开启，避免普通用户改了开关不生效。 */
+internal data class AiContextCompressionSettings(
+    val enabled: Boolean = true,
+    val threshold: Float = DEFAULT_THRESHOLD,
+) {
+    fun normalized(): AiContextCompressionSettings = copy(
+        threshold = normalizeThreshold(threshold),
+    )
+
+    companion object {
+        const val DEFAULT_THRESHOLD = 0.8f
+        const val THRESHOLD_MIN = 0.5f
+        const val THRESHOLD_MAX = 0.95f
+        const val THRESHOLD_STEP = 0.05f
+
+        fun normalizeThreshold(value: Float): Float {
+            if (!value.isFinite()) return DEFAULT_THRESHOLD
+            val clamped = value.coerceIn(THRESHOLD_MIN, THRESHOLD_MAX)
+            val steps = ((clamped - THRESHOLD_MIN) / THRESHOLD_STEP).roundToInt()
+            return (THRESHOLD_MIN + steps * THRESHOLD_STEP).coerceIn(THRESHOLD_MIN, THRESHOLD_MAX)
+        }
+    }
+}
+
+/**
+ * 读取自动上下文压缩设置。
+ *
+ * 兼容专家 JSON 里的 `autoCompressContext`，并支持新字段 `autoCompressThreshold`；
+ * 这两个键即使没打开专家模式也会生效（加号面板的上下文页会直接读写它们）。
+ */
+internal fun AiConfig.contextCompressionSettings(): AiContextCompressionSettings {
+    if (advancedOptionsJson.isBlank()) return AiContextCompressionSettings()
+    val root = runCatching {
+        Json { isLenient = false }.parseToJsonElement(advancedOptionsJson) as? JsonObject
+    }.getOrNull() ?: return AiContextCompressionSettings()
+    val enabled = (root["autoCompressContext"] as? JsonPrimitive)?.booleanOrNull ?: true
+    val threshold = (root["autoCompressThreshold"] as? JsonPrimitive)?.floatOrNull
+        ?: AiContextCompressionSettings.DEFAULT_THRESHOLD
+    return AiContextCompressionSettings(enabled = enabled, threshold = threshold).normalized()
+}
+
+/** 写回自动上下文压缩设置：合并到现有专家 JSON 对象里，保留其他专家字段不动。 */
+internal fun AiConfig.withContextCompressionSettings(
+    settings: AiContextCompressionSettings,
+): AiConfig {
+    val normalized = settings.normalized()
+    val existing = if (advancedOptionsJson.isBlank()) {
+        JsonObject(emptyMap())
+    } else {
+        runCatching {
+            Json { isLenient = false }.parseToJsonElement(advancedOptionsJson) as? JsonObject
+        }.getOrNull() ?: JsonObject(emptyMap())
+    }
+    val merged = existing.toMutableMap().apply {
+        put("autoCompressContext", JsonPrimitive(normalized.enabled))
+        put("autoCompressThreshold", JsonPrimitive(normalized.threshold))
+    }
+    val encoded = Json {
+        prettyPrint = true
+        encodeDefaults = true
+    }.encodeToString(JsonObject(merged))
+    return copy(advancedOptionsJson = encoded)
+}
 
 /** 归一化后的代理地址：scheme/主机/端口，供设置归一化与 OkHttp 客户端构建共用。 */
 internal data class ProxySpec(val scheme: String, val host: String, val port: Int)
@@ -38,9 +105,14 @@ data class AiAdvancedOptions(
     /**
      * 历史超出上面两个预算、本来要直接丢弃更早轮次时，先用当前模型把被丢弃的旧对话
      * 压缩成摘要再继续对话（摘要随会话落盘，之后的请求用摘要 + 最近轮次）。
-     * 关闭后退回原来的硬裁剪行为。
+     * 关闭后退回原来的硬裁剪行为，同时也会关闭「回复结束后按上下文占比自动压缩」。
      */
     val autoCompressContext: Boolean = true,
+    /**
+     * 回复结束后，上一次回复的上下文占用（输入 + 输出 token）达到模型窗口的这个比例时，
+     * 自动压缩较早的对话。取值 0.5–0.95，默认 0.8（80%）。
+     */
+    val autoCompressThreshold: Float = 0.8f,
     /** OkHttp timeouts. 0 means no timeout for read/call. */
     val connectTimeoutSeconds: Int = 20,
     val readTimeoutSeconds: Int = 0,
@@ -80,6 +152,7 @@ data class AiAdvancedOptions(
         maxToolRounds = maxToolRounds.coerceIn(1, 64),
         maxHistoryTurns = maxHistoryTurns.coerceIn(0, 200),
         maxHistoryChars = maxHistoryChars.coerceIn(1_000, 200_000),
+        autoCompressThreshold = AiContextCompressionSettings.normalizeThreshold(autoCompressThreshold),
         connectTimeoutSeconds = connectTimeoutSeconds.coerceIn(1, 300),
         readTimeoutSeconds = readTimeoutSeconds.coerceIn(0, 3_600),
         writeTimeoutSeconds = writeTimeoutSeconds.coerceIn(1, 300),

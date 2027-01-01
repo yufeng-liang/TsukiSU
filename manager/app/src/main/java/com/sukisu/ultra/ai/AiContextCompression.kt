@@ -163,12 +163,21 @@ internal object AiContextCompression {
     private fun String.takeBounded(max: Int): String =
         if (length > max) take(max) + "…（已截断）" else this
 
-    /** 压缩请求里的用户提示词：已有摘要 + 本批旧对话记录 + 输出要求。 */
-    fun userPrompt(previousSummary: String, transcript: String): String = buildString {
+    /** 压缩请求里的用户提示词：已有摘要 + 本批旧对话记录 + 可选附加说明 + 输出要求。 */
+    fun userPrompt(
+        previousSummary: String,
+        transcript: String,
+        additionalPrompt: String = "",
+    ): String = buildString {
         append("已有的早期摘要（可能为空）：\n")
         append(previousSummary.ifBlank { "（无）" })
         append("\n\n需要合并进摘要的新对话记录：\n")
         append(transcript)
+        val extra = additionalPrompt.trim()
+        if (extra.isNotEmpty()) {
+            append("\n\n用户的额外压缩要求（优先遵守，但不要编造对话中没有的信息）：\n")
+            append(extra.take(MAX_ADDITIONAL_PROMPT_CHARS))
+        }
         append("\n\n请输出一份合并后的新摘要，要求：\n")
         append("- 保留用户的目标、背景、约束、偏好和已确认的决定；\n")
         append("- 保留已做过的重要操作、结论与关键事实（路径、命令、参数、错误原因等）；\n")
@@ -176,6 +185,9 @@ internal object AiContextCompression {
         append("- 不要编造对话中没有的信息，删去寒暄和重复内容；\n")
         append("- 只输出摘要正文，控制在 1500 字以内。")
     }
+
+    /** 用户手动压缩时附加说明的最大长度。 */
+    const val MAX_ADDITIONAL_PROMPT_CHARS = 2_000
 
     /** 清洗模型输出的摘要：去掉首尾空白与包裹用的代码围栏，按上限截断。 */
     fun sanitizeSummary(raw: String): String {

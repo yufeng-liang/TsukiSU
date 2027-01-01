@@ -3,6 +3,7 @@ package com.sukisu.ultra.ai
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -135,6 +136,21 @@ class AiContextCompressionTest {
         val withPrev = AiContextCompression.userPrompt("旧摘要", "新内容")
         assertTrue(withPrev.contains("旧摘要"))
 
+        // 附加压缩要求：正常内容会附在记录之后并去掉首尾空白；太长的部分按上限截断。
+        val withExtra = AiContextCompression.userPrompt("旧摘要", "新内容", "  保留所有路径  ")
+        assertTrue(withExtra.contains("用户的额外压缩要求"))
+        assertTrue(withExtra.contains("保留所有路径"))
+        assertTrue(!withExtra.contains("  保留所有路径  "))
+        val blankExtra = AiContextCompression.userPrompt("旧摘要", "新内容", "   \n ")
+        assertTrue(!blankExtra.contains("用户的额外压缩要求"))
+        val hugeExtra = AiContextCompression.userPrompt(
+            "",
+            "新内容",
+            "x".repeat(AiContextCompression.MAX_ADDITIONAL_PROMPT_CHARS + 200),
+        )
+        assertTrue(hugeExtra.contains("x".repeat(AiContextCompression.MAX_ADDITIONAL_PROMPT_CHARS)))
+        assertFalse(hugeExtra.contains("x".repeat(AiContextCompression.MAX_ADDITIONAL_PROMPT_CHARS + 1)))
+
         assertEquals(
             "正文",
             AiContextCompression.sanitizeSummary("```markdown\n正文\n```"),
@@ -169,6 +185,158 @@ class AiContextCompressionTest {
             AiHistoryWindow.build(list, maxTurns = 2, maxChars = 10_000),
             trimmed.messages,
         )
+    }
+
+    @Test
+    fun timelineSummaryCarriesCoveredTurns() {
+        val messages = listOf(
+            AiChatMessage(id = "m1", role = AiMessageRole.USER, content = "u1", turnId = "t1"),
+            AiChatMessage(id = "m2", role = AiMessageRole.ASSISTANT, content = "a1", turnId = "t1"),
+            AiChatMessage(id = "m3", role = AiMessageRole.USER, content = "u2", turnId = "t2"),
+        )
+        assertTrue(buildAiChatTimeline(messages).none { it is AiTimelineEntry.Summary })
+        val timeline = buildAiChatTimeline(messages, "摘要正文", contextSummaryTurns = 2)
+        val summary = timeline.firstOrNull() as AiTimelineEntry.Summary
+        assertEquals("摘要正文", summary.text)
+        assertEquals(2, summary.coveredTurns)
+        // 摘要卡片只插入在最前面，不拆散消息自身的分组。
+        assertEquals(1 + buildAiTimeline(messages).size, timeline.size)
+    }
+
+    @Test
+    fun persistedTurnCountMatchesPersistedHistory() {
+        val messages = listOf(
+            AiChatMessage(id = "m1", role = AiMessageRole.USER, content = "u1"),
+            AiChatMessage(id = "m2", role = AiMessageRole.ASSISTANT, content = "a1"),
+            AiChatMessage(id = "m3", role = AiMessageRole.USER, content = "   "),
+            AiChatMessage(id = "m4", role = AiMessageRole.TOOL, content = "tool out", toolName = "shell"),
+            AiChatMessage(id = "m5", role = AiMessageRole.ERROR, content = "error"),
+        )
+        assertEquals(buildPersistedHistory(messages).size, countPersistedTurns(messages))
+        assertEquals(3, countPersistedTurns(messages))
+    }
+
+    @Test
+    fun compressionSettingsDefaultAndNormalize() {
+        val defaults = AiConfig().contextCompressionSettings()
+        assertEquals(true, defaults.enabled)
+        assertEquals(0.8f, defaults.threshold)
+
+        assertEquals(0.5f, AiContextCompressionSettings.normalizeThreshold(0.1f))
+        assertEquals(0.95f, AiContextCompressionSettings.normalizeThreshold(2f))
+        assertEquals(0.85f, AiContextCompressionSettings.normalizeThreshold(0.83f))
+        assertEquals(0.8f, AiContextCompressionSettings.normalizeThreshold(Float.NaN))
+
+        // 即使专家模式关闭，也读写同一份 expert JSON 字段并保留其它专家配置。
+        val config = AiConfig(
+            advancedMode = true,
+            advancedOptionsJson = """{"maxToolRounds":7,"autoCompressContext":false,"autoCompressThreshold":0.62}""",
+        )
+        val loaded = config.contextCompressionSettings()
+        assertEquals(false, loaded.enabled)
+        assertEquals(0.6f, loaded.threshold)
+
+        val updated = config.withContextCompressionSettings(
+            AiContextCompressionSettings(enabled = true, threshold = 0.93f),
+        )
+        val reparsed = updated.contextCompressionSettings()
+        assertEquals(true, reparsed.enabled)
+        assertEquals(0.95f, reparsed.threshold)
+        assertTrue(updated.advancedOptionsJson.contains("\"maxToolRounds\""))
+        assertEquals(7, updated.advancedOptions().maxToolRounds)
+        // 专家 JSON 里的阈值同样吸附到 5% 档位。
+        val snapped = updated.withContextCompressionSettings(
+            AiContextCompressionSettings(enabled = true, threshold = 0.83f),
+        )
+        assertEquals(0.85f, snapped.advancedOptions().autoCompressThreshold)
+    }
+
+    @Test
+    fun contextUsagePrefersLastRequestAndSheetStateDerivesPercent() {
+        val parts = AiContextParts(system = 10, tools = 5, history = 20, toolResults = 5, user = 60)
+        val usage = AiUsage(
+            inputTokens = 900,
+            outputTokens = 50,
+            contextInputTokens = 500,
+            contextParts = parts,
+        )
+        val context = usage.toContextUsage()!!
+        assertEquals(500, context.promptTokens)
+        assertEquals(50, context.outputTokens)
+        assertEquals(550, context.totalTokens)
+        assertEquals(parts, context.parts)
+        // 没有 contextInputTokens 的旧记录退回累计 inputTokens。
+        assertEquals(900, AiUsage(inputTokens = 900, outputTokens = 50).toContextUsage()!!.promptTokens)
+        assertEquals(null, AiUsage().toContextUsage())
+
+        val round = AiUsage(inputTokens = 100, outputTokens = 20, contextInputTokens = 100)
+        val assistant = AiChatMessage(
+            id = "a",
+            role = AiMessageRole.ASSISTANT,
+            content = "ok",
+            usage = AiUsage(inputTokens = 900, outputTokens = 300),
+            roundUsage = round,
+        )
+        val messages = listOf(
+            AiChatMessage(id = "u", role = AiMessageRole.USER, content = "hi"),
+            assistant,
+        )
+        assertEquals(120, latestContextUsage(messages)!!.totalTokens)
+        // 末尾回复没有有效 input token 时，继续往前找最近一条有效用量，而不是直接返回空。
+        val noPrompt = assistant.copy(
+            id = "a0",
+            usage = AiUsage(inputTokens = 0, outputTokens = 30),
+            roundUsage = null,
+        )
+        assertEquals(120, latestContextUsage(messages + noPrompt)!!.totalTokens)
+
+        // 摘要覆盖掉的前缀轮次即使带有旧 usage，也不能算作当前上下文占用。
+        val secondAssistant = assistant.copy(
+            id = "a2",
+            usage = AiUsage(inputTokens = 300, outputTokens = 50),
+            roundUsage = null,
+        )
+        val twoTurns = listOf(
+            AiChatMessage(id = "u1", role = AiMessageRole.USER, content = "first"),
+            assistant,
+            AiChatMessage(id = "u2", role = AiMessageRole.USER, content = "second"),
+            secondAssistant,
+        )
+        assertEquals(350, contextUsageAfterCovered(twoTurns, 2)!!.totalTokens)
+        assertEquals(350, contextUsageAfterCovered(twoTurns, 0)!!.totalTokens)
+        assertNull(contextUsageAfterCovered(twoTurns, 4))
+
+        val state = AiContextSheetState(
+            usage = context,
+            contextWindow = 1000,
+            totalTurns = 12,
+            summary = "摘要",
+            summaryTurns = 5,
+        )
+        assertEquals(55, state.percent)
+        assertEquals(0.55f, state.fraction)
+        assertEquals(450, state.remainingTokens)
+        assertEquals(7, state.availableTurns)
+        assertNull(AiContextSheetState().percent)
+        assertEquals(null, AiContextSheetState(usage = context, contextWindow = 0).percent)
+        assertEquals(0f, AiContextSheetState(usage = context, contextWindow = 0).fraction)
+
+        // 圆环档位阈值：<70 正常，>=70 偏高，>=90 接近上限。
+        assertEquals(0, aiContextLevel(null))
+        assertEquals(1, aiContextLevel(69))
+        assertEquals(2, aiContextLevel(70))
+        assertEquals(2, aiContextLevel(89))
+        assertEquals(3, aiContextLevel(90))
+    }
+
+    @Test
+    fun estimateTextTokensCountsCjkAndAscii() {
+        assertEquals(0, estimateTextTokens(""))
+        assertEquals(1, estimateTextTokens("a"))
+        assertEquals(1, estimateTextTokens("abcd"))
+        assertEquals(2, estimateTextTokens("abcde"))
+        assertEquals(4, estimateTextTokens("你好世界"))
+        assertEquals(5, estimateTextTokens("你好世界a"))
     }
 
     @Test

@@ -373,6 +373,11 @@ fun AiChatScreen(
         onFlashUninstall = tapped(model::uninstallFlashResidue),
         onFlashCancel = tapped(model::cancelFlash),
         onFlashAsk = tapped(model::askAboutFlash),
+        onCompressContext = model::compressContextManually,
+        onUpdateContextSummary = model::updateContextSummary,
+        onClearContextSummary = model::clearContextSummary,
+        onSetAutoCompress = model::updateAutoCompressSettings,
+        onUpdateContextWindow = model::updateContextWindow,
         )
     }
 
@@ -608,4 +613,14 @@ data class AiChatActions(
     val onOpenBackgroundTasks: () -> Unit = {},
     /** 助手轮次含多张图片时打开多选分享弹窗。 */
     val onShareImages: (List<String>) -> Unit = {},
+    /** 手动压缩上下文：附加说明 + 保留最近轮次。 */
+    val onCompressContext: (additionalPrompt: String, keepRecentTurns: Int) -> Unit = { _, _ -> },
+    /** 编辑上下文检查点的摘要正文。 */
+    val onUpdateContextSummary: (String) -> Unit = {},
+    /** 清除摘要字段（不删原始消息）。 */
+    val onClearContextSummary: () -> Unit = {},
+    /** 更新自动压缩开关与阈值。 */
+    val onSetAutoCompress: (Boolean, Float) -> Unit = { _, _ -> },
+    /** 把当前模型窗口回传给 ViewModel，供自动压缩判断与界面展示使用。 */
+    val onUpdateContextWindow: (Int) -> Unit = {},
 )
