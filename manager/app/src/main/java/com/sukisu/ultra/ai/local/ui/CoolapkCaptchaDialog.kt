@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Color as AndroidColor
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -286,6 +287,13 @@ private fun CaptchaWebContent(
                         view: WebView?,
                         request: WebResourceRequest?,
                     ): Boolean = true
+
+                    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                        // 渲染进程被系统回收或崩溃时返回 true 接管善后，否则整个 App 会跟着闪退。
+                        // 验证已无法继续：主动失败这条挑战，弹窗随状态清空卸载，DisposableEffect 负责销毁旧 WebView。
+                        CoolapkCaptchaHub.cancel(prompt.id)
+                        return true
+                    }
                 }
                 addJavascriptInterface(
                     CaptchaBridge(

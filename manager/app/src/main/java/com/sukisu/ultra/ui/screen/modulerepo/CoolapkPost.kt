@@ -23,26 +23,36 @@ import android.os.SystemClock
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.sukisu.ultra.R
 import com.sukisu.ultra.ai.AiImagePagerDialog
@@ -1246,7 +1256,29 @@ internal fun CoolapkPostWebView(
     val images = remember(fragment) { extractCoolapkPostImages(fragment) }
     var preview by remember { mutableStateOf<CoolapkPostGallery?>(null) }
     val currentOnExternalLink by rememberUpdatedState(onExternalLink)
+    // WebView 渲染进程被系统回收或崩溃时，不接管（onRenderProcessGone 返回 false）会让整个 App 一起闪退。
+    // 这里只把状态置为「已退出」换占位提示，旧实例随重组走 onRelease 销毁；点提示重建一个新实例。
+    var rendererGone by remember { mutableStateOf(false) }
+    var webViewGeneration by remember { mutableIntStateOf(0) }
 
+    if (rendererGone) {
+        Box(
+            modifier = modifier
+                .clickable {
+                    rendererGone = false
+                    webViewGeneration++
+                }
+                .padding(horizontal = 24.dp, vertical = 32.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.module_coolapk_post_renderer_gone),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
+        }
+    } else key(webViewGeneration) {
     AndroidView(
         modifier = modifier,
         factory = { ctx ->
@@ -1297,6 +1329,12 @@ internal fun CoolapkPostWebView(
                         if (host == "coolapk.com" || host.endsWith(".coolapk.com")) return null
                         return blockedResponse()
                     }
+
+                    override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                        // 返回 true 表示应用已接管善后，系统不会把宿主进程一起杀掉。
+                        rendererGone = true
+                        return true
+                    }
                 }
             }
         },
@@ -1324,6 +1362,7 @@ internal fun CoolapkPostWebView(
             }
         },
     )
+    }
 
     val gallery = preview
     if (gallery != null) {

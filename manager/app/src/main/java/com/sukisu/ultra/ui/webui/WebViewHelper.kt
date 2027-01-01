@@ -13,6 +13,7 @@ import android.os.Build
 import android.util.Log
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -279,6 +280,15 @@ internal suspend fun prepareWebView(
                     if (webUIState.isInsetsEnabled) webUIState.webView?.evaluateJavascript(webUIState.currentInsets.js, null)
                     view?.evaluateJavascript(loadDownloadJs(activity), null)
                     super.doUpdateVisitedHistory(view, url, isReload)
+                }
+
+                override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+                    // 渲染进程被系统回收或崩溃时返回 true 接管善后，否则整个 App 会跟着闪退。
+                    // WebUI 已无法继续渲染：复用既有错误事件提示并关闭页面，由页面销毁流程清理旧 WebView。
+                    webUIState.uiEvent = WebUIEvent.Error(
+                        activity.getString(R.string.module_webui_renderer_gone)
+                    )
+                    return true
                 }
             }
 
