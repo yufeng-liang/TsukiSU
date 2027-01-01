@@ -345,7 +345,7 @@ dependencies {
     implementation(libs.commonmark.ext.autolink)
     implementation(libs.commonmark.ext.task.list.items)
     // AI 助手的富文本渲染（Markdown / LaTeX / 代码高亮）。
-    implementation(platform("com.github.re-ovo.bettertext:bom:0.1.7"))
+    implementation(platform("com.github.re-ovo.bettertext:bom:0.1.8"))
     implementation("com.github.re-ovo.bettertext:text")
     implementation("com.github.re-ovo.bettertext:latex")
     implementation("com.github.re-ovo.bettertext:markdown")
