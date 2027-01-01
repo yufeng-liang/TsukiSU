@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.DisplaySettings
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Info
@@ -77,6 +76,7 @@ import com.sukisu.ultra.ui.util.LocaleHelper
 import com.sukisu.ultra.ui.viewmodel.MainPageRequest
 import com.sukisu.ultra.ui.component.KsuIsValid
 import com.sukisu.ultra.ui.component.material.SegmentedSwitchItem
+import com.sukisu.ultra.ui.component.material.SettingsBackupRestore
 import com.sukisu.ultra.ui.component.material.SendLogBottomSheet
 import com.sukisu.ultra.ui.component.material.SnackBarHost
 import com.sukisu.ultra.ui.component.rebootlistpopup.rememberRebootAction
@@ -266,7 +266,7 @@ private fun AppearanceColumn(
                         onClick = actions.onOpenBackup,
                         headlineContent = { Text(backupTitle) },
                         supportingContent = { Text(stringResource(id = R.string.backup_entry_summary)) },
-                        leadingContent = { IconTile(Icons.Filled.Backup, backupTitle) },
+                        leadingContent = { IconTile(Icons.Filled.SettingsBackupRestore, backupTitle) },
                         trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) }
                     )
                 }

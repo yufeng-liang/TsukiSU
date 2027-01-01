@@ -25,12 +25,12 @@ import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.Science
-import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Cloud
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import com.sukisu.ultra.ui.component.material.LargeFlexibleTopAppBar
+import com.sukisu.ultra.ui.component.material.PublishedWithChanges
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -191,7 +191,7 @@ fun AboutScreenMaterial(
                 ) {
                     item {
                         SegmentedSwitchItem(
-                            icon = Icons.Rounded.SystemUpdate,
+                            icon = Icons.Rounded.PublishedWithChanges,
                             title = stringResource(id = R.string.settings_check_update),
                             summary = stringResource(id = R.string.settings_check_update_summary),
                             checked = state.checkUpdate,

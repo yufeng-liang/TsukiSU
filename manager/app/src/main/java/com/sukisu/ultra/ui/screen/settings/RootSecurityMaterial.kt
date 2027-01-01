@@ -72,11 +72,6 @@ import com.sukisu.ultra.ui.util.stableSafeDrawing
 /** 二级页卡片的统一外边距，与拆分前的一级设置页保持一致。 */
 private val CardPadding = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 13.dp)
 
-/**
- * 带小节标题的卡片：标题自己已经有 16.dp 起始缩进，外面就不要再加左内边距了。
- */
-private val TitledCardPadding = Modifier.padding(end = 16.dp, bottom = 13.dp)
-
 /** 与组件内 SegmentedOuterRadius 一致，用于临时 Root 卡片的高亮描边。 */
 private val HighlightCornerRadius = RoundedCornerShape(24.dp)
 
@@ -405,9 +400,15 @@ internal fun RootSecurityMaterial(
 
                 // 第二小节：伪装 / 反检测。
                 // 和上面那批能力开关不是一类，所以单独分节。
+                // 标题单独画在卡片外，避免 SegmentedColumn 自带标题缩进时把卡片本体也带离左边界。
+                Text(
+                    text = stringResource(R.string.settings_section_spoof),
+                    style = MaterialTheme.typography.titleSmallEmphasized,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.padding(start = 16.dp, bottom = 8.dp),
+                )
                 SegmentedColumn(
-                    modifier = TitledCardPadding,
-                    title = stringResource(R.string.settings_section_spoof),
+                    modifier = CardPadding,
                     content = listOf(
                         {
                             AnchorHighlight(
