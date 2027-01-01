@@ -27,6 +27,51 @@ import me.rerere.bettertext.markdown.MarkdownDocument
 /** 代码块折叠时默认显示的行数。 */
 internal const val AI_CODE_COLLAPSED_LINES = 10
 
+/**
+ * 代码块单行显示上限（字符数）。横向滚动的代码块没有软换行，一行若是超长数据
+ * （压缩后的 JSON、base64 等），Compose 文本布局宽度会超过系统上限导致崩溃
+ * （对齐 rikkahub 提交 ded6028 的同类修复）。这里只截断「显示用」的文本并加省略标记，
+ * 复制 / 下载 / 执行仍使用原始 block.code。
+ */
+internal const val AI_CODE_MAX_DISPLAY_LINE_CHARS = 1000
+
+/** 只对显示用的代码截断超长单行；不超长的代码原样返回，不额外拷贝。 */
+internal fun truncateLongCodeLinesForDisplay(
+    code: String,
+    maxChars: Int = AI_CODE_MAX_DISPLAY_LINE_CHARS,
+): String {
+    if (code.length <= maxChars) return code
+    var hasLongLine = false
+    var lineStart = 0
+    while (lineStart <= code.length) {
+        val lineEnd = code.indexOf('\n', lineStart).let { if (it < 0) code.length else it }
+        if (lineEnd - lineStart > maxChars) {
+            hasLongLine = true
+            break
+        }
+        if (lineEnd >= code.length) break
+        lineStart = lineEnd + 1
+    }
+    if (!hasLongLine) return code
+    val out = StringBuilder(code.length)
+    var start = 0
+    while (start <= code.length) {
+        val newline = code.indexOf('\n', start)
+        val end = if (newline < 0) code.length else newline
+        if (end - start > maxChars) {
+            out.append(code, start, start + maxChars)
+            // 用语言无关的符号提示省略数量，避免在中文界面里露出硬编码英文。
+            out.append(" … (+").append(end - start - maxChars).append(")")
+        } else {
+            out.append(code, start, end)
+        }
+        if (newline < 0) break
+        out.append('\n')
+        start = newline + 1
+    }
+    return out.toString()
+}
+
 /** 判断代码块语言是否支持直接执行。 */
 internal fun isExecutableLanguage(language: String?): Boolean {
     return language?.trim()?.lowercase() in setOf(

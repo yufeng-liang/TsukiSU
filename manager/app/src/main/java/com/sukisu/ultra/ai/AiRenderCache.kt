@@ -172,13 +172,16 @@ internal fun rememberAiHighlightedCode(
     colors: HighlightTextColorPalette,
 ): AnnotatedString {
     val highlighter = LocalCodeHighlighter.current
-    return remember(code, language, colors, highlighter) {
-        if (code.length > MAX_HIGHLIGHTED_LENGTH) {
-            AnnotatedString(code)
+    // 只截断显示文本：横向滚动代码块里的超长单行会让 Compose 文本布局超限崩溃；
+    // 复制 / 下载 / 执行按钮仍然拿原始 code。
+    val displayCode = remember(code) { truncateLongCodeLinesForDisplay(code) }
+    return remember(displayCode, language, colors, highlighter) {
+        if (displayCode.length > MAX_HIGHLIGHTED_LENGTH) {
+            AnnotatedString(displayCode)
         } else {
-            val key = AiCodeHighlightKey(highlighter, code, language, colors)
+            val key = AiCodeHighlightKey(highlighter, displayCode, language, colors)
             AiRenderCache.highlightedCode(key)
-                ?: highlighter.highlightToAnnotatedString(code, language, colors)
+                ?: highlighter.highlightToAnnotatedString(displayCode, language, colors)
                     .also { AiRenderCache.putHighlightedCode(key, it) }
         }
     }
