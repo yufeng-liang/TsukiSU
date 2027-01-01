@@ -21,12 +21,29 @@ internal object AiHistoryWindow {
     /** 工具记录的开头标记：让模型知道这不是用户新说的话，而是之前工具调用的执行结果。 */
     const val TOOL_DIGEST_PREFIX = "[之前的工具调用]"
 
-    fun build(turns: List<AiTurn>, maxTurns: Int, maxChars: Int): List<AiApiMessage> {
-        if (maxTurns <= 0 || maxChars <= 0) return emptyList()
-        val kept = ArrayDeque<AiApiMessage>()
+    /**
+     * 一次裁剪的结果。
+     *
+     * [droppedPrefixTurns] 是从 [turns] 开头起连续没能装进窗口的轮次数（0 表示全部装下；
+     * 预算为 0 时不裁剪也不做上下文压缩，固定返回 0）。上下文压缩据此决定把哪一段旧轮次压成摘要。
+     */
+    data class Plan(
+        val messages: List<AiApiMessage>,
+        val droppedPrefixTurns: Int,
+    )
+
+    fun build(turns: List<AiTurn>, maxTurns: Int, maxChars: Int): List<AiApiMessage> =
+        plan(turns, maxTurns, maxChars).messages
+
+    fun plan(turns: List<AiTurn>, maxTurns: Int, maxChars: Int): Plan {
+        if (maxTurns <= 0 || maxChars <= 0 || turns.isEmpty()) {
+            return Plan(emptyList(), 0)
+        }
+        val kept = ArrayDeque<Pair<Int, AiApiMessage>>()
         var chars = 0
         var dialogueCount = 0
-        for (turn in turns.asReversed()) {
+        for (index in turns.indices.reversed()) {
+            val turn = turns[index]
             val message = toMessage(turn) ?: continue
             val isDialogue = turn.role != "tool"
             if (isDialogue && dialogueCount >= maxTurns) break
@@ -35,11 +52,16 @@ internal object AiHistoryWindow {
                 // 工具记录只是补充信息，装不下就跳过这一条，让更早的短对话还有机会带上。
                 if (isDialogue) break else continue
             }
-            kept.addFirst(message)
+            kept.addFirst(index to message)
             chars += message.content.length
             if (isDialogue) dialogueCount++
         }
-        return kept.toList()
+        val firstKeptIndex = kept.firstOrNull()?.first
+        val droppedPrefix = when {
+            firstKeptIndex == null -> turns.size
+            else -> firstKeptIndex
+        }
+        return Plan(kept.map { it.second }, droppedPrefix)
     }
 
     private fun toMessage(turn: AiTurn): AiApiMessage? = when (turn.role) {

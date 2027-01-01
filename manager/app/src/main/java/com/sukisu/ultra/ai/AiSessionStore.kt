@@ -43,6 +43,15 @@ data class AiSession(
      * 反序列化时按 false 处理，仍走自动标题）。
      */
     val customTitle: Boolean = false,
+    /**
+     * 早期对话的压缩摘要（见 [AiContextCompression]）；空表示没有压缩过。
+     * 旧数据没有这几个字段时按默认值处理：没有摘要、覆盖 0 条、指纹为空。
+     */
+    val contextSummary: String = "",
+    /** 摘要覆盖的 [turns] 前缀条数。 */
+    val contextSummaryTurns: Int = 0,
+    /** 摘要覆盖的轮次前缀指纹；历史被编辑/删除后对不上，摘要自动作废。 */
+    val contextSummaryFingerprint: String = "",
 )
 
 /** 会话列表用的轻量元数据：只够画列表和排序，不含轮次。 */
@@ -570,7 +579,14 @@ object AiSessionStore {
         if (id.isBlank()) return
         synchronized(sessionLock(id)) {
             val current = load(id) ?: AiSession(id = id, updatedAt = System.currentTimeMillis())
-            val emptied = current.copy(turns = emptyList(), updatedAt = System.currentTimeMillis())
+            // 轮次清空后旧摘要也一并失效（它描述的正是被清掉的那段历史）。
+            val emptied = current.copy(
+                turns = emptyList(),
+                contextSummary = "",
+                contextSummaryTurns = 0,
+                contextSummaryFingerprint = "",
+                updatedAt = System.currentTimeMillis(),
+            )
             val generation = synchronized(lock) {
                 val nextIndex = liveLocked().filterNot { it.id == id } + metaOf(emptied)
                 liveIndex = nextIndex.sortedByDescending { it.updatedAt }

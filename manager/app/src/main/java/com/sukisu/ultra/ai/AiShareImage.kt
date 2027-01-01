@@ -570,6 +570,8 @@ private class ShareContentBuilder(
                         else -> addTurn(listOf(entry.message), cursor)
                     }
                     is AiTimelineEntry.Turn -> addTurn(entry.messages, cursor)
+                    // 分享图只画真实消息；摘要卡片只在聊天页顶部展示，不进入消息列表，这里保持游标不动。
+                    is AiTimelineEntry.Summary -> cursor
                 }
             }
             if (cursor <= 0) cursor = 1

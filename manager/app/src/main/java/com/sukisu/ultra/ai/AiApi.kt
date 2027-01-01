@@ -50,7 +50,6 @@ import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
 import java.util.concurrent.TimeUnit
 
@@ -110,6 +109,12 @@ data class AiCompletion(
      * 不能拿它当起点去算生成速度（否则会得到几十万 tok/s 的假速度）。
      */
     val streamed: Boolean = false,
+    /**
+     * 流式响应是否正常收到结束标记（OpenAI `[DONE]` 或 finish_reason、Anthropic `message_stop`、
+     * Ollama `done: true`）。连接中途断开、响应提前结束时为 false；非流式响应恒为 true。
+     * 上下文压缩依赖它判断摘要是否完整，避免把半截摘要当成完整历史。
+     */
+    val streamComplete: Boolean = true,
 )
 
 /** Normalised token accounting across OpenAI, Anthropic and Ollama. */
@@ -201,7 +206,7 @@ object AiApiClient {
     private const val MAX_FILES_PER_MESSAGE = 5
     private const val MAX_FILE_BYTES = 10 * 1024 * 1024
     private const val MAX_FILE_BASE64_BYTES = 4 * ((MAX_FILE_BYTES + 2) / 3)
-    /** 文本类文件降级进 prompt 时最多保留的字符数，避免完整 base64 吃掉 token。 */
+    /** 工具不可用时文本附件的兜底内联上限（字符）；避免把长文本整个塞进 prompt。 */
     private const val MAX_TEXT_FILE_CHARS = 8 * 1024
 
     private val defaultClient = sharedOkHttpBuilder()
@@ -442,9 +447,12 @@ object AiApiClient {
     ): AiCompletion {
         // 模型明确不支持推理时不带 reasoning_effort，避免网关 400。
         val thinkingMode = if (resolved.supportsReasoning) config.thinkingMode else AiThinkingMode.AUTO
+        // 只有本次请求真的带上 read_attachment 工具时，长文本附件才用「预览 + 工具提示」；
+        // 否则模型看得到工具提示却无法调用，只能拿到 1000 字预览（比旧版 8K 截断还少）。
+        val canReadAttachments = useTools && tools.any { it.name == AiAttachmentReader.TOOL_NAME }
         val payload = buildJsonObject {
             put("model", resolved.modelId)
-            put("messages", openAiMessages(messages))
+            put("messages", openAiMessages(messages, canReadAttachments))
             put("stream", config.streaming)
             // 流式请求要让服务端在最后一帧带上 usage，否则气泡下方没有 token 用量可显示。
             if (config.streaming) {
@@ -485,7 +493,7 @@ object AiApiClient {
                 if (config.advancedMode) put("parallel_tool_calls", options.parallelToolCalls)
             }
         }.mergeExtraBody(config, options)
-        val request = request(url, config, resolved, payload.toString())
+        val request = request(url, config, resolved, payload)
         return withCall(request, config, progress) { response ->
             val contentType = response.header("Content-Type").orEmpty()
             val readLine = response.readLineSupplier()
@@ -522,11 +530,14 @@ object AiApiClient {
         var usage: AiUsage? = null
         val faults = SseFaults()
         val accumulator = SseAccumulator()
+        var sawDone = false
         var line = readLine()
         while (line != null) {
             accumulator.feed(line) { payload ->
-                if (payload.isNotEmpty() && payload != "[DONE]") {
-                    parseOpenAiChunk(payload, text, calls, onDelta, reasoning, onReasoning, faults, onToolCallDelta) {
+                when {
+                    payload.isEmpty() -> Unit
+                    payload == "[DONE]" -> sawDone = true
+                    else -> parseOpenAiChunk(payload, text, calls, onDelta, reasoning, onReasoning, faults, onToolCallDelta) {
                         usage = it
                     }?.let { finishReason = it }
                 }
@@ -540,6 +551,9 @@ object AiApiClient {
             reasoning = reasoning.toString(),
             usage = usage,
             streamed = true,
+            // 部分网关只发 `[DONE]` 不带 finish_reason，收到 `[DONE]` 也算正常结束；
+            // 两者都没见到就是响应提前断了。
+            streamComplete = sawDone || finishReason != null,
         )
     }
 
@@ -571,6 +585,7 @@ object AiApiClient {
             reasoning = reasoning.toString(),
             usage = usage,
             streamed = true,
+            streamComplete = finishReason != null,
         )
     }
 
@@ -687,7 +702,10 @@ object AiApiClient {
         )
     }
 
-    private fun openAiMessages(messages: List<AiApiMessage>): JsonArray = buildJsonArray {
+    private fun openAiMessages(
+        messages: List<AiApiMessage>,
+        readAttachmentToolAvailable: Boolean,
+    ): JsonArray = buildJsonArray {
         messages.forEach { message ->
             addJsonObject {
                 put("role", message.role)
@@ -720,7 +738,7 @@ object AiApiClient {
                             append(message.content)
                             if (files.isNotEmpty()) {
                                 append("\n\n")
-                                append(files.fileDataUriText())
+                                append(files.fileDataUriText(readAttachmentToolAvailable))
                             }
                         }
                         if (images.isEmpty() && files.isEmpty()) {
@@ -769,6 +787,7 @@ object AiApiClient {
         progress: RunProgress,
     ): AiCompletion {
         val thinkingMode = if (resolved.supportsReasoning) config.thinkingMode else AiThinkingMode.AUTO
+        val canReadAttachments = useTools && tools.any { it.name == AiAttachmentReader.TOOL_NAME }
         val payload = buildJsonObject {
             put("model", resolved.modelId)
             put("messages", buildJsonArray {
@@ -781,7 +800,7 @@ object AiApiClient {
                             if (files.isEmpty()) message.content else buildString {
                                 append(message.content)
                                 append("\n\n")
-                                append(files.fileDataUriText())
+                                append(files.fileDataUriText(canReadAttachments))
                             },
                         )
                         // Ollama 的 images 只接受裸 base64：不带 data: 前缀、也不带 mime，
@@ -831,7 +850,7 @@ object AiApiClient {
                 putJsonArray("tools") { tools.forEach { add(it.toOllamaJson()) } }
             }
         }.mergeExtraBody(config, options)
-        val request = request(url, config, resolved, payload.toString())
+        val request = request(url, config, resolved, payload)
         return withCall(request, config, progress) { response ->
             val readLine = response.readLineSupplier()
             if (config.streaming) {
@@ -852,6 +871,8 @@ object AiApiClient {
         val reasoning = StringBuilder()
         val calls = sortedMapOf<Int, MutableToolCall>()
         var usage: AiUsage? = null
+        var sawDone = false
+        var doneReason: String? = null
         var line = readLine()
         while (line != null) {
             if (line.isNotBlank()) {
@@ -893,7 +914,11 @@ object AiApiClient {
                         }
                     }
                     root.toOllamaUsage()?.let { usage = it }
-                    if (root.bool("done") == true) break
+                    if (root.bool("done") == true) {
+                        sawDone = true
+                        doneReason = root.str("done_reason")
+                        break
+                    }
                 }
             }
             line = readLine()
@@ -901,9 +926,11 @@ object AiApiClient {
         return AiCompletion(
             text = text.toString(),
             toolCalls = calls.values.map { it.toToolCall() }.filter { it.name.isNotBlank() },
+            finishReason = doneReason,
             reasoning = reasoning.toString(),
             usage = usage,
             streamed = true,
+            streamComplete = sawDone,
         )
     }
 
@@ -937,6 +964,7 @@ object AiApiClient {
         return AiCompletion(
             text = text,
             toolCalls = calls,
+            finishReason = root.str("done_reason"),
             reasoning = reasoning,
             usage = root.toOllamaUsage(),
         )
@@ -963,12 +991,13 @@ object AiApiClient {
             .ifBlank { null }
         val supportsReasoning = resolved.supportsReasoning
         val thinkingMode = config.thinkingMode
+        val canReadAttachments = useTools && tools.any { it.name == AiAttachmentReader.TOOL_NAME }
         val payload = buildJsonObject {
             put("model", resolved.modelId)
             put("max_tokens", maxTokens)
             put("temperature", if (config.advancedMode) options.temperature else config.temperature)
             if (system != null) put("system", system)
-            put("messages", anthropicMessages(messages))
+            put("messages", anthropicMessages(messages, canReadAttachments))
             if (supportsReasoning) {
                 if (supportsAdaptiveClaudeThinking(resolved.modelId)) {
                     // 新 Claude：AUTO 开启 adaptive（由模型按难度决定是否/思考多深），
@@ -1027,7 +1056,7 @@ object AiApiClient {
                 putJsonArray("tools") { tools.forEach { add(it.toAnthropicJson()) } }
             }
         }.mergeExtraBody(config, options)
-        val request = request(url, config, resolved, payload.toString()).newBuilder()
+        val request = request(url, config, resolved, payload).newBuilder()
             .header("anthropic-version", "2023-06-01")
             .build()
         return withCall(request, config, progress) { response ->
@@ -1051,7 +1080,10 @@ object AiApiClient {
         }
     }
 
-    private fun anthropicMessages(messages: List<AiApiMessage>): JsonArray {
+    private fun anthropicMessages(
+        messages: List<AiApiMessage>,
+        readAttachmentToolAvailable: Boolean,
+    ): JsonArray {
         val grouped = mutableListOf<Pair<String, MutableList<JsonObject>>>()
         // 上一条分组是否“封口”：带图消息必须单独成条，既不能并进上一条同 role 消息，
         // 也不再吸收后面同 role 消息的 block。
@@ -1102,7 +1134,7 @@ object AiApiClient {
                         // 带附件消息不参与合并，避免附件块和文本块被拆散。
                         val blocks = buildList {
                             images.forEach { add(anthropicImageBlock(it)) }
-                            files.forEach { add(anthropicFileBlock(it)) }
+                            files.forEach { add(anthropicFileBlock(it, readAttachmentToolAvailable)) }
                             if (message.content.isNotBlank()) add(textBlock(message.content))
                         }
                         grouped.add("user" to blocks.toMutableList())
@@ -1136,32 +1168,52 @@ object AiApiClient {
         }
     }
 
-    /** Anthropic 按 MIME 分流：图片走 image，PDF/文本走 document，其余降级为文本说明。 */
-    private fun anthropicFileBlock(file: AiFileAttachment): JsonObject = when {
-        file.mimeType.startsWith("image/", ignoreCase = true) -> anthropicImageBlock(AiImage(file.mimeType, file.base64))
-        file.mimeType.equals("application/pdf", ignoreCase = true) || file.isTextLike() -> anthropicDocumentBlock(file)
-        else -> textBlock("Attached file: " + file.name + " (" + file.mimeType + "). Binary preview omitted.")
+    /**
+     * Anthropic 按内容分流：图片走 image，PDF 走 document；
+     * 文本附件超过内联上限时只发预览 + 工具标记（模型可用 read_attachment 按需读取），
+     * 其余文本走 document block（媒体类型统一规范为 text/plain，Anthropic 不接受 application/json 等）；
+     * 二进制无法解析为文本时降级为说明文字。
+     */
+    private fun anthropicFileBlock(file: AiFileAttachment, readAttachmentToolAvailable: Boolean): JsonObject {
+        if (file.mimeType.startsWith("image/", ignoreCase = true)) {
+            return anthropicImageBlock(AiImage(file.mimeType, file.base64))
+        }
+        if (file.mimeType.equals("application/pdf", ignoreCase = true)) return anthropicDocumentBlock(file)
+        val text = AiTextAttachmentSniffer.decodeText(file.base64)
+            ?: return textBlock("Attached file: " + file.name + " (" + file.mimeType + "). Binary preview omitted.")
+        if (text.length > AiAttachmentReader.MAX_INLINE_TEXT_CHARS) {
+            if (readAttachmentToolAvailable) {
+                return textBlock("Attached file: " + AiAttachmentReader.previewBlock(file, text))
+            }
+            // 本次请求没有 read_attachment 工具：不能只给 1000 字预览并让模型调用不存在的工具。
+            return textBlock(
+                "Attached file: " + file.name + " (" + file.mimeType + ")\n" +
+                    text.take(MAX_TEXT_FILE_CHARS) + "\n[truncated]",
+            )
+        }
+        // 嗅探可能识别出 UTF-16 等非 UTF-8 文本；Anthropic 的 text/plain document 必须发送
+        // 解码后的 UTF-8 字节，不能直接复用原始 base64（否则会带 BOM/NUL 被乱码或拒收）。
+        val utf8Base64 = Base64.getEncoder().encodeToString(text.toByteArray(Charsets.UTF_8))
+        return anthropicDocumentBlock(
+            file,
+            mediaTypeOverride = "text/plain",
+            base64Override = utf8Base64,
+        )
     }
 
     /** Anthropic 文件块，source 使用 base64，并带文件名便于模型引用。 */
-    private fun anthropicDocumentBlock(file: AiFileAttachment): JsonObject = buildJsonObject {
+    private fun anthropicDocumentBlock(
+        file: AiFileAttachment,
+        mediaTypeOverride: String? = null,
+        base64Override: String? = null,
+    ): JsonObject = buildJsonObject {
         put("type", "document")
         put("title", file.name)
         putJsonObject("source") {
             put("type", "base64")
-            put("media_type", file.mimeType)
-            put("data", file.base64)
+            put("media_type", mediaTypeOverride ?: file.mimeType)
+            put("data", base64Override ?: file.base64)
         }
-    }
-
-    /** 文本类 MIME 才能安全地解码成 prompt 文本；其余二进制不塞完整 base64。 */
-    private fun AiFileAttachment.isTextLike(): Boolean {
-        val lower = mimeType.lowercase()
-        return lower.startsWith("text/") || lower in setOf(
-            "application/json", "application/xml", "application/javascript",
-            "application/x-javascript", "application/typescript", "application/csv",
-            "application/x-yaml", "application/yaml", "application/toml",
-        )
     }
 
     private fun parseAnthropicStream(
@@ -1277,6 +1329,8 @@ object AiApiClient {
             reasoning = reasoning.toString(),
             usage = usage,
             streamed = true,
+            // 只有真正收到 message_stop 才算流完整；只收到 stop_reason 就断线仍算提前结束。
+            streamComplete = stopped,
         )
     }
 
@@ -1369,8 +1423,9 @@ object AiApiClient {
         }
     }
 
-    private fun request(url: String, config: AiConfig, resolved: ResolvedProvider, body: String): Request {
-        val builder = Request.Builder().url(url).post(body.toRequestBody(mediaType))
+    private fun request(url: String, config: AiConfig, resolved: ResolvedProvider, body: JsonElement): Request {
+        // 请求体流式编码，避免长对话 + 图片 base64 时字符串 / 字节数组多份拷贝（见 toJsonRequestBody）。
+        val builder = Request.Builder().url(url).post(body.toJsonRequestBody(json, mediaType))
         val key = resolved.apiKey
         if (key.isNotEmpty()) {
             if (resolved.format == AiProviderFormat.ANTHROPIC) {
@@ -1671,18 +1726,31 @@ object AiApiClient {
         return accepted
     }
 
-    /** 文件附件兜底格式：文本类解码后截断，二进制只给元数据，避免浪费 token。 */
-    private fun List<AiFileAttachment>.fileDataUriText(): String = buildString {
+    /**
+     * 文件附件兜底格式：按内容嗅探文本（不再只看 MIME 白名单）。
+     * - 短文本整段内联；
+     * - 长文本（超过 [AiAttachmentReader.MAX_INLINE_TEXT_CHARS]）只给 `<UploadFile>` 标记、
+     *   开头预览和 read_attachment 工具提示，让模型按需读取（见 [AiAttachmentReader]）；
+     * - 二进制只给元数据，避免浪费 token。
+     */
+    private fun List<AiFileAttachment>.fileDataUriText(readAttachmentToolAvailable: Boolean): String = buildString {
         this@fileDataUriText.forEachIndexed { index, file ->
             if (isNotEmpty()) append("\n\n")
             append("File ").append(index + 1).append(": ").append(file.name)
             append(" (").append(file.mimeType).append(")")
-            if (file.isTextLike()) {
-                val decoded = runCatching { Base64.getDecoder().decode(file.base64) }.getOrNull()
-                    ?.toString(Charsets.UTF_8)
-                val text = decoded ?: file.base64
-                append("\n").append(text.take(MAX_TEXT_FILE_CHARS))
-                if (text.length > MAX_TEXT_FILE_CHARS) append("\n[truncated]")
+            val text = AiTextAttachmentSniffer.decodeText(file.base64)
+            if (text != null) {
+                append("\n")
+                if (text.length > AiAttachmentReader.MAX_INLINE_TEXT_CHARS) {
+                    if (readAttachmentToolAvailable) {
+                        append(AiAttachmentReader.previewBlock(file, text))
+                    } else {
+                        // 没有工具可用时不能只给预览并提示调用 read_attachment：回退到旧的 8K 截断。
+                        append(text.take(MAX_TEXT_FILE_CHARS)).append("\n[truncated]")
+                    }
+                } else {
+                    append(text)
+                }
             } else {
                 append("\nBinary attachment omitted from text payload; ask the model to use a document-capable provider.")
             }

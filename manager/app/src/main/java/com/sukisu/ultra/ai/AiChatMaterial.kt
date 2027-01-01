@@ -25,6 +25,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -70,6 +71,8 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DeleteSweep
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Refresh
@@ -183,7 +186,9 @@ fun AiChatMaterial(
 ) {
     // 冷启动直接落在会话末尾：先组合顶部再 scrollToItem 会先渲染一屏旧消息，
     // 长会话进入时既闪一下又白做一次布局。这里按首帧的 item 结构算好末项下标。
-    val timeline = remember(state.messages) { buildAiTimeline(state.messages) }
+    val timeline = remember(state.messages, state.contextSummary) {
+        buildAiChatTimeline(state.messages, state.contextSummary)
+    }
     val initialItemIndex = remember(
         state.activeSessionId,
         state.config.isConfigured,
@@ -480,6 +485,9 @@ fun AiChatMaterial(
                                                 onErrorAction = actions.onErrorAction,
                                             )
                                         }
+                                    }
+                                    is AiTimelineEntry.Summary -> {
+                                        AiContextSummaryCardMaterial(entry.text)
                                     }
                                     is AiTimelineEntry.Turn -> {
                                         val turn = rememberAiTurnView(entry.messages)
@@ -2649,4 +2657,53 @@ internal fun AiRiskDialogMaterial(
             }
         },
     )
+}
+
+/** 会话顶部的早期对话摘要卡片：默认折叠 4 行，点击展开/收起；摘要只读，不进入消息列表。 */
+@Composable
+private fun AiContextSummaryCardMaterial(text: String) {
+    var expanded by remember(text) { mutableStateOf(false) }
+    // 对齐同页「参考引用」卡片：surfaceBright 圆角卡片 + 右侧开合箭头 + 高度平滑过渡；
+    // 列表本身已有左右 16dp 内容边距，这里不再叠加外层 padding。
+    Card(
+        onClick = { expanded = !expanded },
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(animationSpec = tween(220)),
+        shape = RoundedCornerShape(14.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceBright),
+    ) {
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.ai_context_summary_title),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(
+                    imageVector = if (expanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                    contentDescription = stringResource(
+                        if (expanded) R.string.ai_context_summary_collapse
+                        else R.string.ai_context_summary_expand,
+                    ),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Text(
+                text = text,
+                modifier = Modifier.padding(top = 4.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }

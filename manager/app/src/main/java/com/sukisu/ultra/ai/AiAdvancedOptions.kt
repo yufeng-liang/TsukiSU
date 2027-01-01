@@ -35,6 +35,12 @@ data class AiAdvancedOptions(
     // 以前是 40 / 24000，恢复较长的旧会话接着聊时上下文丢得偏多。
     val maxHistoryTurns: Int = 60,
     val maxHistoryChars: Int = 32_000,
+    /**
+     * 历史超出上面两个预算、本来要直接丢弃更早轮次时，先用当前模型把被丢弃的旧对话
+     * 压缩成摘要再继续对话（摘要随会话落盘，之后的请求用摘要 + 最近轮次）。
+     * 关闭后退回原来的硬裁剪行为。
+     */
+    val autoCompressContext: Boolean = true,
     /** OkHttp timeouts. 0 means no timeout for read/call. */
     val connectTimeoutSeconds: Int = 20,
     val readTimeoutSeconds: Int = 0,

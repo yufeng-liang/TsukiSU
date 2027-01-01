@@ -167,7 +167,9 @@ object AiTools {
     /** 备份来源：本机目录与云端 WebDAV。 */
     internal val BACKUP_ORIGINS = listOf("local", "cloud")
 
-    fun specsFor(config: AiConfig): List<AiToolSpec> = buildList {
+    fun specsFor(config: AiConfig, longAttachments: List<AiFileAttachment> = emptyList()): List<AiToolSpec> = buildList {
+        // 只有当前消息带长文本附件时才广告 read_attachment 工具，普通对话不多花提示词。
+        if (longAttachments.isNotEmpty()) add(AiAttachmentReader.toolSpec())
         add(askUserTool)
         add(environmentTool)
         add(themeGetTool)
@@ -242,9 +244,15 @@ object AiTools {
         sessionMcpServerIds: Set<String>? = null,
         // 模块刷入是异步长任务：工具只把任务 id 交出去，进度由卡片订阅宿主侧状态。
         onFlash: (String) -> Unit = {},
+        // 当前用户消息里的长文本附件（只读）：read_attachment 工具按 id 从这里取全文。
+        attachments: List<AiFileAttachment> = emptyList(),
         approve: suspend (AiApprovalRequest) -> Boolean,
     ): String {
         val args = parseToolArguments(call.arguments)
+        // 纯本地只读工具，不依赖宿主，所以在 requireHost() 之前分流（也方便纯 JVM 单测）。
+        if (call.name == AiAttachmentReader.TOOL_NAME) {
+            return AiAttachmentReader.execute(args, attachments)
+        }
         val host = AiAssistant.requireHost()
         // 已拆成工具组的域在这里统一转发：组的 run() 自己按需做能力/root 校验与确认卡，
         // 所以这条转发必须放在 when 之前，且组内行为与原来的 when 分支逐字一致。
