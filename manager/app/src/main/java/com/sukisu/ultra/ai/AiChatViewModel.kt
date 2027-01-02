@@ -2870,9 +2870,11 @@ class AiChatViewModel : ViewModel() {
         val runJob = currentCoroutineContext()[Job]
         val turnId = newId()
         var turnUsage: AiUsage? = null
-        // 整轮口径的计时：首轮起点、各轮吐字时长之和、首轮的 TTFT。
+        // 整轮口径的计时：首轮起点、各轮有效吐字时长之和、首轮的 TTFT。
         // 多轮工具调用时，token 是整轮累加的，耗时/速度也必须按整轮算，否则
         // 「输出」是三轮之和、「生成耗时」却只有最后一轮，两个数字对不上。
+        // 「有效吐字时长」对正常流式是首 token → 结束，对攒批下发的轮次是整轮耗时
+        // （见 aiResolveRoundTiming）。
         var turnStartedAt = 0L
         var turnStreamMs = 0L
         var turnFirstTokenMs: Long? = null
@@ -2970,36 +2972,35 @@ class AiChatViewModel : ViewModel() {
             // 非流式正文是在 complete() 返回后一次性写入的，这里补上首段正文时间。
             if (firstContentAt == 0L) firstContentAt = finishedAt
             // 思考耗时按首段推理到推理结束计算；正文开始只作为兜底终点。
-            // 供应商把推理缓冲到最后一次性返回时拿不到该区间，宁可显示「思考过程」也不虚报。
+            // 供应商把推理缓冲到最后一次性返回时拿不到该区间，宁可显示「思考过程」也不虚报；
+            // 中转攒批下发时区间只有几毫秒，由 aiResolveReasoningMs 退回整段耗时，
+            // 否则思考卡会显示成「用时 0.0s」。
             val reasoningEndAt = when {
                 lastReasoningAt > firstReasoningAt -> lastReasoningAt
                 firstReasoningAt > 0L -> firstContentAt
                 else -> 0L
             }
-            val reasoningMs = if (reasoningText.isNotBlank() && firstReasoningAt > 0L) {
-                (reasoningEndAt - firstReasoningAt).coerceAtLeast(0L)
-            } else {
-                0L
-            }
+            val reasoningMs = aiResolveReasoningMs(
+                reasoningText = reasoningText,
+                requestStartedAt = generationStartedAt,
+                firstReasoningAt = firstReasoningAt,
+                reasoningEndAt = reasoningEndAt,
+            )
             // 本轮耗时拆成两段：首 token 之前（排队/预填充）和之后真正吐字的时间。
             // 非流式（或代理把整段 body 一次返回）没有「逐 token 到达」的过程，
-            // 不能把解析耗时的几毫秒当成生成耗时，否则速度会算出几十万 tok/s。
-            val roundDurationMs = (finishedAt - generationStartedAt).coerceAtLeast(0L)
-            val roundFirstTokenMs: Long
-            val roundStreamMs: Long
-            if (completion.streamed && firstTokenAt > 0L) {
-                roundFirstTokenMs = (firstTokenAt - generationStartedAt).coerceAtLeast(0L)
-                roundStreamMs = (finishedAt - firstTokenAt).coerceAtLeast(0L)
-            } else if (completion.streamed) {
-                // 流式但没收到任何正文/推理增量（例如只回了工具调用）：拿不到首 token 时刻，
-                // 首 token 按整轮耗时记，生成耗时不臆造。
-                roundFirstTokenMs = roundDurationMs
-                roundStreamMs = 0L
-            } else {
-                // 非流式：整段正文与响应同时到达，首 token 即整轮结束。
-                roundFirstTokenMs = roundDurationMs
-                roundStreamMs = 0L
-            }
+            // 不能把解析耗时的几毫秒当成生成耗时；流式被中转攒批下发时同理，
+            // 生成耗时退回整轮耗时，避免速度算出几百上千 tok/s。
+            val roundTiming = aiResolveRoundTiming(
+                streamed = completion.streamed,
+                startedAt = generationStartedAt,
+                firstTokenAt = firstTokenAt,
+                finishedAt = finishedAt,
+                // 有的供应商只在最后一轮给 usage；没给时按本轮收到的文本粗估输出量。
+                outputTokens = completion.usage?.outputTokens?.takeIf { it > 0 }
+                    ?: estimateTextTokens(completion.text + reasoningText),
+            )
+            val roundFirstTokenMs = roundTiming.firstTokenMs
+            val roundStreamMs = roundTiming.streamMs
             turnStreamMs += roundStreamMs
             if (turnFirstTokenMs == null) turnFirstTokenMs = roundFirstTokenMs
             val turnDurationMs = (finishedAt - turnStartedAt).coerceAtLeast(0L)

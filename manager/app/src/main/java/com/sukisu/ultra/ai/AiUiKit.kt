@@ -779,9 +779,15 @@ internal fun formatCompactTokens(count: Int): String = when {
     else -> count.toString()
 }
 
-/** 毫秒转「8.2s」「1m 12s」；思考耗时与生成耗时共用。 */
+/**
+ * 毫秒转「8.2s」「1m 12s」；思考耗时与生成耗时共用。
+ *
+ * 不足 0.1s 的正数显示「<0.1s」而不是「0.0s」：思考/工具确实花了几十毫秒时，
+ * 「0.0s」看起来像没记到时间（中转攒批下发曾让每段思考都变成「用时 0.0s」）。
+ */
 internal fun formatDurationShort(ms: Long): String {
     if (ms <= 0L) return "0s"
+    if (ms < 100L) return "<0.1s"
     val totalSeconds = ms / 1000.0
     return if (totalSeconds < 60) {
         ((totalSeconds * 10).toLong() / 10.0).toString() + "s"

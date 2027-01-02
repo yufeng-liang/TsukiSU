@@ -2195,6 +2195,8 @@ internal fun AiUsageLineMiuix(
     val haptics = rememberAiHaptics()
     var showUsage by remember { mutableStateOf(false) }
     // 速度只算真正在吐字的那段：首字之前的排队、建环境不算进 tok/s。
+    // 中转把整段内容攒批下发时，那段只有几十毫秒，ViewModel 会退回整轮耗时
+    // （见 aiResolveRoundTiming），这里只管拿来算，不虚报。
     // 多轮工具调用时用整轮累计的「输出 ÷ 各轮吐字时长之和」，与卡里显示的「输出」对得上；
     // 旧历史没有 turnStreamMs，退回旧口径（最后一轮输出 ÷ 最后一轮生成耗时）。
     val hasTurnStream = message.turnStreamMs >= 0L
@@ -2204,7 +2206,11 @@ internal fun AiUsageLineMiuix(
         (message.generationMs - message.firstTokenMs).coerceAtLeast(0L)
     }
     val speedUsage = if (hasTurnStream) usage else (message.roundUsage ?: usage)
-    val speed = aiTokenSpeed(speedUsage?.outputTokens ?: 0, streamMs)
+    val speed = aiDisplayTokenSpeed(
+        outputTokens = speedUsage?.outputTokens ?: 0,
+        streamMs = streamMs,
+        fallbackMs = message.generationMs,
+    )
     val summary = buildList {
         if (toolCount > 0) add("$toolCount ${stringResource(R.string.ai_usage_steps)}")
         if (usage != null) {
