@@ -112,8 +112,9 @@ internal suspend fun loadRegistryIcon(url: String): ImageBitmap? {
                 // Content-Length 先判一次，超限的直接不看响应体。
                 if (body.contentLength() > MAX_REGISTRY_ICON_BYTES) return@withContext null
                 val source = body.source()
-                // 最多缓冲 512KB+1：连这一截都凑不满说明响应超限（或正被慢速灌体），放弃。
-                if (!source.request(MAX_REGISTRY_ICON_BYTES + 1)) return@withContext null
+                // 最多缓冲 512KB+1：能凑满这么多字节说明响应超限（或正被慢速灌体），放弃。
+                // 不超过上限的正常响应读到 EOF 时 request() 返回 false，这是预期路径，照常读取。
+                if (source.request(MAX_REGISTRY_ICON_BYTES + 1)) return@withContext null
                 val bytes = source.readByteArray()
                 if (bytes.size > MAX_REGISTRY_ICON_BYTES) return@withContext null
                 // 服务端声明了 image/* 就信它；否则按 URL 扩展名猜 SVG（注册表图标不带扩展名时也能认）。
